@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import cast
 
+from .._diagnostic import current_notices, to_wire
+from ..diagnostic_rendering import error_payload
 from ..exceptions import AuthenticationError, ConfigurationError, ErrorInfo, PluginError, operation_cause
 from ..models import DownloadResult, WorkflowResult
 from ..privacy.log_safety import safe_exception_name, safe_relative_path, safe_url
@@ -70,7 +73,7 @@ def history_outcome(details: Mapping[str, object]) -> str:
 def safe_error(error: ErrorInfo | None, root: Path) -> dict[str, object] | None:
     if error is None:
         return None
-    data = asdict(error)
+    data = error_payload(error, history=True)
     data["exception"] = safe_exception_name(error.exception)
     if error.response_url:
         data["response_url"] = safe_url(error.response_url)
@@ -88,7 +91,10 @@ def counts(download: DownloadResult | None) -> dict[str, int]:
 
 
 def history_details(result: WorkflowResult, root: Path) -> dict[str, object]:
+    collector = current_notices.get()
     return {
+        "notices": list(collector.items.values()) if collector else [],
+        "notices_omitted_count": collector.omitted_count if collector else 0,
         "verification": verification_evidence(result, root),
         "download_scope": result.download_scope,
         "workflow_retries": result.workflow_retries,
@@ -109,7 +115,7 @@ def history_details(result: WorkflowResult, root: Path) -> dict[str, object]:
                 **counts(i.download),
                 "error": safe_error(i.error, root),
                 "failure_groups": failure_groups(i.download, root),
-                "additional_files": additional_file_payload(i.download, root),
+                "additional_files": additional_file_payload(i.download, root, history=True),
                 "attempts": [
                     {
                         "round_number": a.round_number,
@@ -117,7 +123,7 @@ def history_details(result: WorkflowResult, root: Path) -> dict[str, object]:
                         **counts(a.download),
                         "error": safe_error(a.error, root),
                         "failure_groups": failure_groups(a.download, root),
-                        "additional_files": additional_file_payload(a.download, root),
+                        "additional_files": additional_file_payload(a.download, root, history=True),
                     }
                     for a in i.attempts
                 ],
@@ -154,6 +160,7 @@ def failure_groups(download: DownloadResult | None, root: Path) -> list[dict[str
             f.http_status,
             safe_url(f.response_url) if f.response_url else None,
             safe_relative_path(f.output_path, root) if f.output_path else None,
+            json.dumps(to_wire(f.diagnostic), sort_keys=True, separators=(",", ":")),
         )
         if values not in groups:
             groups[values] = {
@@ -163,6 +170,7 @@ def failure_groups(download: DownloadResult | None, root: Path) -> list[dict[str
                 "response_url": values[3],
                 "output_path": values[4],
                 "count": 0,
+                "diagnostic": to_wire(f.diagnostic),
             }
         groups[values]["count"] = cast(int, groups[values]["count"]) + 1
     return list(groups.values())

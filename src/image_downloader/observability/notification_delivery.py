@@ -14,6 +14,7 @@ from email.message import EmailMessage
 from ipaddress import ip_address
 from typing import Any, Protocol
 
+from .._diagnostic import classified
 from ..configuration.models import Email, Notification, NotificationMethod
 from ..credentials.profile_store import ProfileCredentialStore
 from ..exceptions import ConfigurationError
@@ -65,7 +66,9 @@ def _refused_domains(recipients: Mapping[str, object]) -> tuple[str, ...]:
     for recipient in recipients:
         try:
             if any(ord(character) < 32 or ord(character) == 127 for character in recipient):
-                raise ValueError("invalid diagnostic address")
+                raise classified(
+                    ValueError("invalid diagnostic address"), "core_constraint_1c9d3cbe0640", phase="observability"
+                )
             domain = Address(addr_spec=recipient).domain
         except (HeaderParseError, ValueError, IndexError, RecursionError):
             domain = ""
@@ -94,7 +97,12 @@ class NotificationSender(Protocol):
 
 def _validate_smtp_auth(reference: str | None, use_tls: bool) -> None:
     if reference and not use_tls:
-        raise ConfigurationError("SMTP authentication requires TLS; enable notification.email.use_tls")
+        raise classified(
+            ConfigurationError("SMTP authentication requires TLS; enable notification.email.use_tls"),
+            "core_smtp_authentication_requires_tls_enable_notification_em_8410bf0c",
+            {},
+            phase="validation",
+        )
 
 
 def validate_notification_delivery(config: Notification) -> None:
@@ -103,12 +111,27 @@ def validate_notification_delivery(config: Notification) -> None:
         return
     selected_routes = [config.routes.get(category, config.methods) for category in config.notify_on]
     if any(not route for route in selected_routes):
-        raise ConfigurationError("enabled notification categories require at least one delivery method")
+        raise classified(
+            ConfigurationError("enabled notification categories require at least one delivery method"),
+            "core_enabled_notification_categories_require_at_least_one_de_cb47e5b7",
+            {},
+            phase="validation",
+        )
     methods = {method for route in selected_routes for method in route}
     if "desktop" in methods and importlib.util.find_spec("desktop_notifier") is None:
-        raise ConfigurationError("desktop notification requires image-downloader[notify]")
+        raise classified(
+            ConfigurationError("desktop notification requires image-downloader[notify]"),
+            "core_desktop_notification_requires_image_downloader_notify_ab7199aa",
+            {},
+            phase="validation",
+        )
     if "email" in methods and (not config.email.smtp_host or not config.email.from_ or not config.email.to):
-        raise ConfigurationError("email notification requires smtp_host, from, and to")
+        raise classified(
+            ConfigurationError("email notification requires smtp_host, from, and to"),
+            "core_email_notification_requires_smtp_host_from_and_to_24bd3ec3",
+            {},
+            phase="validation",
+        )
     if "email" in methods:
         _validate_smtp_auth(config.email.credential_reference, config.email.use_tls)
 
@@ -118,7 +141,11 @@ class DesktopNotificationSender:
         try:
             from desktop_notifier import DesktopNotifier
         except ImportError as exc:
-            raise RuntimeError("desktop notification requires image-downloader[notify]") from exc
+            raise classified(
+                RuntimeError("desktop notification requires image-downloader[notify]"),
+                "core_constraint_1466e3e42122",
+                phase="observability",
+            ) from exc
         notifier = DesktopNotifier(app_name="image-downloader")
         await notifier.send(title=title, message=message)
         return True
@@ -133,15 +160,29 @@ class EmailNotificationSender:
         _validate_smtp_auth(self.config.credential_reference, self.config.use_tls)
         settings = self.config.model_dump(by_alias=True, warnings=False)
         if not settings["smtp_host"] or not settings["from"] or not settings["to"]:
-            raise RuntimeError("email notification requires smtp_host, from, and to")
+            raise classified(
+                RuntimeError("email notification requires smtp_host, from, and to"),
+                "core_constraint_5e202053dac2",
+                phase="observability",
+            )
         reference = settings["credential_reference"]
         if reference:
             if self.credentials is None:
-                raise ConfigurationError("email notification requires a profile credential store")
+                raise classified(
+                    ConfigurationError("email notification requires a profile credential store"),
+                    "core_email_notification_requires_a_profile_credential_store_9e596aee",
+                    {},
+                    phase="validation",
+                )
             pair = await asyncio.to_thread(self.credentials.get_smtp, reference)
             settings.update(username=pair.username, password=pair.password)
         elif settings["username"]:
-            raise ConfigurationError("legacy SMTP credentials are unused; configure credential_reference")
+            raise classified(
+                ConfigurationError("legacy SMTP credentials are unused; configure credential_reference"),
+                "core_legacy_smtp_credentials_are_unused_configure_credential_14899102",
+                {},
+                phase="validation",
+            )
         await asyncio.to_thread(_send_mail, settings, title, message)
         return True
 

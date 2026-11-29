@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from .._diagnostic import classified
 from ..diagnostics import configuration_error, host_group_diagnostic, validation_diagnostic
 from .host_groups import HostGroupError
 from .models import EndpointSettings, PluginAuthAccess, PluginSettings, SiteAuthAccess, _valid_plugin_id
@@ -17,8 +18,12 @@ def _known_keys(value: Mapping[object, object], fields: set[str], field: str, pl
         details: dict[str, object] = {"field": field}
         if plugin_id is not None:
             details["plugin_id"] = plugin_id
-        raise configuration_error(
-            "plugin configuration contains an unsupported field", "configuration_unknown_field", **details
+        raise classified(
+            configuration_error(
+                "plugin configuration contains an unsupported field", "configuration_unknown_field", **details
+            ),
+            "core_plugin_configuration_contains_an_unsupported_field_5c95525a",
+            {},
         )
 
 

@@ -181,7 +181,9 @@ def test_successful_url_creates_roots_and_plugin_list_reuses_the_new_configurati
 
     class FakeService:
         async def download(self, url: str, **_: object) -> object:
-            return type("Result", (), {"saved_files": (), "skipped_files": (), "failures": ()})()
+            return type(
+                "Result", (), {"saved_files": (), "skipped_files": (), "failures": (), "additional_files": ()}
+            )()
 
         async def close(self) -> None:
             return None

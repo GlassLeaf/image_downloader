@@ -10,6 +10,7 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import urlsplit
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError
 from .host_groups import EMPTY_HOST_GROUPS, HOST_GROUP_REFERENCE, HostGroupError, resolve_host_group
 from .hosts import normalize_host
@@ -42,11 +43,19 @@ def site_domain(host: str) -> str:
     normalized, is_ip = normalize_host(host)
     psl = _suffix_list()
     if is_ip or psl is None:
-        raise ValueError("site_domain requires a DNS host and the packaged Public Suffix List")
+        raise classified(
+            ValueError("site_domain requires a DNS host and the packaged Public Suffix List"),
+            "core_constraint_610bf7945415",
+            phase="configuration",
+        )
     suffix = psl.get_tld(normalized, strict=True)
     domain = psl.get_sld(normalized, strict=True)
     if not suffix or not domain or domain == suffix:
-        raise ValueError("site_domain cannot determine a registrable domain from the packaged Public Suffix List")
+        raise classified(
+            ValueError("site_domain cannot determine a registrable domain from the packaged Public Suffix List"),
+            "core_constraint_bd48dc19c74f",
+            phase="configuration",
+        )
     return str(domain)
 
 
@@ -60,7 +69,11 @@ class OriginPattern:
     @classmethod
     def parse(cls, value: str, *, allow_wildcard: bool = True) -> OriginPattern:
         if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value) or "\\" in value:
-            raise ValueError("endpoint origin must not contain whitespace, controls or backslashes")
+            raise classified(
+                ValueError("endpoint origin must not contain whitespace, controls or backslashes"),
+                "core_constraint_fa588bd17ec2",
+                phase="configuration",
+            )
         parsed = urlsplit(value)
         if (
             parsed.scheme not in {"http", "https"}
@@ -71,20 +84,36 @@ class OriginPattern:
             or "?" in value
             or "#" in value
         ):
-            raise ValueError("endpoint origin must be an HTTP(S) origin without userinfo, path, query or fragment")
+            raise classified(
+                ValueError("endpoint origin must be an HTTP(S) origin without userinfo, path, query or fragment"),
+                "core_constraint_719673489951",
+                phase="configuration",
+            )
         host = parsed.hostname
         wildcard = host.startswith("*.")
         if "*" in host:
             if not allow_wildcard or not wildcard or host.count("*") != 1:
-                raise ValueError("endpoint wildcard must be one complete leftmost host label")
+                raise classified(
+                    ValueError("endpoint wildcard must be one complete leftmost host label"),
+                    "core_constraint_f406b8bbb933",
+                    phase="configuration",
+                )
             host = host[2:]
         try:
             host, is_ip = normalize_host(host)
         except ConfigurationError as exc:
-            raise ValueError("endpoint origin contains an invalid host") from exc
+            raise classified(
+                ValueError("endpoint origin contains an invalid host"),
+                "core_constraint_15298328a696",
+                phase="configuration",
+            ) from exc
         if wildcard:
             if is_ip:
-                raise ValueError("endpoint wildcard cannot target an IP address")
+                raise classified(
+                    ValueError("endpoint wildcard cannot target an IP address"),
+                    "core_constraint_2f78d7adafa9",
+                    phase="configuration",
+                )
             site_domain(host)
         port = parsed.port if parsed.port is not None else (443 if parsed.scheme == "https" else 80)
         return cls(parsed.scheme, host, port, wildcard)
@@ -106,7 +135,9 @@ class OriginPattern:
 def template_tokens(value: str) -> tuple[re.Match[str], ...]:
     matches = tuple(_TOKEN.finditer(value))
     if "${" in _TOKEN.sub("", value):
-        raise ValueError("malformed endpoint variable reference")
+        raise classified(
+            ValueError("malformed endpoint variable reference"), "core_constraint_9511227dce16", phase="configuration"
+        )
     for match in matches:
         reference = match.group(1)
         if reference == "allowed_hosts":
@@ -118,7 +149,11 @@ def template_tokens(value: str) -> tuple[re.Match[str], ...]:
         if reference.startswith("operation.") and reference[10:] in _OPERATION_NAMES:
             continue
         if not _CONFIG_REFERENCE.fullmatch(reference):
-            raise ValueError(f"unsupported endpoint variable: {reference}")
+            raise classified(
+                ValueError(f"unsupported endpoint variable: {reference}"),
+                "core_constraint_936c2ae95e18",
+                phase="configuration",
+            )
     return matches
 
 
@@ -133,16 +168,28 @@ def _config_value(config: Mapping[str, object], reference: str) -> str | tuple[s
     current: object = config
     for key in reference.split(".")[1:]:
         if not isinstance(current, Mapping) or key not in current:
-            raise ValueError(f"undefined endpoint variable: {reference}")
+            raise classified(
+                ValueError(f"undefined endpoint variable: {reference}"),
+                "core_constraint_a2b90c526e32",
+                phase="configuration",
+            )
         current = current[key]
     if isinstance(current, str):
         values = (current,)
     elif isinstance(current, (list, tuple)) and current and all(isinstance(item, str) for item in current):
         values = tuple(current)
     else:
-        raise ValueError(f"endpoint variable {reference} must be a string or a non-empty string array")
+        raise classified(
+            ValueError(f"endpoint variable {reference} must be a string or a non-empty string array"),
+            "core_constraint_3569b7d77203",
+            phase="configuration",
+        )
     if any(not item or "${" in item for item in values):
-        raise ValueError(f"endpoint variable {reference} must be non-empty and cannot contain variable references")
+        raise classified(
+            ValueError(f"endpoint variable {reference} must be non-empty and cannot contain variable references"),
+            "core_constraint_27846f6e8afb",
+            phase="configuration",
+        )
     return values[0] if isinstance(current, str) else values
 
 
@@ -206,7 +253,11 @@ def expand_origins(
 def _url_origin(url: str) -> str:
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
-        raise ValueError("operation URL must be absolute HTTP(S) without userinfo")
+        raise classified(
+            ValueError("operation URL must be absolute HTTP(S) without userinfo"),
+            "core_constraint_e7250e977efa",
+            phase="configuration",
+        )
     return f"{parsed.scheme}://{parsed.netloc}"
 
 

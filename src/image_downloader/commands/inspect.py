@@ -7,8 +7,10 @@ import sys
 from contextlib import redirect_stdout
 from urllib.parse import urlparse
 
+from .._diagnostic import classified
 from ..application.composer import RuntimeComposer
 from ..application.requests import InspectRequest
+from ..diagnostic_rendering import concrete
 from ..immutable import thaw_json
 from ..models import (
     Chapter,
@@ -163,7 +165,7 @@ def _full_manifest_json(result: ManifestInspectionResult) -> dict[str, object]:
     }
 
 
-def _failure_json(result: ManifestInspectionResult, index: int) -> dict[str, str]:
+def _failure_json(result: ManifestInspectionResult, index: int) -> dict[str, object]:
     failure = result.image_requests[index].failure
     assert failure is not None
     return {
@@ -171,12 +173,17 @@ def _failure_json(result: ManifestInspectionResult, index: int) -> dict[str, str
         "reason": failure.reason,
         "exception": failure.exception,
         "phase": failure.phase,
+        **concrete(failure.code, failure.diagnostic),
     }
 
 
 def _inspection_json(result: ManifestInspectionResult, level: str) -> dict[str, object]:
     if level not in {"url", "http", "all"}:
-        raise ValueError("inspection data level must be url, http, or all")
+        raise classified(
+            ValueError("inspection data level must be url, http, or all"),
+            "core_constraint_ee9b3311886d",
+            phase="commands",
+        )
     payload: dict[str, object] = {
         "source_url": result.source_url,
         "plugin_id": result.plugin_id,

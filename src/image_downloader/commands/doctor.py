@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .._diagnostic import classified
 from ..application.composer import RuntimeComposer
 from ..configuration.hosts import normalize_host
 from ..configuration.paths import resolve_paths
@@ -20,6 +21,7 @@ from .reporting import (
     _doctor_host_connections,
     _doctor_plugin_details,
     _doctor_redact,
+    _plugin_diagnostic_payload,
     _print_doctor_report,
     _unused_host_group_warnings,
 )
@@ -59,7 +61,12 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
         parsed = urlparse(target)
         if parsed.scheme:
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-                raise ConfigurationError("doctor --host must be a bare host or absolute HTTP(S) URL")
+                raise classified(
+                    ConfigurationError("doctor --host must be a bare host or absolute HTTP(S) URL"),
+                    "core_doctor_host_must_be_a_bare_host_or_absolute_http_s_url_2bf0ba0d",
+                    {},
+                    phase="command_initialization",
+                )
             site, selection_url = parsed.hostname, target
         else:
             site, _ = normalize_host(target)
@@ -133,16 +140,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
             },
             "paths": {name: str(path) for name, path in paths.items()},
             "loaded_plugins": _doctor_plugin_details(registry, overrides, connections),
-            "plugins": [
-                {
-                    "name": item.name,
-                    "source": item.source,
-                    "loaded": item.loaded,
-                    "detail": item.detail,
-                    "warning": item.warning,
-                }
-                for item in diagnostics
-            ],
+            "plugins": [_plugin_diagnostic_payload(item) for item in diagnostics],
         }
         outcome.set_result(
             payload, EXIT_SUCCESS if healthy else EXIT_PLUGIN, text=lambda: _print_doctor_report(payload)

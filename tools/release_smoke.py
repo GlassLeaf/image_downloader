@@ -16,6 +16,11 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[1]
 FORBIDDEN_PARTS = {"__pycache__", ".local", ".runtime", "profiles", "image_downloader.und"}
 ROOT_MODULES = {
+    "_cli_context.py",
+    "_diagnostic.py",
+    "_diagnostic_catalog.py",
+    "bootstrap.py",
+    "diagnostic_rendering.py",
     "_cli_help.py",
     "_numeric.py",
     "__init__.py",
@@ -60,6 +65,11 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
     if not any(name.endswith("image_downloader/configuration/public_suffix_list.dat") for name in names):
         raise RuntimeError("distribution is missing the bundled authentication Public Suffix List")
     required_modules = (
+        "_cli_context.py",
+        "_diagnostic.py",
+        "_diagnostic_catalog.py",
+        "bootstrap.py",
+        "diagnostic_rendering.py",
         "_cli_help.py",
         "application/service.py",
         "application/requests.py",

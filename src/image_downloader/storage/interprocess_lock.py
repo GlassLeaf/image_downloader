@@ -18,6 +18,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import BinaryIO, Protocol, cast
 
+from .._diagnostic import classified
 from .._numeric import _is_finite
 from ..exceptions import InterProcessLockError
 
@@ -244,7 +245,11 @@ class InterProcessFileLock:
 
     def __init__(self, path: Path, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS) -> None:
         if not _is_finite(timeout_seconds) or timeout_seconds < 0:
-            raise ValueError("lock timeout must be finite and nonnegative")
+            raise classified(
+                ValueError("lock timeout must be finite and nonnegative"),
+                "core_constraint_4b43f5b06775",
+                phase="storage",
+            )
         self.path = path
         self.timeout_seconds = timeout_seconds
         self._backend: _LockBackend = _WindowsLockBackend() if os.name == "nt" else _PosixLockBackend()
@@ -252,7 +257,12 @@ class InterProcessFileLock:
 
     def acquire(self) -> None:
         if self._stream is not None:
-            raise InterProcessLockError("inter-process file lock is already acquired")
+            raise classified(
+                InterProcessLockError("inter-process file lock is already acquired"),
+                "core_inter_process_file_lock_is_already_acquired_5bbbb80d",
+                {},
+                phase="storage",
+            )
         stream: BinaryIO | None = None
         acquired = False
         try:
@@ -261,7 +271,12 @@ class InterProcessFileLock:
             while not self._backend.try_acquire(stream):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}")
+                    raise classified(
+                        InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}"),
+                        "core_timed_out_acquiring_inter_process_file_lock_18cbab79",
+                        {},
+                        phase="storage",
+                    )
                 time.sleep(min(self.POLL_INTERVAL_SECONDS, remaining))
             acquired = True
             self._ensure_lock_byte(stream)
@@ -270,13 +285,23 @@ class InterProcessFileLock:
             if stream is not None:
                 self._abort_acquisition(stream, acquired=acquired)
             if isinstance(exc, OSError):
-                raise InterProcessLockError(f"cannot acquire inter-process file lock: {self.path}") from exc
+                raise classified(
+                    InterProcessLockError(f"cannot acquire inter-process file lock: {self.path}"),
+                    "core_cannot_acquire_inter_process_file_lock_99cf1e55",
+                    {},
+                    phase="storage",
+                ) from exc
             raise
 
     async def acquire_async(self) -> None:
         """Poll a nonblocking OS lock without blocking the event loop."""
         if self._stream is not None:
-            raise InterProcessLockError("inter-process file lock is already acquired")
+            raise classified(
+                InterProcessLockError("inter-process file lock is already acquired"),
+                "core_inter_process_file_lock_is_already_acquired_5bbbb80d",
+                {},
+                phase="storage",
+            )
         stream: BinaryIO | None = None
         acquired = False
         try:
@@ -285,7 +310,12 @@ class InterProcessFileLock:
             while not self._backend.try_acquire(stream):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}")
+                    raise classified(
+                        InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}"),
+                        "core_timed_out_acquiring_inter_process_file_lock_18cbab79",
+                        {},
+                        phase="storage",
+                    )
                 await asyncio.sleep(min(self.POLL_INTERVAL_SECONDS, remaining))
             acquired = True
             self._ensure_lock_byte(stream)
@@ -294,7 +324,12 @@ class InterProcessFileLock:
             if stream is not None:
                 self._abort_acquisition(stream, acquired=acquired)
             if isinstance(exc, OSError):
-                raise InterProcessLockError(f"cannot acquire inter-process file lock: {self.path}") from exc
+                raise classified(
+                    InterProcessLockError(f"cannot acquire inter-process file lock: {self.path}"),
+                    "core_cannot_acquire_inter_process_file_lock_99cf1e55",
+                    {},
+                    phase="storage",
+                ) from exc
             raise
 
     def release(self) -> None:
@@ -310,7 +345,12 @@ class InterProcessFileLock:
             except BaseException:
                 _warn_cleanup_failure("stream")
             if isinstance(exc, OSError):
-                raise InterProcessLockError(f"cannot release inter-process file lock: {self.path}") from exc
+                raise classified(
+                    InterProcessLockError(f"cannot release inter-process file lock: {self.path}"),
+                    "core_cannot_release_inter_process_file_lock_0a5d5140",
+                    {},
+                    phase="storage",
+                ) from exc
             raise
         else:
             stream.close()

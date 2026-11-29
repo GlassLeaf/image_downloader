@@ -11,6 +11,7 @@ from http.cookies import CookieError, SimpleCookie
 from types import MappingProxyType
 from typing import Literal, TypeVar
 
+from ._diagnostic import DiagnosticSnapshot, classified
 from ._numeric import _is_finite
 from .exceptions import ErrorInfo
 from .immutable import freeze_json as freeze_json
@@ -28,17 +29,27 @@ def _freeze_string_mapping(value: Mapping[str, str], *, field_name: str) -> Mapp
     if not isinstance(value, Mapping) or any(
         not isinstance(key, str) or not isinstance(item, str) for key, item in value.items()
     ):
-        raise TypeError(f"{field_name} must map strings to strings")
+        raise classified(
+            TypeError(f"{field_name} must map strings to strings"),
+            "core_constraint_bab23dd35fba",
+            phase="contract_validation",
+        )
     return freeze_mapping(value)
 
 
 def _freeze_header_values(value: Mapping[str, tuple[str, ...]], *, field_name: str) -> Mapping[str, tuple[str, ...]]:
     if not isinstance(value, Mapping):
-        raise TypeError(f"{field_name} must be a mapping")
+        raise classified(
+            TypeError(f"{field_name} must be a mapping"), "core_constraint_1bb5c5945901", phase="contract_validation"
+        )
     frozen: dict[str, tuple[str, ...]] = {}
     for key, items in value.items():
         if not isinstance(key, str) or not isinstance(items, tuple) or any(not isinstance(item, str) for item in items):
-            raise TypeError(f"{field_name} must map strings to tuples of strings")
+            raise classified(
+                TypeError(f"{field_name} must map strings to tuples of strings"),
+                "core_constraint_8af2ea11856f",
+                phase="contract_validation",
+            )
         frozen[key] = tuple(items)
     return freeze_mapping(frozen)
 
@@ -47,10 +58,18 @@ def _validate_publication_fields(value: Chapter | DownloadManifest) -> Mapping[s
     for name in ("published_at", "publication_date"):
         item = getattr(value, name)
         if item is not None and not isinstance(item, str):
-            raise TypeError(f"{name} must be a string or None")
+            raise classified(
+                TypeError(f"{name} must be a string or None"),
+                "core_constraint_7b2f442d0da6",
+                phase="contract_validation",
+            )
     fields = _freeze_string_mapping(value.log_fields, field_name="log_fields")
     if any(re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", key) is None for key in fields):
-        raise ValueError("log_fields keys must be lower snake_case")
+        raise classified(
+            ValueError("log_fields keys must be lower snake_case"),
+            "core_constraint_1533b8e0e7ad",
+            phase="contract_validation",
+        )
     return fields
 
 
@@ -82,7 +101,11 @@ class AuthLease:
         if value is not None and (
             isinstance(value, bool) or not isinstance(value, (int, float)) or not _is_finite(value) or value <= 0
         ):
-            raise ValueError("expires_in_seconds must be a positive finite number or None")
+            raise classified(
+                ValueError("expires_in_seconds must be a positive finite number or None"),
+                "core_constraint_0c05a319aa4b",
+                phase="contract_validation",
+            )
         if self.public_data is not None:
             object.__setattr__(self, "public_data", freeze_plugin_data(self.public_data))
 
@@ -100,11 +123,23 @@ class AuthSnapshot:
 
     def __post_init__(self) -> None:
         if not isinstance(self.flow_configured, bool) or not isinstance(self.credentials_ready, bool):
-            raise TypeError("authentication snapshot flags must be bool")
+            raise classified(
+                TypeError("authentication snapshot flags must be bool"),
+                "core_constraint_54f0cca74323",
+                phase="contract_validation",
+            )
         if not isinstance(self.last_verified_status, AuthStatus):
-            raise TypeError("last_verified_status must be AuthStatus")
+            raise classified(
+                TypeError("last_verified_status must be AuthStatus"),
+                "core_constraint_b44fa7465565",
+                phase="contract_validation",
+            )
         if isinstance(self.generation, bool) or not isinstance(self.generation, int) or self.generation < 0:
-            raise ValueError("generation must be a non-negative integer")
+            raise classified(
+                ValueError("generation must be a non-negative integer"),
+                "core_constraint_bafaa7a2a759",
+                phase="contract_validation",
+            )
         remaining = self.remaining_seconds
         if remaining is not None and (
             isinstance(remaining, bool)
@@ -112,7 +147,11 @@ class AuthSnapshot:
             or not _is_finite(remaining)
             or remaining < 0
         ):
-            raise ValueError("remaining_seconds must be finite and non-negative or None")
+            raise classified(
+                ValueError("remaining_seconds must be finite and non-negative or None"),
+                "core_constraint_aa3d3ba33d7d",
+                phase="contract_validation",
+            )
         data = freeze_plugin_data(self.public_data)
         object.__setattr__(self, "public_data", data if self.credentials_ready else freeze_mapping())
 
@@ -124,9 +163,15 @@ class AuthVerification:
 
     def __post_init__(self) -> None:
         if not isinstance(self.status, AuthStatus):
-            raise TypeError("status must be AuthStatus")
+            raise classified(
+                TypeError("status must be AuthStatus"), "core_constraint_fbb7361ac9ec", phase="contract_validation"
+            )
         if self.lease is not None and (not isinstance(self.lease, AuthLease) or self.status is not AuthStatus.VALID):
-            raise ValueError("only VALID verification may contain an AuthLease")
+            raise classified(
+                ValueError("only VALID verification may contain an AuthLease"),
+                "core_constraint_7c1a4491f640",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,9 +197,17 @@ class RequestSpec:
 
     def __post_init__(self) -> None:
         if not isinstance(self.auth, AuthMode):
-            raise TypeError("RequestSpec.auth must be AuthMode; auth_required was removed")
+            raise classified(
+                TypeError("RequestSpec.auth must be AuthMode; auth_required was removed"),
+                "core_constraint_be7f0c3316f0",
+                phase="contract_validation",
+            )
         if self.form and self.json is not None:
-            raise ValueError("RequestSpec.form and RequestSpec.json are mutually exclusive")
+            raise classified(
+                ValueError("RequestSpec.form and RequestSpec.json are mutually exclusive"),
+                "core_constraint_a5c37bff17e9",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "headers", freeze_mapping(self.headers))
         object.__setattr__(self, "cookies", freeze_mapping(self.cookies))
         object.__setattr__(self, "query", freeze_mapping(self.query))
@@ -177,7 +230,11 @@ class RequestResponse:
             not isinstance(self.set_cookie_headers, tuple)
             or any(not isinstance(value, str) for value in self.set_cookie_headers)
         ):
-            raise TypeError("set_cookie_headers must be a tuple of strings or None")
+            raise classified(
+                TypeError("set_cookie_headers must be a tuple of strings or None"),
+                "core_constraint_4f6dda6208ff",
+                phase="contract_validation",
+            )
 
     def set_cookies(self) -> dict[str, str]:
         """Extract this response's Set-Cookie values without modifying any jar.
@@ -213,7 +270,11 @@ class ImageFetchRequest:
 
     def __post_init__(self) -> None:
         if not isinstance(self.request, RequestSpec):
-            raise TypeError("ImageFetchRequest.request must be RequestSpec")
+            raise classified(
+                TypeError("ImageFetchRequest.request must be RequestSpec"),
+                "core_constraint_013bbcef36a8",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "plugin_data", _freeze_string_mapping(self.plugin_data, field_name="plugin_data"))
 
 
@@ -233,12 +294,21 @@ class ImageRequestResolutionFailure:
     reason: str
     exception: str
     phase: str = "create_image_request"
+    diagnostic: DiagnosticSnapshot | None = None
 
     def __post_init__(self) -> None:
         if any(not isinstance(value, str) for value in (self.code, self.reason, self.exception, self.phase)):
-            raise TypeError("ImageRequestResolutionFailure fields must be strings")
+            raise classified(
+                TypeError("ImageRequestResolutionFailure fields must be strings"),
+                "core_constraint_3e803d7ea8bf",
+                phase="contract_validation",
+            )
         if self.phase not in {"create_image_request", "effective_request"}:
-            raise ValueError("ImageRequestResolutionFailure.phase is invalid")
+            raise classified(
+                ValueError("ImageRequestResolutionFailure.phase is invalid"),
+                "core_constraint_d0850cc714f4",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,7 +337,11 @@ class ImageRequestResolution:
             or not isinstance(self.image_position, int)
             or self.image_position < 1
         ):
-            raise ValueError("ImageRequestResolution positions must be positive integers")
+            raise classified(
+                ValueError("ImageRequestResolution positions must be positive integers"),
+                "core_constraint_56ff4e2a4180",
+                phase="contract_validation",
+            )
         object.__setattr__(
             self,
             "plugin_data",
@@ -275,20 +349,40 @@ class ImageRequestResolution:
         )
         if self.status is ImageRequestResolutionStatus.RESOLVED:
             if not isinstance(self.request, RequestSpec) or self.failure is not None:
-                raise TypeError("resolved ImageRequestResolution requires request and no failure")
+                raise classified(
+                    TypeError("resolved ImageRequestResolution requires request and no failure"),
+                    "core_constraint_c4c633bd42d4",
+                    phase="contract_validation",
+                )
             if not isinstance(self.uses_image_fetch_request, bool):
-                raise TypeError("resolved ImageRequestResolution requires uses_image_fetch_request")
+                raise classified(
+                    TypeError("resolved ImageRequestResolution requires uses_image_fetch_request"),
+                    "core_constraint_560ff5ce0288",
+                    phase="contract_validation",
+                )
             if self.effective_request is not None and not isinstance(self.effective_request, EffectiveRequestPreview):
-                raise TypeError(
-                    "resolved ImageRequestResolution.effective_request must be EffectiveRequestPreview or None"
+                raise classified(
+                    TypeError(
+                        "resolved ImageRequestResolution.effective_request must be EffectiveRequestPreview or None"
+                    ),
+                    "core_constraint_cb1207d1d234",
+                    phase="contract_validation",
                 )
         elif self.status is ImageRequestResolutionStatus.PARTIALLY_RESOLVED:
             if not isinstance(self.request, RequestSpec) or not isinstance(self.uses_image_fetch_request, bool):
-                raise TypeError(
-                    "partially resolved ImageRequestResolution requires request and uses_image_fetch_request"
+                raise classified(
+                    TypeError(
+                        "partially resolved ImageRequestResolution requires request and uses_image_fetch_request"
+                    ),
+                    "core_constraint_253f81aa6eec",
+                    phase="contract_validation",
                 )
             if not isinstance(self.failure, ImageRequestResolutionFailure) or self.effective_request is not None:
-                raise TypeError("partially resolved ImageRequestResolution requires failure and no effective_request")
+                raise classified(
+                    TypeError("partially resolved ImageRequestResolution requires failure and no effective_request"),
+                    "core_constraint_8c025a0c8755",
+                    phase="contract_validation",
+                )
         elif self.status is ImageRequestResolutionStatus.FAILED:
             if (
                 self.request is not None
@@ -296,11 +390,23 @@ class ImageRequestResolution:
                 or self.uses_image_fetch_request is not None
                 or self.effective_request is not None
             ):
-                raise TypeError("failed ImageRequestResolution requires failure only")
+                raise classified(
+                    TypeError("failed ImageRequestResolution requires failure only"),
+                    "core_constraint_bd43becbef1f",
+                    phase="contract_validation",
+                )
             if not isinstance(self.failure, ImageRequestResolutionFailure):
-                raise TypeError("failed ImageRequestResolution requires ImageRequestResolutionFailure")
+                raise classified(
+                    TypeError("failed ImageRequestResolution requires ImageRequestResolutionFailure"),
+                    "core_constraint_a03a0fdbaa8a",
+                    phase="contract_validation",
+                )
         else:
-            raise TypeError("ImageRequestResolution.status is invalid")
+            raise classified(
+                TypeError("ImageRequestResolution.status is invalid"),
+                "core_constraint_cdc6595edebc",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,7 +418,11 @@ class TransportCookie:
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not isinstance(self.value, str):
-            raise TypeError("TransportCookie fields must be strings")
+            raise classified(
+                TypeError("TransportCookie fields must be strings"),
+                "core_constraint_206dc8cab231",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,7 +434,11 @@ class TransportHeader:
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not isinstance(self.value, str):
-            raise TypeError("TransportHeader fields must be strings")
+            raise classified(
+                TypeError("TransportHeader fields must be strings"),
+                "core_constraint_e075f86b51db",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,13 +453,29 @@ class EffectiveRequestPreview:
 
     def __post_init__(self) -> None:
         if not isinstance(self.method, str) or not isinstance(self.url, str):
-            raise TypeError("EffectiveRequestPreview.method and url must be strings")
+            raise classified(
+                TypeError("EffectiveRequestPreview.method and url must be strings"),
+                "core_constraint_ca68d3c754af",
+                phase="contract_validation",
+            )
         if any(not isinstance(header, TransportHeader) for header in self.headers):
-            raise TypeError("EffectiveRequestPreview.headers must contain TransportHeader values")
+            raise classified(
+                TypeError("EffectiveRequestPreview.headers must contain TransportHeader values"),
+                "core_constraint_3bdf9797f72e",
+                phase="contract_validation",
+            )
         if any(not isinstance(cookie, TransportCookie) for cookie in self.cookies):
-            raise TypeError("EffectiveRequestPreview.cookies must contain TransportCookie values")
+            raise classified(
+                TypeError("EffectiveRequestPreview.cookies must contain TransportCookie values"),
+                "core_constraint_059d87402c28",
+                phase="contract_validation",
+            )
         if not isinstance(self.body, bytes):
-            raise TypeError("EffectiveRequestPreview.body must be bytes")
+            raise classified(
+                TypeError("EffectiveRequestPreview.body must be bytes"),
+                "core_constraint_df4d85832460",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "headers", tuple(self.headers))
         object.__setattr__(self, "cookies", tuple(self.cookies))
 
@@ -360,10 +490,18 @@ class TransportRequestMetadata:
 
     def __post_init__(self) -> None:
         if not isinstance(self.url, str):
-            raise TypeError("TransportRequestMetadata.url must be a string")
+            raise classified(
+                TypeError("TransportRequestMetadata.url must be a string"),
+                "core_constraint_e5b9da9aa923",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "headers", _freeze_header_values(self.headers, field_name="headers"))
         if any(not isinstance(cookie, TransportCookie) for cookie in self.cookies):
-            raise TypeError("TransportRequestMetadata.cookies must contain TransportCookie values")
+            raise classified(
+                TypeError("TransportRequestMetadata.cookies must contain TransportCookie values"),
+                "core_constraint_6dad10bd5e4d",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "cookies", tuple(self.cookies))
 
 
@@ -382,9 +520,17 @@ class ImageTransportMetadata:
         if not isinstance(self.initial_request, TransportRequestMetadata) or not isinstance(
             self.final_request, TransportRequestMetadata
         ):
-            raise TypeError("ImageTransportMetadata request fields must be TransportRequestMetadata")
+            raise classified(
+                TypeError("ImageTransportMetadata request fields must be TransportRequestMetadata"),
+                "core_constraint_752c2e8a390e",
+                phase="contract_validation",
+            )
         if not isinstance(self.response_url, str):
-            raise TypeError("ImageTransportMetadata.response_url must be a string")
+            raise classified(
+                TypeError("ImageTransportMetadata.response_url must be a string"),
+                "core_constraint_b87bc7246538",
+                phase="contract_validation",
+            )
         object.__setattr__(
             self,
             "response_headers",
@@ -392,7 +538,11 @@ class ImageTransportMetadata:
         )
         object.__setattr__(self, "plugin_data", _freeze_string_mapping(self.plugin_data, field_name="plugin_data"))
         if not isinstance(self.is_redacted, bool):
-            raise TypeError("ImageTransportMetadata.is_redacted must be bool")
+            raise classified(
+                TypeError("ImageTransportMetadata.is_redacted must be bool"),
+                "core_constraint_6ac3ec7c0fbd",
+                phase="contract_validation",
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -449,7 +599,11 @@ class Chapter:
     def __post_init__(self) -> None:
         object.__setattr__(self, "log_fields", _validate_publication_fields(self))
         if self.allow_empty_images is not None and not isinstance(self.allow_empty_images, bool):
-            raise TypeError("Chapter.allow_empty_images must be bool or None")
+            raise classified(
+                TypeError("Chapter.allow_empty_images must be bool or None"),
+                "core_constraint_13b169c68666",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "images", tuple(self.images))
         object.__setattr__(self, "plugin_data", freeze_plugin_data(self.plugin_data))
 
@@ -473,7 +627,11 @@ class DownloadManifest:
         object.__setattr__(self, "plugin_data", freeze_plugin_data(self.plugin_data))
         object.__setattr__(self, "log_fields", _validate_publication_fields(self))
         if self.allow_empty_chapters is not None and not isinstance(self.allow_empty_chapters, bool):
-            raise TypeError("DownloadManifest.allow_empty_chapters must be bool or None")
+            raise classified(
+                TypeError("DownloadManifest.allow_empty_chapters must be bool or None"),
+                "core_constraint_f24ce8c5a376",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "chapters", tuple(self.chapters))
         object.__setattr__(
             self,
@@ -509,7 +667,11 @@ class PluginDataView:
             ("image", image, ImageResource),
         ):
             if resource is not None and not isinstance(resource, expected):
-                raise TypeError("plugin data view requires resource DTOs")
+                raise classified(
+                    TypeError("plugin data view requires resource DTOs"),
+                    "core_constraint_cb90f4e0e537",
+                    phase="contract_validation",
+                )
             object.__setattr__(view, name, resource.plugin_data if resource is not None else freeze_mapping())
         return view
 
@@ -533,16 +695,36 @@ class ManifestInspectionResult:
 
     def __post_init__(self) -> None:
         if not isinstance(self.source_url, str) or not isinstance(self.plugin_id, str):
-            raise TypeError("ManifestInspectionResult source_url and plugin_id must be strings")
+            raise classified(
+                TypeError("ManifestInspectionResult source_url and plugin_id must be strings"),
+                "core_constraint_73a12b430639",
+                phase="contract_validation",
+            )
         if not isinstance(self.manifest, DownloadManifest):
-            raise TypeError("ManifestInspectionResult.manifest must be DownloadManifest")
+            raise classified(
+                TypeError("ManifestInspectionResult.manifest must be DownloadManifest"),
+                "core_constraint_1ad29338480f",
+                phase="contract_validation",
+            )
         if not isinstance(self.request_resolution_performed, bool):
-            raise TypeError("ManifestInspectionResult.request_resolution_performed must be bool")
+            raise classified(
+                TypeError("ManifestInspectionResult.request_resolution_performed must be bool"),
+                "core_constraint_94887c86e43a",
+                phase="contract_validation",
+            )
         requests = tuple(self.image_requests)
         if any(not isinstance(value, ImageRequestResolution) for value in requests):
-            raise TypeError("ManifestInspectionResult.image_requests must contain ImageRequestResolution values")
+            raise classified(
+                TypeError("ManifestInspectionResult.image_requests must contain ImageRequestResolution values"),
+                "core_constraint_d2f105fa9677",
+                phase="contract_validation",
+            )
         if not self.request_resolution_performed and requests:
-            raise ValueError("manifest-only inspection cannot contain image request resolutions")
+            raise classified(
+                ValueError("manifest-only inspection cannot contain image request resolutions"),
+                "core_constraint_d276fd132851",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "image_requests", requests)
 
     @property
@@ -589,6 +771,7 @@ class ImageFailure:
     http_status: int | None = None
     output_path: str | None = None
     transport: str | None = None
+    diagnostic: DiagnosticSnapshot | None = None
 
 
 class ImageOutcomeKind(StrEnum):
@@ -842,7 +1025,9 @@ class WorkflowStateItem:
     def __post_init__(self) -> None:
         status = self.status if self.status is not None else ("completed" if self.completed else "pending")
         if status not in {"completed", "pending", "cancelled"} or self.completed != (status == "completed"):
-            raise ValueError("inconsistent workflow state")
+            raise classified(
+                ValueError("inconsistent workflow state"), "core_constraint_f10c12bed03a", phase="contract_validation"
+            )
         object.__setattr__(self, "status", status)
 
 
@@ -860,14 +1045,24 @@ class WorkflowTargetSelector:
 
     def __post_init__(self) -> None:
         if sum((self.url is not None, self.url_regex is not None, self.all_targets)) > 1:
-            raise ValueError("choose one URL selector")
+            raise classified(
+                ValueError("choose one URL selector"), "core_constraint_82e33d33a810", phase="contract_validation"
+            )
         if self.from_status not in (None, "completed", "pending", "cancelled"):
-            raise ValueError("invalid workflow target status")
+            raise classified(
+                ValueError("invalid workflow target status"),
+                "core_constraint_a14cd080ca68",
+                phase="contract_validation",
+            )
         if self.url_regex is not None:
             try:
                 re.compile(self.url_regex)
             except re.error:
-                raise ValueError("invalid URL regular expression") from None
+                raise classified(
+                    ValueError("invalid URL regular expression"),
+                    "core_constraint_a3f424d16dc2",
+                    phase="contract_validation",
+                ) from None
 
 
 @dataclass(frozen=True, slots=True)

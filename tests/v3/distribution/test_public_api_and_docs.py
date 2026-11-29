@@ -244,12 +244,14 @@ def test_representative_signatures_and_result_dtos_are_stable() -> None:
         "http_status",
         "output_path",
         "transport",
+        "diagnostic",
     )
     assert tuple(field.name for field in fields(ImageRequestResolutionFailure)) == (
         "code",
         "reason",
         "exception",
         "phase",
+        "diagnostic",
     )
     assert tuple(field.name for field in fields(ImageRequestResolution)) == (
         "chapter_position",

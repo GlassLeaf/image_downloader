@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from typing import TypeVar, cast
 
+from .._diagnostic import notice, relate
 from ..exceptions import (
     AuthenticationError,
     ExistingFileConflictError,
@@ -69,15 +70,39 @@ async def bounded(
             if failures:
                 # Started work is collected; queued work is intentionally never created.
                 await asyncio.gather(*active, return_exceptions=True)
-                for task in tuple(active):
-                    collect(task)
+                _collect_started(tuple(active), collect)
                 # Task completion order must not hide an operation-stopping error.
-                raise min(failures, key=lambda failure: (_parallel_failure_priority(failure[1]), failure[0]))[1]
+                primary = min(failures, key=lambda failure: (_parallel_failure_priority(failure[1]), failure[0]))[1]
+                _related_failures(primary, failures)
+                raise primary
             for _ in range(len(done)):
                 start_next()
-    except asyncio.CancelledError:
+    except asyncio.CancelledError as cancellation:
         for task in active:
             task.cancel()
         await asyncio.gather(*active, return_exceptions=True)
+        _collect_started(tuple(active), collect)
+        _cancelled_failures(cancellation, failures)
         raise
     return [cast(_ResultT, result) for result in results]
+
+
+def _related_failures(primary: BaseException, failures: list[tuple[int, BaseException]]) -> None:
+    for _, error in sorted(failures, key=lambda failure: failure[0]):
+        if error is not primary:
+            relate(primary, error, "peer")
+
+
+def _collect_started(
+    tasks: Sequence[asyncio.Future[TaskSettlement[_ResultT]]],
+    collect: Callable[[asyncio.Future[TaskSettlement[_ResultT]]], None],
+) -> None:
+    for task in tasks:
+        collect(task)
+
+
+def _cancelled_failures(cancellation: BaseException, failures: list[tuple[int, BaseException]]) -> None:
+    for _, error in failures:
+        if not isinstance(error, asyncio.CancelledError):
+            relate(cancellation, error, "peer")
+            notice(error, "parallel")

@@ -6,13 +6,16 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import cast
 
+from ._diagnostic import classified
 from ._numeric import _is_finite
 
 
 def freeze_plugin_data(value: Mapping[str, object]) -> Mapping[str, object]:
     """Copy strict JSON-shaped plugin data without accepting cycles or coercing keys."""
     if not isinstance(value, Mapping):
-        raise TypeError("plugin data must be a mapping")
+        raise classified(
+            TypeError("plugin data must be a mapping"), "core_constraint_26e3ff9dde36", phase="contract_validation"
+        )
     ancestors: set[int] = set()
 
     def freeze(item: object) -> object:
@@ -20,17 +23,33 @@ def freeze_plugin_data(value: Mapping[str, object]) -> Mapping[str, object]:
             return item
         if isinstance(item, float):
             if not _is_finite(item):
-                raise ValueError("plugin data must contain finite numbers")
+                raise classified(
+                    ValueError("plugin data must contain finite numbers"),
+                    "core_constraint_0f527d762d01",
+                    phase="contract_validation",
+                )
             return item
         if not isinstance(item, (Mapping, list, tuple)):
-            raise TypeError("plugin data must contain JSON values")
+            raise classified(
+                TypeError("plugin data must contain JSON values"),
+                "core_constraint_a9b5ab24604b",
+                phase="contract_validation",
+            )
         if id(item) in ancestors:
-            raise ValueError("plugin data must not contain cycles")
+            raise classified(
+                ValueError("plugin data must not contain cycles"),
+                "core_constraint_c6c20acd992d",
+                phase="contract_validation",
+            )
         ancestors.add(id(item))
         try:
             if isinstance(item, Mapping):
                 if any(not isinstance(key, str) for key in item):
-                    raise TypeError("plugin data keys must be strings")
+                    raise classified(
+                        TypeError("plugin data keys must be strings"),
+                        "core_constraint_4294a3997254",
+                        phase="contract_validation",
+                    )
                 return MappingProxyType({key: freeze(child) for key, child in item.items()})
             return tuple(freeze(child) for child in item)
         finally:

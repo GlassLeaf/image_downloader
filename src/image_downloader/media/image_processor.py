@@ -11,6 +11,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, TypeVar
 from urllib.parse import urlparse
 
+from .._diagnostic import _public, classified, from_wire, snapshot, snapshot_for, to_wire
 from ..exceptions import (
     ConfigurationError,
     ImageDecodeError,
@@ -70,13 +71,37 @@ class ImageDescription:
 _ResultT = TypeVar("_ResultT")
 
 
+@dataclass(frozen=True, slots=True)
+class _WorkerFailure:
+    exception: str
+    diagnostic: dict[str, object] | None
+    image_format: str | None = None
+
+
+def _worker_call(operation: Callable[..., _ResultT], args: tuple[object, ...]) -> _ResultT | _WorkerFailure:
+    try:
+        _initialize_worker()
+    except Exception as error:
+        diagnostic = snapshot_for(error) or snapshot("error_image_worker_error", phase="image_worker_initialization")
+        return _WorkerFailure("ImageWorkerError", to_wire(diagnostic))
+    try:
+        return operation(*args)
+    except Exception as error:
+        allowed = (ConfigurationError, ImageDecodeError, ImageDimensionLimitError, UnsupportedImageFormatError)
+        name = type(error).__name__ if type(error) in allowed else "ImageDecodeError"
+        image_format = _public(error.image_format, "format") if isinstance(error, UnsupportedImageFormatError) else None
+        return _WorkerFailure(
+            name, to_wire(snapshot_for(error)), image_format if isinstance(image_format, str) else None
+        )
+
+
 class ImageProcessor:
     """Run all Pillow work in one service-owned, long-lived worker process."""
 
     def __init__(self) -> None:
         self._lifecycle_lock = threading.Lock()
         self._closed = False
-        self._executor = ProcessPoolExecutor(max_workers=1, initializer=_initialize_worker)
+        self._executor = ProcessPoolExecutor(max_workers=1)
 
     def process(
         self,
@@ -125,15 +150,48 @@ class ImageProcessor:
     def _submit(self, operation: Callable[..., _ResultT], *args: object) -> _ResultT:
         with self._lifecycle_lock:
             if self._closed:
-                raise ImageProcessorClosedError("image processor is closed")
+                raise classified(
+                    ImageProcessorClosedError("image processor is closed"),
+                    "core_image_processor_is_closed_3203c68a",
+                    {},
+                    phase="image_processing",
+                )
             try:
-                future = self._executor.submit(operation, *args)
+                future = self._executor.submit(_worker_call, operation, args)
             except BrokenProcessPool as exc:
-                raise ImageWorkerError("image worker process failed") from exc
+                raise classified(
+                    ImageWorkerError("image worker process failed"),
+                    "core_image_worker_process_failed_1fcdbe35",
+                    {},
+                    phase="image_processing",
+                ) from exc
         try:
-            return future.result()
+            result = future.result()
+            if isinstance(result, _WorkerFailure):
+                diagnostic = from_wire(result.diagnostic)
+                constructors = {
+                    "ConfigurationError": ConfigurationError,
+                    "ImageDecodeError": ImageDecodeError,
+                    "ImageDimensionLimitError": ImageDimensionLimitError,
+                    "ImageWorkerError": ImageWorkerError,
+                }
+                error = (
+                    UnsupportedImageFormatError(result.image_format or "unknown")
+                    if result.exception == "UnsupportedImageFormatError"
+                    else constructors.get(result.exception, ImageDecodeError)(
+                        diagnostic.message if diagnostic is not None else "image worker operation failed"
+                    )
+                )
+                error._core_snapshot = diagnostic
+                raise error
+            return result
         except BrokenProcessPool as exc:
-            raise ImageWorkerError("image worker process failed") from exc
+            raise classified(
+                ImageWorkerError("image worker process failed"),
+                "core_image_worker_process_failed_1fcdbe35",
+                {},
+                phase="image_processing",
+            ) from exc
 
 
 def _initialize_worker() -> None:
@@ -170,7 +228,12 @@ def _process_image(
             if not requested and target == detected and extension == _FORMAT_TO_EXTENSION[target]:
                 return data, extension
             if options.exif and target not in {"JPEG", "PNG", "WEBP", "TIFF"}:
-                raise ConfigurationError(f"EXIF preservation is not supported for {target}")
+                raise classified(
+                    ConfigurationError(f"EXIF preservation is not supported for {target}"),
+                    "core_exif_preservation_is_not_supported_for_0b331cd3",
+                    {"format": target},
+                    phase="image_encode",
+                )
             save_image, encoder_options = _encoding_frame(image, options, target)
             if getattr(image, "n_frames", 1) > 1 and target in {"PNG", "WEBP", "TIFF", "GIF"}:
                 frames = [save_image]
@@ -195,7 +258,9 @@ def _process_image(
     except (ConfigurationError, ImageDecodeError, ImageDimensionLimitError, UnsupportedImageFormatError):
         raise
     except Exception as exc:
-        raise ImageDecodeError("invalid image data") from exc
+        raise classified(
+            ImageDecodeError("invalid image data"), "core_invalid_image_data_668f6d9f", {}, phase="image_encode"
+        ) from exc
 
 
 def _encoding_frame(
@@ -239,7 +304,9 @@ def _inspect_image(data: bytes, max_pixels: int | None) -> str:
     except ImageDimensionLimitError:
         raise
     except Exception as exc:
-        raise ImageDecodeError("invalid image data") from exc
+        raise classified(
+            ImageDecodeError("invalid image data"), "core_invalid_image_data_668f6d9f", {}, phase="image_inspect"
+        ) from exc
 
 
 def _describe_image(data: bytes, max_pixels: int | None) -> ImageDescription:
@@ -260,7 +327,12 @@ def _describe_image(data: bytes, max_pixels: int | None) -> ImageDescription:
     except ImageDimensionLimitError:
         raise
     except Exception as exc:
-        raise ImageDecodeError("cannot determine image dimensions") from exc
+        raise classified(
+            ImageDecodeError("cannot determine image dimensions"),
+            "core_cannot_determine_image_dimensions_cfca4457",
+            {},
+            phase="image_describe",
+        ) from exc
 
 
 def _format_from_locator(locator: str) -> str | None:
@@ -276,25 +348,55 @@ def _extension_for(options: ImageEncodingOptions, image_format: str) -> str:
     if options.extension:
         ext = options.extension.lower()
         if not ext.startswith(".") or ext not in _EXTENSION_TO_FORMAT:
-            raise ConfigurationError(f"unsupported image extension: {options.extension}")
+            raise classified(
+                ConfigurationError(f"unsupported image extension: {options.extension}"),
+                "core_unsupported_image_extension_699cd58c",
+                {},
+                phase="image_processing",
+            )
         if _EXTENSION_TO_FORMAT[ext] != image_format:
-            raise ConfigurationError("extension must match the selected image format")
+            raise classified(
+                ConfigurationError("extension must match the selected image format"),
+                "core_extension_must_match_the_selected_image_format_6567ff2c",
+                {},
+                phase="image_processing",
+            )
         return ext
     return _FORMAT_TO_EXTENSION[image_format]
 
 
 def _validate(options: ImageEncodingOptions) -> None:
     if options.format and options.format.upper() not in _FORMAT_TO_EXTENSION:
-        raise ConfigurationError(f"unsupported image format: {options.format}")
+        raise classified(
+            ConfigurationError(f"unsupported image format: {options.format}"),
+            "core_unsupported_image_format_216b1ff5",
+            {},
+            phase="image_options",
+        )
     if options.quality is not None and not 0 <= options.quality <= 100:
-        raise ConfigurationError("quality must be between 0 and 100")
+        raise classified(
+            ConfigurationError("quality must be between 0 and 100"),
+            "core_quality_must_be_between_0_and_100_aa4065ea",
+            {},
+            phase="image_options",
+        )
     if options.compress_level is not None and not 0 <= options.compress_level <= 9:
-        raise ConfigurationError("compress_level must be between 0 and 9")
+        raise classified(
+            ConfigurationError("compress_level must be between 0 and 9"),
+            "core_compress_level_must_be_between_0_and_9_3fa3f2cc",
+            {},
+            phase="image_options",
+        )
 
 
 def _check_dimensions(size: tuple[int, int], max_pixels: int | None) -> None:
     if max_pixels is not None and size[0] * size[1] > max_pixels:
-        raise ImageDimensionLimitError("image dimensions exceed the configured pixel limit")
+        raise classified(
+            ImageDimensionLimitError("image dimensions exceed the configured pixel limit"),
+            "image_dimensions",
+            {"width": size[0], "height": size[1], "max_pixels": max_pixels},
+            phase="image_dimensions",
+        )
 
 
 def _pillow_options(options: ImageEncodingOptions, image_format: str) -> dict[str, object]:

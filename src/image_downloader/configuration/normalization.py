@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError
 from .models import AppConfig
 
@@ -149,22 +150,42 @@ def _apply_cleanup(plan: _LayerCleanup) -> None:
     """Remove validated keys while retaining the rest of the YAML document."""
     try:
         if plan.path.read_bytes() != plan.source:
-            raise ConfigurationError(f"configuration changed while normalizing: {plan.path}")
+            raise classified(
+                ConfigurationError(f"configuration changed while normalizing: {plan.path}"),
+                "core_configuration_changed_while_normalizing_23208af9",
+                {},
+                phase="configuration",
+            )
         document_yaml = YAML(typ="rt")
         document_yaml.preserve_quotes = True
         if b"\r\n" in plan.source:
             cast(_YamlLineBreak, document_yaml).line_break = "\r\n"
         document = document_yaml.load(plan.source.decode("utf-8"))
         if not isinstance(document, Mapping):
-            raise ConfigurationError(f"configuration root must be a mapping: {plan.path}")
+            raise classified(
+                ConfigurationError(f"configuration root must be a mapping: {plan.path}"),
+                "core_configuration_root_must_be_a_mapping_01f7a2d7",
+                {},
+                phase="configuration",
+            )
         for removal in plan.removals:
             current: object = document
             for key in removal[:-1]:
                 if not isinstance(current, Mapping) or key not in current:
-                    raise ConfigurationError(f"configuration changed while normalizing: {plan.path}")
+                    raise classified(
+                        ConfigurationError(f"configuration changed while normalizing: {plan.path}"),
+                        "core_configuration_changed_while_normalizing_23208af9",
+                        {},
+                        phase="configuration",
+                    )
                 current = current[key]
             if not isinstance(current, MutableMapping) or removal[-1] not in current:
-                raise ConfigurationError(f"configuration changed while normalizing: {plan.path}")
+                raise classified(
+                    ConfigurationError(f"configuration changed while normalizing: {plan.path}"),
+                    "core_configuration_changed_while_normalizing_23208af9",
+                    {},
+                    phase="configuration",
+                )
             del current[removal[-1]]
         rendered = StringIO()
         document_yaml.dump(document, rendered)
@@ -172,7 +193,12 @@ def _apply_cleanup(plan: _LayerCleanup) -> None:
     except ConfigurationError:
         raise
     except (OSError, UnicodeDecodeError, ValueError, YAMLError) as exc:
-        raise ConfigurationError(f"could not normalize configuration: {plan.path}: {exc}") from exc
+        raise classified(
+            ConfigurationError(f"could not normalize configuration: {plan.path}: {exc}"),
+            "core_could_not_normalize_configuration_0896a92d",
+            {},
+            phase="configuration",
+        ) from exc
 
 
 def _atomic_replace(path: Path, expected: bytes, content: bytes) -> None:
@@ -188,12 +214,22 @@ def _atomic_replace(path: Path, expected: bytes, content: bytes) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         if path.read_bytes() != expected:
-            raise ConfigurationError(f"configuration changed while normalizing: {path}")
+            raise classified(
+                ConfigurationError(f"configuration changed while normalizing: {path}"),
+                "core_configuration_changed_while_normalizing_23208af9",
+                {},
+                phase="configuration",
+            )
         os.replace(temporary, path)
     except ConfigurationError:
         raise
     except OSError as exc:
-        raise ConfigurationError(f"could not normalize configuration: {path}: {exc}") from exc
+        raise classified(
+            ConfigurationError(f"could not normalize configuration: {path}: {exc}"),
+            "core_could_not_normalize_configuration_0896a92d",
+            {},
+            phase="configuration",
+        ) from exc
     finally:
         if descriptor is not None:
             os.close(descriptor)

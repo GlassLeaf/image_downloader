@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from .._diagnostic import classified
 from .._numeric import _is_finite
 from ..credentials.profile_store import ProfileCredentialStore
 from ..credentials.vault_crypto import FILE_LIMIT
@@ -42,7 +43,11 @@ class CookieStore:
         self.store = store
         expected = store.vault.filesystem.path(store.vault.relative(store.profile, "cookies")).parent
         if filesystem.root != expected:
-            raise ValueError("CookieStore filesystem must match its profile store")
+            raise classified(
+                ValueError("CookieStore filesystem must match its profile store"),
+                "core_constraint_748b198aad21",
+                phase="storage",
+            )
         self.relative = Path("cookies.v2.enc")
         self.lock_relative = Path("cookies.v2.lock")
         self.path = filesystem.path(self.relative)
@@ -70,7 +75,12 @@ class CookieStore:
         except AuthenticationError:
             raise
         except (OSError, ValueError, TypeError, RecursionError, json.JSONDecodeError, InvalidTag):
-            raise AuthenticationError("encrypted cookie file cannot be decrypted") from None
+            raise classified(
+                AuthenticationError("encrypted cookie file cannot be decrypted"),
+                "core_encrypted_cookie_file_cannot_be_decrypted_c54ae12f",
+                {},
+                phase="cookie_storage",
+            ) from None
 
     def save(self, jar: CookieJar) -> None:
         """Explicitly replace the complete persisted jar."""
@@ -84,33 +94,63 @@ class CookieStore:
         except AuthenticationError:
             raise
         except OSError:
-            raise AuthenticationError("could not persist encrypted cookie file") from None
+            raise classified(
+                AuthenticationError("could not persist encrypted cookie file"),
+                "core_could_not_persist_encrypted_cookie_file_c7895c03",
+                {},
+                phase="cookie_storage",
+            ) from None
 
     def export_file(self, path: Path, passphrase: str) -> None:
         if not passphrase:
-            raise AuthenticationError("cookie export passphrase is required")
+            raise classified(
+                AuthenticationError("cookie export passphrase is required"),
+                "core_cookie_export_passphrase_is_required_3d1a78e9",
+                {},
+                phase="cookie_storage",
+            )
         salt = secrets.token_bytes(16)
         container = _encrypt(_serialize(self.load()).encode("utf-8"), _derive(passphrase, salt))
         container.update({"kind": "image-downloader-cookie-export", "kdf": "scrypt", "salt": _b64(salt)})
         try:
             atomic_write(path, json.dumps(container, separators=(",", ":")).encode("utf-8"))
         except OSError as exc:
-            raise AuthenticationError("could not write cookie export") from exc
+            raise classified(
+                AuthenticationError("could not write cookie export"),
+                "core_could_not_write_cookie_export_40b4d331",
+                {},
+                phase="cookie_storage",
+            ) from exc
 
     def import_file(self, path: Path, passphrase: str) -> None:
         if not passphrase:
-            raise AuthenticationError("cookie import passphrase is required")
+            raise classified(
+                AuthenticationError("cookie import passphrase is required"),
+                "core_cookie_import_passphrase_is_required_7bebc56a",
+                {},
+                phase="cookie_storage",
+            )
         path = canonical_path(path.absolute(), "cookie import path")
         try:
             payload = FileSystem(path.parent).read_bytes_bounded(Path(path.name), FILE_LIMIT)
         except OSError as exc:
-            raise StorageError("could not read cookie import") from exc
+            raise classified(
+                StorageError("could not read cookie import"),
+                "core_could_not_read_cookie_import_9a34289e",
+                {},
+                phase="cookie_storage",
+            ) from exc
         try:
             source = json.loads(payload)
             salt = _export_salt(source)
             imported = _deserialize(_decrypt(source, _derive(passphrase, salt)).decode("utf-8"))
         except (ValueError, TypeError, RecursionError, json.JSONDecodeError, InvalidTag):
-            raise AuthenticationError("cookie import cannot be decrypted") from None
+            raise classified(
+                AuthenticationError("cookie import cannot be decrypted"),
+                "core_cookie_import_cannot_be_decrypted_68f24acc",
+                {},
+                phase="cookie_storage",
+            ) from None
         with self._lock():
             target = self._load_unlocked()
             self._merge(target, imported)
@@ -138,7 +178,12 @@ class CookieStore:
 
             return selection.select(cast(CookieJar, browser_cookie3.load(domain_name=selection.query_host)))
         except ImportError as exc:
-            raise AuthenticationError("browser cookie import requires browser-cookie3") from exc
+            raise classified(
+                AuthenticationError("browser cookie import requires browser-cookie3"),
+                "core_browser_cookie_import_requires_browser_cookie3_95146982",
+                {},
+                phase="cookie_storage",
+            ) from exc
 
     @staticmethod
     def snapshot(jar: CookieJar) -> CookieSnapshot:
@@ -224,13 +269,23 @@ def _normalize_browser_cookies(imported: CookieJar) -> CookieJar:
                 record["secure"] = bool(secure)
             normalized.set_cookie(_cookie_from_record(record))
     except (ValueError, TypeError, AttributeError, OverflowError, RecursionError):
-        raise AuthenticationError("browser cookie data is invalid") from None
+        raise classified(
+            AuthenticationError("browser cookie data is invalid"),
+            "core_browser_cookie_data_is_invalid_776468fd",
+            {},
+            phase="cookie_storage",
+        ) from None
     return normalized
 
 
 def _encrypt(value: bytes, key: bytes | None) -> dict[str, object]:
     if key is None:
-        raise AuthenticationError("cookie encryption key is missing")
+        raise classified(
+            AuthenticationError("cookie encryption key is missing"),
+            "core_cookie_encryption_key_is_missing_800569d7",
+            {},
+            phase="cookie_storage",
+        )
     nonce = secrets.token_bytes(12)
     return {
         "format": _FORMAT,
@@ -242,37 +297,37 @@ def _encrypt(value: bytes, key: bytes | None) -> dict[str, object]:
 
 def _object(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
-        raise ValueError("cookie data must be an object")
+        raise classified(ValueError("cookie data must be an object"), "core_constraint_f3c8c0568dfc", phase="storage")
     return value
 
 
 def _binary_field(value: dict[str, object], name: str) -> bytes:
     encoded = value.get(name)
     if not isinstance(encoded, str):
-        raise ValueError("invalid cookie binary field")
+        raise classified(ValueError("invalid cookie binary field"), "core_constraint_b880b4ff3d3e", phase="storage")
     return _unb64(encoded)
 
 
 def _export_salt(value: object) -> bytes:
     container = _object(value)
     if container.get("kind") != "image-downloader-cookie-export" or container.get("kdf") != "scrypt":
-        raise ValueError("unsupported cookie export")
+        raise classified(ValueError("unsupported cookie export"), "core_constraint_b31074d44495", phase="storage")
     salt = _binary_field(container, "salt")
     if len(salt) != 16:
-        raise ValueError("invalid cookie export salt")
+        raise classified(ValueError("invalid cookie export salt"), "core_constraint_28f6a98e9547", phase="storage")
     return salt
 
 
 def _decrypt(value: object, key: bytes) -> bytes:
     container = _object(value)
     if type(container.get("format")) is not int or container.get("format") != _FORMAT:
-        raise ValueError("unsupported cookie format")
+        raise classified(ValueError("unsupported cookie format"), "core_constraint_71da6b737f80", phase="storage")
     if container.get("cipher") != "AES-256-GCM":
-        raise ValueError("unsupported cookie cipher")
+        raise classified(ValueError("unsupported cookie cipher"), "core_constraint_084d5e2da74f", phase="storage")
     nonce = _binary_field(container, "nonce")
     ciphertext = _binary_field(container, "ciphertext")
     if len(nonce) != 12 or len(ciphertext) < 16:
-        raise ValueError("invalid cookie encrypted data")
+        raise classified(ValueError("invalid cookie encrypted data"), "core_constraint_8a323a245bc8", phase="storage")
     return AESGCM(key).decrypt(nonce, ciphertext, None)
 
 
@@ -293,11 +348,11 @@ def _serialize(jar: CookieJar) -> str:
 def _deserialize(payload: str) -> CookieJar:
     data = json.loads(payload)
     if not isinstance(data, list):
-        raise ValueError("cookie payload must be a list")
+        raise classified(ValueError("cookie payload must be a list"), "core_constraint_173e0907c226", phase="storage")
     jar = CookieJar()
     for item in data:
         if not isinstance(item, dict):
-            raise ValueError("invalid cookie item")
+            raise classified(ValueError("invalid cookie item"), "core_constraint_9964dc5f2953", phase="storage")
         jar.set_cookie(_cookie_from_record(item))
     return jar
 
@@ -323,7 +378,7 @@ def _cookie_record(cookie: Cookie) -> dict[str, object]:
 def _string_field(record: dict[str, object], name: str, default: str | None = None) -> str:
     value = record.get(name, default)
     if not isinstance(value, str):
-        raise ValueError("invalid cookie string field")
+        raise classified(ValueError("invalid cookie string field"), "core_constraint_83bd1a0da4fa", phase="storage")
     value.encode("utf-8")
     return value
 
@@ -331,7 +386,7 @@ def _string_field(record: dict[str, object], name: str, default: str | None = No
 def _bool_field(record: dict[str, object], name: str) -> bool:
     value = record.get(name, False)
     if not isinstance(value, bool):
-        raise ValueError("invalid cookie boolean field")
+        raise classified(ValueError("invalid cookie boolean field"), "core_constraint_56c6e642f75e", phase="storage")
     return value
 
 
@@ -365,15 +420,15 @@ def _is_json_value(value: object) -> bool:
 def _cookie_from_record(record: dict[str, object]) -> Cookie:
     value = record.get("value")
     if "value" not in record or (value is not None and not isinstance(value, str)):
-        raise ValueError("invalid cookie value")
+        raise classified(ValueError("invalid cookie value"), "core_constraint_aa1b05f856f3", phase="storage")
     if value is not None:
         value.encode("utf-8")
     expires = record.get("expires")
     if expires is not None and (type(expires) is not int or not _is_finite(expires)):
-        raise ValueError("invalid cookie expiry")
+        raise classified(ValueError("invalid cookie expiry"), "core_constraint_119973c0432e", phase="storage")
     rest = record.get("rest", {})
     if not isinstance(rest, dict) or not _is_json_value(rest):
-        raise ValueError("invalid cookie attributes")
+        raise classified(ValueError("invalid cookie attributes"), "core_constraint_c8f6bde6e42b", phase="storage")
     return _cookie(
         _string_field(record, "name"),
         value,

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from .._diagnostic import classified
 from .._numeric import numeric_value_error
 from ..configuration.hosts import normalize_host
 from ..configuration.models import Output, PluginDownloadPolicy
@@ -76,11 +77,15 @@ def _check_target_query_options(args: argparse.Namespace, command: str, explicit
     for name in ("plugin-root", "plugin-verification-override", "download-scope"):
         if name in explicit:
             option = "--" + name
-            raise argument_error(
-                f"{option} requires --query-targets-from-workflow-url for {command}",
-                "option_scope",
-                option=option,
-                command=command,
+            raise classified(
+                argument_error(
+                    f"{option} requires --query-targets-from-workflow-url for {command}",
+                    "option_scope",
+                    option=option,
+                    command=command,
+                ),
+                "core_requires_query_targets_from_workflow_url_for_51cae979",
+                {"value0": option, "value1": command},
             )
 
 
@@ -97,10 +102,14 @@ def _check_paths(args: argparse.Namespace, command: str) -> None:
             else:
                 existing_directory(value, name)
         except ConfigurationError as exc:
-            raise argument_error(
-                f"{name} requires an absolute safe {'file' if option == 'config' else 'directory'} path",
-                "invalid_value",
-                option=name,
+            raise classified(
+                argument_error(
+                    f"{name} requires an absolute safe {'file' if option == 'config' else 'directory'} path",
+                    "invalid_value",
+                    option=name,
+                ),
+                "core_requires_an_absolute_safe_path_5420ebf6",
+                {"value0": name, "value1": "file" if option == "config" else "directory"},
             ) from exc
     destination = getattr(args, "destination", None)
     target = getattr(args, "target", None)
@@ -118,8 +127,15 @@ def _check_positional_path(value: str, command: str, argument: str, *, directory
         else:
             canonical_path(Path(value), argument)
     except ConfigurationError as exc:
-        raise argument_error(
-            f"{command} requires an absolute safe {argument} path", "invalid_value", argument=argument, command=command
+        raise classified(
+            argument_error(
+                f"{command} requires an absolute safe {argument} path",
+                "invalid_value",
+                argument=argument,
+                command=command,
+            ),
+            "core_requires_an_absolute_safe_path_5420ebf6",
+            {"value0": command, "value1": argument},
         ) from exc
 
 
@@ -127,18 +143,26 @@ def _check_empty_values(args: argparse.Namespace, command: str) -> None:
     chrome_source = getattr(args, "chrome_user_data_dir", None)
     if chrome_source is not None:
         if command != "cookie" or getattr(args, "cookie_action", None) != "browser-import":
-            raise argument_error(
-                "--chrome-user-data-dir requires cookie browser-import",
-                "option_not_allowed",
-                option="--chrome-user-data-dir",
+            raise classified(
+                argument_error(
+                    "--chrome-user-data-dir requires cookie browser-import",
+                    "option_not_allowed",
+                    option="--chrome-user-data-dir",
+                ),
+                "core_chrome_user_data_dir_requires_cookie_browser_import_00100aee",
+                {},
             )
         try:
             existing_directory(chrome_source, "Chrome source", required=True)
         except ConfigurationError:
-            raise argument_error(
-                "--chrome-user-data-dir requires an existing absolute safe directory",
-                "invalid_value",
-                option="--chrome-user-data-dir",
+            raise classified(
+                argument_error(
+                    "--chrome-user-data-dir requires an existing absolute safe directory",
+                    "invalid_value",
+                    option="--chrome-user-data-dir",
+                ),
+                "core_chrome_user_data_dir_requires_an_existing_absolute_safe_69981ced",
+                {},
             ) from None
     for name in ("plugin", "force-plugin", "import-browser-cookies", "export-cookies", "import-cookies"):
         option = _OPTIONS_BY_NAME.get(name)
@@ -146,11 +170,23 @@ def _check_empty_values(args: argparse.Namespace, command: str) -> None:
             continue
         value = getattr(args, option.attribute, None)
         if value is not None and (value == "" or "--" + name in getattr(args, "_empty_options", ())):
-            raise argument_error(f"--{name} requires a non-empty value", "invalid_value", option="--" + name)
+            raise classified(
+                argument_error(f"--{name} requires a non-empty value", "invalid_value", option="--" + name),
+                "core_requires_a_non_empty_value_ff68c8af",
+                {"value0": name},
+            )
     if command == "cookie" and getattr(args, "cookie_action", None) is not None and not args.cookie_value:
-        raise argument_error("Cookie action requires a non-empty value", "invalid_value", argument="cookie_value")
+        raise classified(
+            argument_error("Cookie action requires a non-empty value", "invalid_value", argument="cookie_value"),
+            "core_cookie_action_requires_a_non_empty_value_d2f3ca48",
+            {},
+        )
     if command in {"plugin revoke", "plugin uninstall"} and not getattr(args, "target", None):
-        raise argument_error(f"{command} requires a non-empty ID", "invalid_value", command=command, argument="target")
+        raise classified(
+            argument_error(f"{command} requires a non-empty ID", "invalid_value", command=command, argument="target"),
+            "core_requires_a_non_empty_id_404bda2b",
+            {"value0": command},
+        )
 
 
 def _check_verification_values(args: argparse.Namespace, command: str) -> None:
@@ -163,16 +199,28 @@ def _check_verification_values(args: argparse.Namespace, command: str) -> None:
             if str(UUID(args.target)) != args.target:
                 raise ValueError
         except ValueError as exc:
-            raise argument_error("RUN_ID must be a canonical UUID", "invalid_value", argument="target") from exc
+            raise classified(
+                argument_error("RUN_ID must be a canonical UUID", "invalid_value", argument="target"),
+                "core_run_id_must_be_a_canonical_uuid_bbfbca0b",
+                {},
+            ) from exc
         if args.output_dir is None:
-            raise argument_error("verify workflow requires --output-dir", "missing_value", option="--output-dir")
+            raise classified(
+                argument_error("verify workflow requires --output-dir", "missing_value", option="--output-dir"),
+                "core_verify_workflow_requires_output_dir_4dec9460",
+                {},
+            )
         _check_verification_path(args.output_dir, "--output-dir")
 
 
 def _check_verification_path(path: Path, argument: str) -> None:
     # Unsafe existing nodes are findings (exit 5), rather than syntax errors (exit 2).
     if not path.is_absolute() or ".." in path.parts:
-        raise argument_error("verification requires an absolute path without ..", "invalid_value", argument=argument)
+        raise classified(
+            argument_error("verification requires an absolute path without ..", "invalid_value", argument=argument),
+            "core_verification_requires_an_absolute_path_without_31bb9c76",
+            {},
+        )
 
 
 def _check_workflow_target_values(args: argparse.Namespace, command: str) -> None:
@@ -180,35 +228,63 @@ def _check_workflow_target_values(args: argparse.Namespace, command: str) -> Non
         return
     selected = sum((args.target is not None, args.url_regex is not None, args.all_targets))
     if selected > 1:
-        raise argument_error("choose TARGET_URL, --url-regex or --all", "option_conflict")
+        raise classified(
+            argument_error("choose TARGET_URL, --url-regex or --all", "option_conflict"),
+            "core_choose_target_url_url_regex_or_all_2c3472d3",
+            {},
+        )
     if command != "state workflow targets" and selected == 0:
-        raise argument_error("state changes require TARGET_URL, --url-regex or --all", "missing_value")
+        raise classified(
+            argument_error("state changes require TARGET_URL, --url-regex or --all", "missing_value"),
+            "core_state_changes_require_target_url_url_regex_or_all_26b6de32",
+            {},
+        )
     if command == "state workflow set" and args.status is None:
-        raise argument_error("set requires --status", "missing_value", option="--status")
+        raise classified(
+            argument_error("set requires --status", "missing_value", option="--status"),
+            "core_set_requires_status_13101f3a",
+            {},
+        )
     for kind, name, value in (
         ("argument", "target", args.target),
         ("option", "--filter-workflow-url", args.filter_workflow_url),
         ("option", "--query-targets-from-workflow-url", args.query_targets_from_workflow_url),
     ):
         if value is not None and not is_http_url(value):
-            raise argument_error(f"{name} requires an absolute HTTP(S) URL", "invalid_value", **{kind: name})
+            raise classified(
+                argument_error(f"{name} requires an absolute HTTP(S) URL", "invalid_value", **{kind: name}),
+                "core_requires_an_absolute_http_s_url_06c8292f",
+                {"value0": name},
+            )
     if args.url_regex is not None:
         try:
             re.compile(args.url_regex)
         except re.error:
-            raise argument_error("invalid URL regular expression", "invalid_value", option="--url-regex") from None
+            raise classified(
+                argument_error("invalid URL regular expression", "invalid_value", option="--url-regex"),
+                "core_invalid_url_regular_expression_cafd68c8",
+                {},
+            ) from None
 
 
 def _check_image_output(args: argparse.Namespace) -> None:
     quality = getattr(args, "image_quality", None)
     if quality is not None:
         if type(quality) is not int or not 0 <= quality <= 100:
-            raise argument_error("--image-quality must be between 0 and 100", "invalid_value", option="--image-quality")
+            raise classified(
+                argument_error("--image-quality must be between 0 and 100", "invalid_value", option="--image-quality"),
+                "core_image_quality_must_be_between_0_and_100_c35ea9e7",
+                {},
+            )
         if getattr(args, "image_format", None) == "ORIGINAL":
-            raise argument_error(
-                "--image-quality cannot be combined with --image-format ORIGINAL",
-                "option_conflict",
-                options=["--image-format", "--image-quality"],
+            raise classified(
+                argument_error(
+                    "--image-quality cannot be combined with --image-format ORIGINAL",
+                    "option_conflict",
+                    options=["--image-format", "--image-quality"],
+                ),
+                "core_image_quality_cannot_be_combined_with_image_format_orig_220ca8a8",
+                {},
             )
 
 
@@ -218,7 +294,11 @@ def _check_values(
     _check_verification_values(args, command)
     _check_workflow_target_values(args, command)
     if hasattr(args, "url") and not is_http_url(args.url):
-        raise argument_error("URL must be an absolute HTTP(S) URL with a host", "invalid_value", argument="url")
+        raise classified(
+            argument_error("URL must be an absolute HTTP(S) URL with a host", "invalid_value", argument="url"),
+            "core_url_must_be_an_absolute_http_s_url_with_a_host_419d8d10",
+            {},
+        )
     _check_empty_values(args, command)
     for name, positive in (
         ("limit", True),
@@ -232,14 +312,22 @@ def _check_values(
         ):
             option = "--" + name.replace("_", "-")
             condition = "positive" if positive else "non-negative"
-            raise argument_error(f"{option} must be {condition} and finite", "invalid_value", option=option)
+            raise classified(
+                argument_error(f"{option} must be {condition} and finite", "invalid_value", option=option),
+                "core_must_be_and_finite_c3dce883",
+                {"value0": option, "value1": condition},
+            )
     for name in ("profile", "profile_name"):
         value = getattr(args, name, None)
         if value is not None and not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise argument_error(
-                "profile name must contain only letters, numbers, '_' or '-'",
-                "invalid_value",
-                **({"argument": "profile_name"} if name == "profile_name" else {"option": "--profile"}),
+            raise classified(
+                argument_error(
+                    "profile name must contain only letters, numbers, '_' or '-'",
+                    "invalid_value",
+                    **({"argument": "profile_name"} if name == "profile_name" else {"option": "--profile"}),
+                ),
+                "core_profile_name_must_contain_only_letters_numbers_or_9aff1ae4",
+                {},
             )
     host = getattr(args, "host", None)
     if host is not None:
@@ -250,18 +338,24 @@ def _check_values(
             else:
                 normalize_host(host)
         except (ConfigurationError, ValueError) as exc:
-            raise argument_error(
-                "--host requires a bare host or absolute HTTP(S) URL", "invalid_value", option="--host"
+            raise classified(
+                argument_error("--host requires a bare host or absolute HTTP(S) URL", "invalid_value", option="--host"),
+                "core_host_requires_a_bare_host_or_absolute_http_s_url_044a9b94",
+                {},
             ) from exc
     _check_paths(args, command)
     if getattr(args, "directory_format", None) is not None and _option_has_effect("directory-format", args, command):
         try:
             Output(directory_format=args.directory_format)
         except ValidationError as exc:
-            raise argument_error(
-                "--directory-format contains unsupported or image-only format tokens",
-                "invalid_value",
-                option="--directory-format",
+            raise classified(
+                argument_error(
+                    "--directory-format contains unsupported or image-only format tokens",
+                    "invalid_value",
+                    option="--directory-format",
+                ),
+                "core_directory_format_contains_unsupported_or_image_only_for_f596b97a",
+                {},
             ) from exc
     _check_image_output(args)
     from .setup import _download_policy_overrides, _runtime_overrides
@@ -306,7 +400,11 @@ def validate_arguments(args: argparse.Namespace) -> PreparedCommand:
     """Validate before configuration resolution or any execution side effect."""
     command = _command_path(args)
     if command == "cli":
-        raise argument_error("a command or absolute HTTP(S) URL is required", "missing_command", argument="command")
+        raise classified(
+            argument_error("a command or absolute HTTP(S) URL is required", "missing_command", argument="command"),
+            "core_a_command_or_absolute_http_s_url_is_required_37d665f7",
+            {},
+        )
     explicit = _explicit_options(args)
     allowed = _allowed_options(args, command)
     for name in _OPTION_NAMES:
@@ -317,11 +415,15 @@ def validate_arguments(args: argparse.Namespace) -> PreparedCommand:
                 if command == "download" and getattr(args, "inspect_only", False)
                 else command
             )
-            raise argument_error(
-                f"{option} is not valid for {displayed_command}",
-                "option_scope",
-                option=option,
-                command=displayed_command,
+            raise classified(
+                argument_error(
+                    f"{option} is not valid for {displayed_command}",
+                    "option_scope",
+                    option=option,
+                    command=displayed_command,
+                ),
+                "core_is_not_valid_for_cd21ef55",
+                {"value0": option, "value1": displayed_command},
             )
     _check_target_query_options(args, command, explicit)
     _check_conflicts(args, explicit)

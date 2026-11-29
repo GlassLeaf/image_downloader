@@ -287,7 +287,9 @@ def test_state_changing_command_does_not_rewrite_user_layer(tmp_path: Path, monk
 
     class Service:
         async def download(self, *_args: object, **_kwargs: object) -> object:
-            return type("Result", (), {"saved_files": (), "skipped_files": (), "failures": ()})()
+            return type(
+                "Result", (), {"saved_files": (), "skipped_files": (), "failures": (), "additional_files": ()}
+            )()
 
         async def close(self) -> None:
             return None

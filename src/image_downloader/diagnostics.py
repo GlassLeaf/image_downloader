@@ -15,6 +15,9 @@ from typing import Annotated, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
+from ._diagnostic import DiagnosticSnapshot as DiagnosticSnapshot
+from ._diagnostic import classified, from_wire, snapshot_for, to_wire
+from ._diagnostic_catalog import CONFIGURATION_CONDITIONS
 from .exceptions import ArgumentError, AuthScopeError, ConfigurationError
 
 
@@ -26,7 +29,10 @@ class Diagnostic:
 
 def diagnostic_for(error: BaseException) -> Diagnostic | None:
     value = getattr(error, "_core_diagnostic", None)
-    return value if isinstance(value, Diagnostic) else None
+    if isinstance(value, Diagnostic):
+        return value
+    snapshot = from_wire(to_wire(getattr(error, "_core_snapshot", None)))
+    return Diagnostic(snapshot.message, MappingProxyType(snapshot.details)) if snapshot is not None else None
 
 
 def argument_error(message: str, kind: str, **details: object) -> ArgumentError:
@@ -198,11 +204,21 @@ def validation_diagnostic(
             "transport metadata access site IDs are invalid or duplicated",
             "plugin setting IDs must be reverse-DNS identifiers",
         }
+        safe_conditions.update(CONFIGURATION_CONDITIONS)
         safe_conditions.update(
             f"output format cannot contain {token}; use explicit content, chapter, or image tokens instead"
             for token in ("%NUM%", "%TITLE%", "%SUBTITLE%")
         )
         condition = str(constraint.get("error", ""))
+        specific = snapshot_for(origin_error) if isinstance(origin_error, BaseException) else None
+        if condition not in safe_conditions and specific is not None:
+            return classified(
+                configuration_error(specific.message, "configuration_value", field=field),
+                specific.kind,
+                dict(specific.parameters),
+                field=field,
+                source=source,
+            )
         expected = condition if condition in safe_conditions else "does not satisfy the configuration constraints"
     else:
         expected = {

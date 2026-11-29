@@ -17,6 +17,7 @@ from image_downloader.configuration.normalization import (
     _sanitize_user_layer,
 )
 
+from .._diagnostic import classified
 from ..diagnostics import Diagnostic, configuration_error, configuration_source, diagnostic_for, validation_diagnostic
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import existing_directory, existing_regular_file
@@ -77,9 +78,16 @@ def _read_yaml_document(resolved: Path, original: Path) -> tuple[dict[str, Any],
         decoded = safe_load_unique(source.decode("utf-8"))
         result = {} if decoded is None else decoded
     except DuplicateYamlKeyError as exc:
-        raise configuration_error(
-            "configuration YAML contains a duplicate explicit key",
-            "configuration_duplicate_key",
+        raise classified(
+            configuration_error(
+                "configuration YAML contains a duplicate explicit key",
+                "configuration_duplicate_key",
+                source=configuration_source(original),
+                line=exc.problem_mark.line + 1,
+                column=exc.problem_mark.column + 1,
+            ),
+            "core_configuration_yaml_contains_a_duplicate_explicit_key_cb9aa175",
+            {},
             source=configuration_source(original),
             line=exc.problem_mark.line + 1,
             column=exc.problem_mark.column + 1,
@@ -89,15 +97,32 @@ def _read_yaml_document(resolved: Path, original: Path) -> tuple[dict[str, Any],
         mark = getattr(exc, "problem_mark", None)
         if mark is not None:
             details.update(line=mark.line + 1, column=mark.column + 1)
-        raise configuration_error("configuration YAML syntax is invalid", "configuration_syntax", **details) from exc
+        raise classified(
+            configuration_error("configuration YAML syntax is invalid", "configuration_syntax", **details),
+            "core_configuration_yaml_syntax_is_invalid_6ea84bea",
+            {},
+        ) from exc
     except (OSError, UnicodeDecodeError) as exc:
-        raise configuration_error(
-            "configuration file cannot be read as UTF-8", "configuration_read", source=configuration_source(original)
+        raise classified(
+            configuration_error(
+                "configuration file cannot be read as UTF-8",
+                "configuration_read",
+                source=configuration_source(original),
+            ),
+            "core_configuration_file_cannot_be_read_as_utf_8_095c1b97",
+            {},
+            source=configuration_source(original),
         ) from exc
     if not isinstance(result, dict):
-        raise configuration_error(
-            "configuration root must be a mapping",
-            "configuration_value",
+        raise classified(
+            configuration_error(
+                "configuration root must be a mapping",
+                "configuration_value",
+                field="configuration",
+                source=configuration_source(original),
+            ),
+            "core_configuration_root_must_be_a_mapping_4504f713",
+            {},
             field="configuration",
             source=configuration_source(original),
         )
@@ -113,16 +138,26 @@ def _resolved_yaml_path(path: Path, *, required: bool, config_root: Path | None)
         resolved = existing_regular_file(path, "configuration file", required=False)
     except ConfigurationError as exc:
         exc._core_diagnostic = diagnostic_for(
-            configuration_error(
-                "configuration file requires an absolute safe regular file path",
-                "configuration_read",
+            classified(
+                configuration_error(
+                    "configuration file requires an absolute safe regular file path",
+                    "configuration_read",
+                    source=configuration_source(path),
+                ),
+                "core_configuration_file_requires_an_absolute_safe_regular_fi_c5a6b0a3",
+                {},
                 source=configuration_source(path),
             )
         )
         raise
     if resolved is None and required:
-        raise configuration_error(
-            "configuration file not found", "configuration_missing", source=configuration_source(path)
+        raise classified(
+            configuration_error(
+                "configuration file not found", "configuration_missing", source=configuration_source(path)
+            ),
+            "core_configuration_file_not_found_5fbfa006",
+            {},
+            source=configuration_source(path),
         )
     if resolved is None:
         return None
@@ -131,7 +166,12 @@ def _resolved_yaml_path(path: Path, *, required: bool, config_root: Path | None)
         try:
             resolved.relative_to(root)
         except ValueError as exc:
-            raise ConfigurationError(f"configuration file escapes configuration root: {path}") from exc
+            raise classified(
+                ConfigurationError(f"configuration file escapes configuration root: {path}"),
+                "core_configuration_file_escapes_configuration_root_732fbc3a",
+                {},
+                phase="configuration",
+            ) from exc
     return resolved
 
 
@@ -160,9 +200,15 @@ def _site_layers(root: Path, profile: str, host: str | None) -> tuple[Path, ...]
 
 def _validate_layer_role(raw: Mapping[str, Any], path: Path, role: str) -> None:
     if role not in {"app", "baseline"} and "profile" in raw:
-        raise configuration_error(
-            "profile is only allowed in the main app.yaml",
-            "configuration_layer",
+        raise classified(
+            configuration_error(
+                "profile is only allowed in the main app.yaml",
+                "configuration_layer",
+                field="profile",
+                source=configuration_source(path, role),
+            ),
+            "core_profile_is_only_allowed_in_the_main_app_yaml_8afbc8bc",
+            {},
             field="profile",
             source=configuration_source(path, role),
         )
@@ -172,9 +218,15 @@ def _validate_layer_role(raw: Mapping[str, Any], path: Path, role: str) -> None:
             forbidden_keys.add("security")
         forbidden = sorted(forbidden_keys.intersection(raw))
         if forbidden:
-            raise configuration_error(
-                f"bootstrap settings ({', '.join(forbidden)}) are not allowed in this configuration layer",
-                "configuration_layer",
+            raise classified(
+                configuration_error(
+                    f"bootstrap settings ({', '.join(forbidden)}) are not allowed in this configuration layer",
+                    "configuration_layer",
+                    field=", ".join(forbidden),
+                    source=configuration_source(path, role),
+                ),
+                "core_bootstrap_settings_are_not_allowed_in_this_configuratio_3672e42c",
+                {},
                 field=", ".join(forbidden),
                 source=configuration_source(path, role),
             )
@@ -209,9 +261,14 @@ def _validate_layer_values(raw: Mapping[str, Any], path: Path, role: str) -> Non
 def _reject_profile_override(override: Mapping[str, Any], source: str) -> None:
     """Keep profile selection ahead of every profile-dependent configuration layer."""
     if "profile" in override:
-        raise ConfigurationError(
-            f"profile cannot be overridden by {source}; select it with main app.yaml "
-            "or load_application_config(profile=...)"
+        raise classified(
+            ConfigurationError(
+                f"profile cannot be overridden by {source}; select it with main app.yaml "
+                "or load_application_config(profile=...)"
+            ),
+            "core_profile_cannot_be_overridden_by_select_it_with_main_app_af9a0399",
+            {},
+            phase="configuration",
         )
 
 

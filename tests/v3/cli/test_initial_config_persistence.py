@@ -16,6 +16,7 @@ import image_downloader.commands.setup as cli_setup
 from image_downloader.cli import EXIT_FAILURE, EXIT_PARTIAL, EXIT_SUCCESS, build_parser
 from image_downloader.config import AppConfig
 from image_downloader.exceptions import ConfigurationError
+from image_downloader.models import FailureKind, ImageFailure
 
 
 def _config(tmp_path: Path) -> AppConfig:
@@ -82,8 +83,12 @@ def test_initial_persistence_treats_a_create_race_as_success(
     ("saved", "failures", "expected"),
     (
         (("saved.jpg",), (), EXIT_SUCCESS),
-        (("saved.jpg",), (object(),), EXIT_PARTIAL),
-        ((), (object(),), EXIT_FAILURE),
+        (
+            ("saved.jpg",),
+            (ImageFailure(FailureKind.PROCESS, "ImageDecodeError", "", "image_decode_error"),),
+            EXIT_PARTIAL,
+        ),
+        ((), (ImageFailure(FailureKind.PROCESS, "ImageDecodeError", "", "image_decode_error"),), EXIT_FAILURE),
     ),
 )
 def test_download_persists_before_main_operation_regardless_of_result(
@@ -99,7 +104,7 @@ def test_download_persists_before_main_operation_regardless_of_result(
 
     class Service:
         async def download(self, *_: object, **__: object) -> object:
-            return SimpleNamespace(saved_files=saved, skipped_files=(), failures=failures)
+            return SimpleNamespace(saved_files=saved, skipped_files=(), failures=failures, additional_files=())
 
         async def close(self) -> None:
             nonlocal closed
@@ -165,13 +170,15 @@ def test_download_keeps_success_and_json_when_initial_config_write_fails(
     args = build_parser().parse_args(["download", "https://example.test/item", "--json"])
     assert asyncio.run(cli.run(args)) == EXIT_SUCCESS
     output = capsys.readouterr()
-    assert json.loads(output.out)["execution"]["result"] == {
+    payload = json.loads(output.out)
+    assert payload["execution"]["result"] == {
         "saved": ["saved.jpg"],
         "skipped": [],
         "failures": [],
         "additional_files": [],
     }
-    assert "warning: could not create initial user configuration: permission denied" in output.err
+    assert "warning: initial user configuration could not be saved" in output.err
+    assert len(payload["notices"]) == 1
     assert not user_config.exists()
 
 

@@ -8,6 +8,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import cast
 
+from ..bootstrap import main as main
 from .config import ConfigCommandHandler
 from .cookie import CookieCommandHandler
 from .credentials import CredentialCommandHandler, VaultCommandHandler
@@ -68,13 +69,16 @@ def _operation_name(argv: Sequence[str], parsed: argparse.Namespace | None = Non
     return "cli"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _main(argv: Sequence[str] | None = None) -> int:
+    from .._cli_context import output_context
+
     source = tuple(sys.argv[1:] if argv is None else argv)
     parsed: argparse.Namespace | None = None
-    json_output = False
-    parser = cast(_CliArgumentParser, build_parser())
-    parser.structured_errors = True
+    initial_operation, json_output = output_context(source)
+    parser: _CliArgumentParser | None = None
     try:
+        parser = cast(_CliArgumentParser, build_parser())
+        parser.structured_errors = True
         parsed = parser.parse_args(source)
         json_output = json_mode(parsed)
         outcome = asyncio.run(_execute(parsed))
@@ -82,7 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 130
     except Exception as exc:
         outcome = CommandOutcome(
-            _operation_name(source, parsed) if parsed is not None else getattr(parser, "operation", "cli"),
+            _operation_name(source, parsed) if parsed is not None else getattr(parser, "operation", initial_operation),
             json_output=json_output or getattr(parser, "json_error_mode", False),
         )
         outcome.fail(exc)

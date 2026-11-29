@@ -7,6 +7,7 @@ import json
 import sys
 from functools import partial
 
+from .._diagnostic import classified
 from ..credentials.profile_store import plugin_name, reference_name
 from ..credentials.vault import CredentialVault
 from ..credentials.vault_crypto import FILE_LIMIT, SECRET_LIMIT, decode
@@ -40,7 +41,12 @@ def _stdin(limit: int) -> str:
 
 def _prompt(label: str) -> str:
     if not sys.stdin.isatty():
-        raise ConfigurationError("secret input requires an interactive terminal or the explicit stdin option")
+        raise classified(
+            ConfigurationError("secret input requires an interactive terminal or the explicit stdin option"),
+            "core_secret_input_requires_an_interactive_terminal_or_the_ex_f96e749d",
+            {},
+            phase="command_initialization",
+        )
     return getpass.getpass(label)
 
 
@@ -65,7 +71,12 @@ class CredentialCommandHandler:
             if not args.yes:
                 description = f"delete {kind} credential {plugin or ''} {reference} from profile {store.profile}"
                 if not sys.stdin.isatty() or input(description + "? [yes/no] ").strip().lower() != "yes":
-                    raise ConfigurationError("credential deletion requires confirmation or --yes")
+                    raise classified(
+                        ConfigurationError("credential deletion requires confirmation or --yes"),
+                        "core_credential_deletion_requires_confirmation_or_yes_27cf9345",
+                        {},
+                        phase="command_initialization",
+                    )
             removed = await finish_transaction(partial(store.delete, kind, reference, plugin))
             return _result(outcome, {"profile": store.profile, "deleted": removed})
         if kind == "plugin":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,6 +20,7 @@ from image_downloader.plugins.plugin_manifest import (
     PluginVerificationMode,
 )
 
+from .._diagnostic import DiagnosticSnapshot, RelatedDiagnostic, classified, configuration_context, snapshot_for
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy, PluginSettings
 from ..credentials.access import compile_auth_access
 from ..diagnostics import configuration_error, diagnostic_for, validation_diagnostic
@@ -34,6 +36,7 @@ from .lifecycle import (
     PluginManifestVerifier,
     PluginRecord,
     PluginRegistry,
+    bind_plugin_diagnostic,
 )
 from .plugin_invoker import PluginInvoker
 
@@ -111,10 +114,20 @@ class PluginSelector:
             instance = self.loader.site_instance(record)
             matched, _ = PluginInvoker(record.id).matches(instance, url, config={}, app_settings=app_settings)
             if not matched:
-                raise PluginError("no plugin can handle URL")
+                raise classified(
+                    PluginError("no plugin can handle URL"),
+                    "core_no_plugin_can_handle_url_acdd5c28",
+                    {},
+                    phase="plugin_selection",
+                )
             diagnostics.append({"id": record.id, "matcher": "builtin", "matched": True})
         else:
-            raise PluginError("no enabled site plugin matched and generic fallback is disabled")
+            raise classified(
+                PluginError("no enabled site plugin matched and generic fallback is disabled"),
+                "core_no_enabled_site_plugin_matched_and_generic_fallback_is__b2ca6b1a",
+                {},
+                phase="plugin_selection",
+            )
         return record, instance, tuple(diagnostics)
 
     @staticmethod
@@ -128,14 +141,24 @@ class PluginSelector:
             if (item[0].catalog.selection_priority if item[0].catalog else 0) == catalog_priority
         ]
         if len(winners) != 1:
-            raise PluginError("plugin priority conflict for URL")
+            raise classified(
+                PluginError("plugin priority conflict for URL"),
+                "plugin_priority_conflict",
+                {"plugin_ids": tuple(record.id for record, _ in winners[:16]), "count": len(winners)},
+                phase="plugin_selection",
+            )
         return winners[0]
 
     @staticmethod
     def _fallback(records: Mapping[str, PluginRecord]) -> PluginRecord:
         fallback = records.get("core.generic-html")
         if fallback is None:
-            raise PluginError("generic fallback is unavailable")
+            raise classified(
+                PluginError("generic fallback is unavailable"),
+                "core_generic_fallback_is_unavailable_8f3ead7f",
+                {},
+                phase="plugin_selection",
+            )
         return fallback
 
 
@@ -158,6 +181,13 @@ class PluginRuntime:
         self.selection_diagnostics: tuple[Mapping[str, Any], ...] = ()
         self.loader = loader if loader is not None else PluginClassLoader()
         self.selector = PluginSelector(self.loader)
+        self._unavailable_diagnostics: dict[str, DiagnosticSnapshot] = {
+            plugin_id: diagnostic
+            for item in verification.diagnostics
+            if not item.loaded
+            and (plugin_id := getattr(item, "_plugin_id", None)) is not None
+            and (diagnostic := getattr(item, "_snapshot", None)) is not None
+        }
 
     @property
     def records(self) -> Mapping[str, PluginRecord]:
@@ -182,13 +212,63 @@ class PluginRuntime:
     def _setting(self, plugin_id: str) -> PluginSettings | None:
         return self.config.plugin_settings.get(plugin_id)
 
+    def _with_unavailable_diagnostic(self, error: ConfigurationError, plugin_id: str) -> ConfigurationError:
+        cause, value = self._unavailable_diagnostics.get(plugin_id), snapshot_for(error)
+        if cause is not None and value is not None:
+            error._core_snapshot = replace(value, related=(*value.related, RelatedDiagnostic("cause", cause)))
+        return error
+
+    def _unavailable(self, plugin_id: str) -> ConfigurationError:
+        record = self.records.get(plugin_id)
+        kind = "plugin_requested_unavailable"
+        if record is not None:
+            kind = (
+                "plugin_builtin_unavailable"
+                if record.builtin
+                else "plugin_disabled"
+                if not self.enabled(record)
+                else "plugin_kind_mismatch"
+            )
+        error = classified(
+            ConfigurationError(f"requested site plugin is unavailable: {plugin_id}"),
+            kind,
+            {"plugin_id": plugin_id},
+            plugin_id=plugin_id,
+            phase="plugin_selection",
+        )
+        cause = self._unavailable_diagnostics.get(plugin_id)
+        value = snapshot_for(error)
+        if cause is not None and value is not None:
+            error._core_snapshot = replace(value, related=(RelatedDiagnostic("cause", cause),))
+        return error
+
     def validate_settings(self) -> None:
         invalid = set(self.config.plugin_settings) - set(self.records)
         if invalid:
-            raise ConfigurationError(f"plugin_settings contains unknown plugin ID: {sorted(invalid)[0]}")
+            plugin_id = sorted(invalid)[0]
+            error = classified(
+                ConfigurationError(f"plugin_settings contains unknown plugin ID: {plugin_id}"),
+                "plugin_id_unknown",
+                {"plugin_id": plugin_id},
+                **{
+                    "plugin_id": plugin_id,
+                    "field": "plugin_settings." + plugin_id,
+                    "phase": "plugin_configuration",
+                    **configuration_context(self.config, plugin_id),
+                },
+            )
+            cause, value = self._unavailable_diagnostics.get(plugin_id), snapshot_for(error)
+            if cause is not None and value is not None:
+                error._core_snapshot = replace(value, related=(RelatedDiagnostic("cause", cause),))
+            raise error
         generic = self.config.plugin_settings.get("core.generic-html")
         if generic is not None and not generic.model_fields_set.issubset({"auth_access", "host_groups"}):
-            raise ConfigurationError("core.generic-html accepts only auth_access and host_groups in plugin_settings")
+            raise classified(
+                ConfigurationError("core.generic-html accepts only auth_access and host_groups in plugin_settings"),
+                "core_core_generic_html_accepts_only_auth_access_and_host_gro_1133f009",
+                {},
+                phase="plugin_configuration",
+            )
         for record in self.records.values():
             settings = self._setting(record.id)
             if (
@@ -200,13 +280,26 @@ class PluginRuntime:
                     or "host_groups" in settings.model_fields_set
                 )
             ):
-                raise ConfigurationError(f"image processor {record.id} cannot declare auth_access or host_groups")
+                raise classified(
+                    ConfigurationError(f"image processor {record.id} cannot declare auth_access or host_groups"),
+                    "core_image_processor_cannot_declare_auth_access_or_host_grou_25f6d31c",
+                    {"plugin_id": record.id},
+                    phase="plugin_configuration",
+                )
             if settings:
                 compile_auth_access(record.id, settings.auth_access, settings.host_groups)
         for plugin_id in self.config.image_processors.chain:
             configured_record = self.records.get(plugin_id)
             if configured_record is None or configured_record.kind != "image_processor_plugin":
-                raise ConfigurationError(f"configured image processor is unavailable: {plugin_id}")
+                raise self._with_unavailable_diagnostic(
+                    classified(
+                        ConfigurationError(f"configured image processor is unavailable: {plugin_id}"),
+                        "core_configured_image_processor_is_unavailable_1de3996c",
+                        {"plugin_id": plugin_id},
+                        phase="plugin_configuration",
+                    ),
+                    plugin_id,
+                )
         for processor_id, site_ids in self.config.image_processors.transport_metadata_access.items():
             processor = self.records.get(processor_id)
             if (
@@ -215,11 +308,27 @@ class PluginRuntime:
                 or processor.kind != "image_processor_plugin"
                 or not self.enabled(processor)
             ):
-                raise ConfigurationError(f"transport metadata processor is unavailable: {processor_id}")
+                raise self._with_unavailable_diagnostic(
+                    classified(
+                        ConfigurationError(f"transport metadata processor is unavailable: {processor_id}"),
+                        "core_transport_metadata_processor_is_unavailable_e648e016",
+                        {"plugin_id": processor_id},
+                        phase="plugin_configuration",
+                    ),
+                    processor_id,
+                )
             for site_id in site_ids:
                 site = self.records.get(site_id)
                 if site is None or site.kind != "site_plugin" or site.builtin or not self.enabled(site):
-                    raise ConfigurationError(f"transport metadata site plugin is unavailable: {site_id}")
+                    raise self._with_unavailable_diagnostic(
+                        classified(
+                            ConfigurationError(f"transport metadata site plugin is unavailable: {site_id}"),
+                            "core_transport_metadata_site_plugin_is_unavailable_5dd0ef5a",
+                            {"plugin_id": site_id},
+                            phase="plugin_configuration",
+                        ),
+                        site_id,
+                    )
 
     def enabled(self, record: PluginRecord) -> bool:
         setting = self._setting(record.id)
@@ -235,7 +344,12 @@ class PluginRuntime:
         if overrides and record.id in overrides:
             incoming = overrides[record.id]
             if not isinstance(incoming, Mapping):
-                raise ConfigurationError(f"runtime plugin override for {record.id} must be a mapping")
+                raise classified(
+                    ConfigurationError(f"runtime plugin override for {record.id} must be a mapping"),
+                    "core_runtime_plugin_override_for_must_be_a_mapping_c25d4436",
+                    {"plugin_id": record.id},
+                    phase="plugin_selection",
+                )
             result = deep_merge(result, incoming)
         return cast(Mapping[str, Any], freeze_json(result))
 
@@ -249,12 +363,22 @@ class PluginRuntime:
         if overrides and record.id in overrides:
             incoming = overrides[record.id]
             if not isinstance(incoming, Mapping):
-                raise ConfigurationError(f"runtime download policy override for {record.id} must be a mapping")
+                raise classified(
+                    ConfigurationError(f"runtime download policy override for {record.id} must be a mapping"),
+                    "core_runtime_download_policy_override_for_must_be_a_mapping_1cbae4de",
+                    {"plugin_id": record.id},
+                    phase="plugin_selection",
+                )
             base = deep_merge(base, incoming)
         try:
             return PluginDownloadPolicy.model_validate(base)
         except ValueError as exc:
-            raise ConfigurationError(f"runtime download policy override for {record.id} is invalid") from exc
+            raise classified(
+                ConfigurationError(f"runtime download policy override for {record.id} is invalid"),
+                "core_runtime_download_policy_override_for_is_invalid_e103ce48",
+                {"plugin_id": record.id},
+                phase="plugin_selection",
+            ) from exc
 
     def effective_connections(
         self,
@@ -289,7 +413,12 @@ class PluginRuntime:
             issue["loc"] = ("plugin_settings", record.id, *issue["loc"])
             raise validation_diagnostic(issue) from exc
         except ValueError as exc:
-            raise ConfigurationError(f"authentication/endpoints configuration for {record.id} is invalid") from exc
+            raise classified(
+                ConfigurationError(f"authentication/endpoints configuration for {record.id} is invalid"),
+                "core_authentication_endpoints_configuration_for_is_invalid_182358fc",
+                {"plugin_id": record.id},
+                phase="plugin_selection",
+            ) from exc
 
     def validate_download_policy_overrides(
         self,
@@ -300,9 +429,19 @@ class PluginRuntime:
             return
         unexpected = set(overrides) - {site_record.id}
         if unexpected:
-            raise ConfigurationError(f"runtime download policy targets an unselected plugin: {sorted(unexpected)[0]}")
+            raise classified(
+                ConfigurationError(f"runtime download policy targets an unselected plugin: {sorted(unexpected)[0]}"),
+                "core_runtime_download_policy_targets_an_unselected_plugin_06d39b20",
+                {},
+                phase="plugin_configuration",
+            )
         if any(not isinstance(value, Mapping) for value in overrides.values()):
-            raise ConfigurationError("runtime download policy override must be a mapping")
+            raise classified(
+                ConfigurationError("runtime download policy override must be a mapping"),
+                "core_runtime_download_policy_override_must_be_a_mapping_032f0128",
+                {},
+                phase="plugin_configuration",
+            )
         self.effective_download_policy(site_record, overrides)
 
     def validate_operation_overrides(
@@ -320,9 +459,19 @@ class PluginRuntime:
         )
         unexpected = set(overrides) - allowed
         if unexpected:
-            raise ConfigurationError(f"runtime plugin config targets an unselected plugin: {sorted(unexpected)[0]}")
+            raise classified(
+                ConfigurationError(f"runtime plugin config targets an unselected plugin: {sorted(unexpected)[0]}"),
+                "core_runtime_plugin_config_targets_an_unselected_plugin_9f45d44f",
+                {},
+                phase="plugin_configuration",
+            )
         if any(not isinstance(value, Mapping) for value in overrides.values()):
-            raise ConfigurationError("runtime plugin override must be a mapping")
+            raise classified(
+                ConfigurationError("runtime plugin override must be a mapping"),
+                "core_runtime_plugin_override_must_be_a_mapping_b2ed4aa4",
+                {},
+                phase="plugin_configuration",
+            )
 
     def validate_candidate_overrides(self, overrides: PluginConfigOverrides | None) -> None:
         """Validate override shape before configuration-aware site matching.
@@ -345,9 +494,19 @@ class PluginRuntime:
         )
         unexpected = set(overrides) - allowed
         if unexpected:
-            raise ConfigurationError(f"runtime plugin config targets an unavailable plugin: {sorted(unexpected)[0]}")
+            raise classified(
+                ConfigurationError(f"runtime plugin config targets an unavailable plugin: {sorted(unexpected)[0]}"),
+                "core_runtime_plugin_config_targets_an_unavailable_plugin_4b5150db",
+                {},
+                phase="plugin_configuration",
+            )
         if any(not isinstance(value, Mapping) for value in overrides.values()):
-            raise ConfigurationError("runtime plugin override must be a mapping")
+            raise classified(
+                ConfigurationError("runtime plugin override must be a mapping"),
+                "core_runtime_plugin_override_must_be_a_mapping_b2ed4aa4",
+                {},
+                phase="plugin_configuration",
+            )
 
     def site_instance(self, record: PluginRecord) -> SitePlugin:
         return self.loader.site_instance(record)
@@ -387,10 +546,17 @@ class PluginRuntime:
                 self._typed_instance(record)
             except Exception as exc:
                 self.loader.unload(record)
+                diagnostic = snapshot_for(exc)
+                if diagnostic is not None:
+                    self._unavailable_diagnostics[record.id] = diagnostic
                 remaining = {name: item for name, item in self.records.items() if name != record.id}
                 self.registry = PluginRegistry(remaining, catalog=self.catalog)
                 self.diagnostics.append(
-                    PluginDiagnostic(record.id, str(record.manifest.directory), False, f"{type(exc).__name__}: {exc}")
+                    bind_plugin_diagnostic(
+                        PluginDiagnostic(record.id, str(record.manifest.directory), False, ""),
+                        exc,
+                        record.id,
+                    )
                 )
 
     def doctor_validate(self, overrides: PluginConfigOverrides | None = None) -> None:
@@ -409,7 +575,11 @@ class PluginRuntime:
                 )
             except Exception as exc:
                 self.diagnostics.append(
-                    PluginDiagnostic(record.id, str(record.manifest.directory), False, f"{type(exc).__name__}: {exc}")
+                    bind_plugin_diagnostic(
+                        PluginDiagnostic(record.id, str(record.manifest.directory), False, ""),
+                        exc,
+                        record.id,
+                    )
                 )
 
     def validate_all(self, overrides: PluginConfigOverrides | None = None) -> None:
@@ -435,7 +605,12 @@ class PluginRuntime:
         force_plugin: bool = False,
     ) -> tuple[PluginRecord, SitePlugin]:
         if force_plugin and plugin_id is None:
-            raise ConfigurationError("force_plugin requires plugin_id")
+            raise classified(
+                ConfigurationError("force_plugin requires plugin_id"),
+                "core_force_plugin_requires_plugin_id_fd19a8cd",
+                {},
+                phase="plugin_selection",
+            )
         self.validate_candidate_overrides(overrides)
         app_settings = safe_app_settings(self.config)
         if plugin_id is None:
@@ -456,7 +631,7 @@ class PluginRuntime:
                 or selected_record.builtin
                 or not self.enabled(selected_record)
             ):
-                raise ConfigurationError(f"requested site plugin is unavailable: {plugin_id}")
+                raise self._unavailable(plugin_id)
             record = selected_record
             instance = self.loader.site_instance(record)
             if force_plugin:
@@ -471,7 +646,12 @@ class PluginRuntime:
                 diagnostics = ({"id": record.id, "matcher": matcher, "matched": matched},)
                 if not matched:
                     self.selection_diagnostics = diagnostics
-                    raise PluginError("requested plugin did not match URL")
+                    raise classified(
+                        PluginError("requested plugin did not match URL"),
+                        "core_requested_plugin_did_not_match_url_70063f09",
+                        {},
+                        phase="plugin_selection",
+                    )
         self.selection_diagnostics = diagnostics
         _validate_plugin_config(record.id, instance, self.effective_config(record, overrides), app_settings)
         return record, instance
@@ -483,7 +663,15 @@ class PluginRuntime:
     ) -> tuple[PluginRecord, ImageProcessor] | None:
         record = self.records.get(plugin_id)
         if record is None or record.kind != "image_processor_plugin":
-            raise ConfigurationError(f"configured image processor is unavailable: {plugin_id}")
+            raise self._with_unavailable_diagnostic(
+                classified(
+                    ConfigurationError(f"configured image processor is unavailable: {plugin_id}"),
+                    "core_configured_image_processor_is_unavailable_1de3996c",
+                    {"plugin_id": plugin_id},
+                    phase="plugin_selection",
+                ),
+                plugin_id,
+            )
         if not self.enabled(record):
             return None
         instance = self.processor_instance(record)

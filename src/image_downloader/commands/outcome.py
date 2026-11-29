@@ -11,7 +11,10 @@ from contextlib import asynccontextmanager, contextmanager, nullcontext, redirec
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from .._diagnostic import DiagnosticSnapshot, NoticeCollector, current_notices, relate, supplementary
 from ..application.shutdown import warn_shutdown_failure
+from ..bootstrap import output_failure
+from ..exceptions import error_info_for
 from ..storage.transactions import settle_operation
 from .errors import _error_payload, _exit_status
 
@@ -51,9 +54,22 @@ class CommandOutcome:
         self.shutdown = PhaseResult("not_started", None)
         self.render_text: Callable[[], None] | None = None
         self.text_handles_error = False
+        self.notices = NoticeCollector(self._notice_text)
 
+    @staticmethod
+    def _notice_text(value: DiagnosticSnapshot) -> None:
+        print(f"warning: {value.message}", file=sys.stderr)
+        for line in supplementary(value):
+            print(f"  {line}", file=sys.stderr)
+
+    @contextmanager
     def diagnostics(self):
-        return redirect_stdout(sys.stderr) if self.json_output else nullcontext()
+        token = current_notices.set(self.notices)
+        try:
+            with redirect_stdout(sys.stderr) if self.json_output else nullcontext():
+                yield
+        finally:
+            current_notices.reset(token)
 
     def no_shutdown(self) -> None:
         self.shutdown = PhaseResult("not_required", None)
@@ -100,6 +116,7 @@ class CommandOutcome:
             handled=handled,
         )
         if self.execution.failure is not None:
+            relate(self.execution.failure, error, "cleanup")
             warn_shutdown_failure()
 
     @asynccontextmanager
@@ -160,6 +177,8 @@ class CommandOutcome:
             "exit_code": self.exit_code,
             "execution": self._phase_payload(self.execution),
             "shutdown": self._phase_payload(self.shutdown),
+            "notices": list(self.notices.items.values()),
+            "notices_omitted_count": self.notices.omitted_count,
         }
 
     def finish(self, *, propagate: bool = False) -> int:
@@ -171,12 +190,20 @@ class CommandOutcome:
                 raise primary
         # Keep writes outside the process error handler: a broken output stream
         # must never trigger a second JSON write.
-        if self.json_output:
-            print(json.dumps(self.payload(), ensure_ascii=False, indent=2 if self.pretty else None))
-        else:
-            if self.render_text is not None:
-                self.render_text()
-            if isinstance(primary, Exception) and not self.text_handles_error:
-                error = _error_payload(primary, operation=self.operation)
-                print(f"error [{error['code']}]: {error['message']}", file=sys.stderr)
+        try:
+            if self.json_output:
+                print(json.dumps(self.payload(), ensure_ascii=False, indent=2 if self.pretty else None), flush=True)
+            else:
+                if self.render_text is not None:
+                    self.render_text()
+                if isinstance(primary, Exception) and not self.text_handles_error:
+                    error = _error_payload(primary, operation=self.operation)
+                    print(f"error [{error['code']}]: {error['message']}", file=sys.stderr)
+                    for line in supplementary(error_info_for(primary).diagnostic):
+                        print(f"  {line}", file=sys.stderr)
+                if self.notices.omitted_count:
+                    print(f"warning: {self.notices.omitted_count} additional notice(s) omitted", file=sys.stderr)
+                sys.stdout.flush()
+        except Exception:
+            return output_failure(self.exit_code)
         return self.exit_code

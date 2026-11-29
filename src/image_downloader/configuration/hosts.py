@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError
 
 try:  # The package ships its PSL data; no network lookup is ever performed.
@@ -32,7 +33,9 @@ _HOST_NAME = re.compile(
 def normalize_host(host: str) -> tuple[str, bool]:
     candidate = host.strip().rstrip(".")
     if not candidate:
-        raise ConfigurationError("site host is empty")
+        raise classified(
+            ConfigurationError("site host is empty"), "core_site_host_is_empty_0287420e", {}, phase="configuration"
+        )
     try:
         return ipaddress.ip_address(candidate).compressed.lower(), True
     except ValueError:
@@ -40,9 +43,19 @@ def normalize_host(host: str) -> tuple[str, bool]:
     try:
         value = candidate.encode("idna").decode("ascii").lower()
     except UnicodeError as exc:
-        raise ConfigurationError("site host is not valid IDNA") from exc
+        raise classified(
+            ConfigurationError("site host is not valid IDNA"),
+            "core_site_host_is_not_valid_idna_bc385c41",
+            {},
+            phase="configuration",
+        ) from exc
     if not _HOST_NAME.fullmatch(value):
-        raise ConfigurationError("site host is not a DNS hostname")
+        raise classified(
+            ConfigurationError("site host is not a DNS hostname"),
+            "core_site_host_is_not_a_dns_hostname_91a22416",
+            {},
+            phase="configuration",
+        )
     return value, False
 
 

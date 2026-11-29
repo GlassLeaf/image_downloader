@@ -1,0 +1,455 @@
+[
+  {
+    "name": "diagnostic-to-image-info",
+    "direct_cli": {
+      "code": "configuration_error",
+      "reason": "configuration is invalid",
+      "exception": "ConfigurationError",
+      "message": "sample safe constraint failed",
+      "operation": "download",
+      "details": {
+        "kind": "sample_constraint",
+        "field": "output.sample"
+      }
+    },
+    "image_info": {
+      "code": "configuration_error",
+      "reason": "configuration is invalid",
+      "exception": "ConfigurationError",
+      "message": "configuration is invalid",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    }
+  },
+  {
+    "name": "public-attributes-not-projected",
+    "cases": [
+      {
+        "attribute": "limit_bytes",
+        "before": 1024,
+        "after": {
+          "code": "response_size_limit_error",
+          "reason": "HTTP response exceeds the configured byte limit",
+          "exception": "ResponseSizeLimitError",
+          "message": "HTTP response exceeds the configured byte limit",
+          "operation": "download"
+        }
+      },
+      {
+        "attribute": "image_format",
+        "before": "SAMPLE",
+        "after": {
+          "code": "unsupported_image_format",
+          "reason": "image format is unsupported",
+          "exception": "UnsupportedImageFormatError",
+          "message": "image format is unsupported",
+          "operation": "download"
+        }
+      },
+      {
+        "attribute": "redirect_url",
+        "before": "https://example.test/blocked",
+        "after": {
+          "code": "redirect_policy_error",
+          "reason": "HTTP redirect violates the configured policy",
+          "exception": "RedirectPolicyError",
+          "message": "HTTP redirect violates the configured policy",
+          "operation": "download"
+        }
+      }
+    ]
+  },
+  {
+    "name": "image-wrapper-versus-workflow-original",
+    "ordinary": {
+      "code": "image_processing_error",
+      "reason": "image processing failed",
+      "exception": "ImageProcessingError",
+      "message": "image processing failed",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    },
+    "workflow": {
+      "code": "unexpected_runtime_error",
+      "reason": "unexpected runtime failure",
+      "exception": "UnknownError",
+      "message": "an unexpected runtime failure occurred",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    }
+  },
+  {
+    "name": "workflow-cli-hides-existing-diagnostic",
+    "text_status": 2,
+    "json_status": 2,
+    "text_stderr": "workflow dry-run (updated): {'candidates': 0, 'selected_urls': 0, 'selected_candidates': 0, 'excluded_candidates': 0, 'removed_candidates': 0}\nerror [configuration_error]: configuration is invalid\n",
+    "json": {
+      "operation": "workflow",
+      "exit_code": 2,
+      "execution": {
+        "status": "failed",
+        "exit_code": 2,
+        "result": {
+          "operation": "workflow",
+          "dry_run": true,
+          "source_url": "https://example.test/feed",
+          "download_scope": "updated",
+          "plugin_id": null,
+          "first_run": null,
+          "checked_at": null,
+          "candidates": [],
+          "changes": [],
+          "selected_urls": [],
+          "items": [],
+          "summary": {
+            "candidates": 0,
+            "selected_urls": 0,
+            "selected_candidates": 0,
+            "excluded_candidates": 0,
+            "removed_candidates": 0
+          },
+          "stop_error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "response_url": null,
+            "http_status": null,
+            "output_path": null
+          },
+          "cancelled": false
+        },
+        "error": {
+          "code": "configuration_error",
+          "reason": "configuration is invalid",
+          "exception": "ConfigurationError",
+          "message": "network.request_concurrency must be greater than or equal to 1",
+          "operation": "workflow",
+          "details": {
+            "kind": "configuration_value",
+            "field": "network.request_concurrency",
+            "source": "app:app.yaml",
+            "line": 2,
+            "column": 32
+          }
+        }
+      },
+      "shutdown": {
+        "status": "not_started",
+        "exit_code": null,
+        "result": null,
+        "error": null
+      }
+    }
+  },
+  {
+    "name": "download-projection-overwrites-safe-message",
+    "before": {
+      "kind": "save",
+      "exception_type": "StorageError",
+      "message": "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null,
+      "transport": null
+    },
+    "after": {
+      "kind": "save",
+      "exception": "StorageError",
+      "message": "storage operation failed",
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "output_path": null,
+      "response_url": null,
+      "http_status": null,
+      "transport": null
+    }
+  },
+  {
+    "name": "workflow-projection-overwrites-safe-message",
+    "before": {
+      "kind": "save",
+      "exception_type": "StorageError",
+      "message": "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null,
+      "transport": null
+    },
+    "after": {
+      "kind": "save",
+      "exception": "StorageError",
+      "message": "storage operation failed",
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "output_path": null,
+      "response_url": null,
+      "http_status": null,
+      "transport": null
+    }
+  },
+  {
+    "name": "history-groups-coalesce-distinct-reasons",
+    "input_messages": [
+      "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "different safe reason"
+    ],
+    "groups": [
+      {
+        "kind": "save",
+        "code": "storage_error",
+        "http_status": null,
+        "response_url": null,
+        "output_path": null,
+        "count": 2
+      }
+    ]
+  },
+  {
+    "name": "workflow-plan-text-prefers-reason",
+    "before": {
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "exception": "StorageError",
+      "message": "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    },
+    "text": "workflow dry-run (all): {'candidates': 0, 'selected_urls': 0, 'selected_candidates': 0, 'excluded_candidates': 0, 'removed_candidates': 0}\nerror [storage_error]: storage operation failed\n"
+  },
+  {
+    "name": "state-text-prefers-reason",
+    "before": {
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "exception": "StorageError",
+      "message": "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    },
+    "text": "error [storage_error]: storage operation failed\n"
+  },
+  {
+    "name": "progress-log-omits-message",
+    "before": {
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "exception": "StorageError",
+      "message": "A file or directory name exceeds the filesystem limit. Shorten the output name or configured path.",
+      "response_url": null,
+      "http_status": null,
+      "output_path": null
+    },
+    "after": {
+      "code": "storage_error",
+      "reason": "storage operation failed",
+      "exception": "StorageError",
+      "http_status": null
+    }
+  },
+  {
+    "name": "chrome-dependency_missing",
+    "category": "dependency_missing",
+    "internal": "browser cookie import requires browser-cookie3",
+    "final": {
+      "code": "authentication_error",
+      "reason": "authentication failed",
+      "exception": "ImageDownloaderError",
+      "message": "authentication failed",
+      "operation": "cookie"
+    }
+  },
+  {
+    "name": "chrome-source_access",
+    "category": "source_access",
+    "internal": "Chrome cookie source is invalid or changed",
+    "final": {
+      "code": "authentication_error",
+      "reason": "authentication failed",
+      "exception": "ImageDownloaderError",
+      "message": "authentication failed",
+      "operation": "cookie"
+    }
+  },
+  {
+    "name": "pickle-plain",
+    "result": "success",
+    "exception": "ConfigurationError"
+  },
+  {
+    "name": "pickle-diagnostic",
+    "result": "failed",
+    "error": [
+      {
+        "type": "TypeError",
+        "message": "cannot pickle 'mappingproxy' object"
+      }
+    ]
+  },
+  {
+    "name": "image-worker-inspect",
+    "internal": [
+      {
+        "type": "ImageDecodeError",
+        "message": "invalid image data"
+      },
+      {
+        "type": "UnidentifiedImageError",
+        "message": "cannot identify image file <_io.BytesIO object at 0x000001416E92A480>"
+      }
+    ],
+    "final": {
+      "code": "image_decode_error",
+      "reason": "image data cannot be decoded",
+      "exception": "ImageDecodeError",
+      "message": "image data cannot be decoded",
+      "operation": "download"
+    }
+  },
+  {
+    "name": "image-worker-describe",
+    "internal": [
+      {
+        "type": "ImageDecodeError",
+        "message": "cannot determine image dimensions"
+      },
+      {
+        "type": "UnidentifiedImageError",
+        "message": "cannot identify image file <_io.BytesIO object at 0x000001416E92A480>"
+      }
+    ],
+    "final": {
+      "code": "image_decode_error",
+      "reason": "image data cannot be decoded",
+      "exception": "ImageDecodeError",
+      "message": "image data cannot be decoded",
+      "operation": "download"
+    }
+  },
+  {
+    "name": "history-error-schema-rejects-diagnostic",
+    "errors": [
+      {
+        "loc": [
+          "diagnostic"
+        ],
+        "type": "extra_forbidden"
+      }
+    ]
+  },
+  {
+    "name": "parallel-keeps-one-exception",
+    "observed": [
+      "first parallel safe failure",
+      "second parallel safe failure"
+    ],
+    "selected": [
+      {
+        "type": "ConfigurationError",
+        "message": "first parallel safe failure"
+      }
+    ],
+    "second_attached": false
+  },
+  {
+    "name": "shutdown-keeps-one-and-warns",
+    "calls": [
+      "cookies",
+      "transform",
+      "http",
+      "image",
+      "plugins",
+      "logging"
+    ],
+    "selected": [
+      {
+        "type": "ConfigurationError",
+        "message": "cookie save safe failure"
+      }
+    ],
+    "warning": "warning: service cleanup failed; original failure is unchanged\n",
+    "final": {
+      "code": "configuration_error",
+      "reason": "configuration is invalid",
+      "exception": "ConfigurationError",
+      "message": "cookie save safe failure",
+      "operation": "download",
+      "details": {
+        "kind": "cookie_save"
+      }
+    }
+  },
+  {
+    "name": "site-operation-close-replaces-primary",
+    "primary_type": "ConfigurationError",
+    "selected": [
+      {
+        "type": "RuntimeError",
+        "message": "operation close failure"
+      },
+      {
+        "type": "ConfigurationError",
+        "message": "operation primary failure"
+      }
+    ],
+    "final": {
+      "code": "unexpected_runtime_error",
+      "reason": "unexpected runtime failure",
+      "exception": "UnknownError",
+      "message": "an unexpected runtime failure occurred",
+      "operation": "download"
+    }
+  },
+  {
+    "name": "output-abort-replaces-primary",
+    "primary_type": "OSError",
+    "selected": [
+      {
+        "type": "RuntimeError",
+        "message": "allocation abort failure"
+      },
+      {
+        "type": "OSError",
+        "message": "[Errno 28] synthetic no space"
+      }
+    ],
+    "final": {
+      "code": "unexpected_runtime_error",
+      "reason": "unexpected runtime failure",
+      "exception": "UnknownError",
+      "message": "an unexpected runtime failure occurred",
+      "operation": "download"
+    }
+  },
+  {
+    "name": "best-effort-loses-specific-diagnostic",
+    "result": null,
+    "stderr": "warning: diagnostic logging failed; saved files are unchanged\n"
+  },
+  {
+    "name": "history-save-loses-cause",
+    "history_saved": false,
+    "warning": "workflow history could not be saved; execution result is unchanged",
+    "stderr": "warning: workflow history could not be saved; execution result is unchanged\n"
+  },
+  {
+    "name": "inspection-result-drops-diagnostic",
+    "failures": [
+      {
+        "code": "configuration_error",
+        "reason": "configuration is invalid",
+        "exception": "ConfigurationError",
+        "phase": "create_image_request"
+      }
+    ]
+  }
+]

@@ -6,8 +6,10 @@ import sys
 from collections.abc import Mapping
 from typing import Any
 
+from .._diagnostic import from_wire, supplementary
 from ..application.workflow_reporting import history_outcome
 from ..application.workflow_selection import FIRST_RUN_NOTE, selection_explanation
+from ..diagnostic_rendering import concrete
 
 
 def counts_text(counts: Mapping[str, object]) -> str:
@@ -68,7 +70,11 @@ def _print_feed(view: Mapping[str, Any], *, detailed: bool) -> None:
 def _print_error(error: Mapping[str, Any] | None, *, prefix: str) -> None:
     if error is None:
         return
-    print(f"{prefix}error [{error['code']}]: {error['reason']}")
+    from ..diagnostic_rendering import print_error, stored_error
+
+    safe = stored_error(error)
+    print_error(safe, prefix=prefix, stream=sys.stdout)
+    error = {"response_url": safe.response_url, "http_status": safe.http_status, "output_path": safe.output_path}
     for field in ("response_url", "http_status", "output_path"):
         if error.get(field) is not None:
             print(f"{prefix}  {field}: {error[field]}")
@@ -95,6 +101,14 @@ def _print_run(run: Mapping[str, Any], *, detailed: bool) -> None:
         for round_result in details["rounds"]:
             _print_round(round_result)
     _print_error(details["stop_error"], prefix="  stop ")
+    for item in details.get("notices", []):
+        diagnostic = from_wire(item.get("diagnostic"))
+        if diagnostic is not None:
+            print(f"  warning: {diagnostic.message} (count={item['count']})")
+            for line in supplementary(diagnostic):
+                print(f"    {line}")
+    if details.get("notices_omitted_count"):
+        print(f"  {details['notices_omitted_count']} additional notice(s) omitted")
 
 
 def _print_selection(details: Mapping[str, Any], *, detailed: bool) -> None:
@@ -110,15 +124,23 @@ def _print_item(item: Mapping[str, Any]) -> None:
     print(f"  {item['status']}: {item['url']} (reasons: {', '.join(item['reasons'])})")
     print("    " + counts_text({name: item[name] for name in ("saved", "skipped", "failures")}))
     _print_error(item["error"], prefix="    ")
+    for additional in item.get("additional_files", []):
+        _print_error(additional["error"], prefix="    additional file ")
     for attempt in item["attempts"]:
         counts = counts_text({name: attempt[name] for name in ("saved", "skipped", "failures")})
         print(f"    attempt round {attempt['round_number']}: {attempt['status']} {counts}")
         _print_error(attempt["error"], prefix="      ")
+        for additional in attempt.get("additional_files", []):
+            _print_error(additional["error"], prefix="      additional file ")
         for group in attempt["failure_groups"]:
+            diagnostic = from_wire(group.get("diagnostic"))
+            message = concrete(group["code"] or "unexpected_image_failure", diagnostic)["message"]
             print(
                 f"      image failures: kind={group['kind']} "
-                f"code={group['code'] or 'unspecified'} count={group['count']}"
+                f"code={group['code'] or 'unspecified'} count={group['count']}: {message}"
             )
+            for line in supplementary(diagnostic):
+                print(f"        {line}")
             for field in ("response_url", "http_status", "output_path"):
                 if group[field] is not None:
                     print(f"        {field}: {group[field]}")

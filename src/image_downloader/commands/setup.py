@@ -11,6 +11,7 @@ from typing import Literal
 
 import yaml
 
+from .._diagnostic import classified, current_notices, notice
 from ..configuration.layers import ResolvedApplicationConfig, resolve_application_config
 from ..configuration.models import AppConfig
 from ..configuration.paths import default_user_config_path, resolve_paths
@@ -44,7 +45,12 @@ def _user_config_yaml(data_root: Path | None = None, plugins_root: Path | None =
     try:
         header = template.read_text(encoding="utf-8")
     except OSError as exc:
-        raise ConfigurationError(f"could not read configuration template: {template}") from exc
+        raise classified(
+            ConfigurationError(f"could not read configuration template: {template}"),
+            "core_could_not_read_configuration_template_56f1544c",
+            {},
+            phase="command_initialization",
+        ) from exc
     values = _user_config_payload(data_root, plugins_root)
     values.pop("config_version")  # The distributable template already declares its required format.
     payload = yaml.safe_dump(values, allow_unicode=True, sort_keys=False) if values else ""
@@ -59,14 +65,24 @@ def _initial_user_config_yaml(config: AppConfig) -> str:
 def _write_new_user_config(destination: Path, content: str) -> None:
     destination = canonical_path(destination, "configuration path")
     if existing_regular_file(destination, "configuration file", required=False) is not None:
-        raise ConfigurationError(f"configuration file already exists: {destination}")
+        raise classified(
+            ConfigurationError(f"configuration file already exists: {destination}"),
+            "core_configuration_file_already_exists_b760eab4",
+            {},
+            phase="command_initialization",
+        )
     existing_directory(destination.parent, "configuration root")
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         with destination.open("x", encoding="utf-8") as stream:
             stream.write(content)
     except FileExistsError as exc:
-        raise ConfigurationError(f"configuration file already exists: {destination}") from exc
+        raise classified(
+            ConfigurationError(f"configuration file already exists: {destination}"),
+            "core_configuration_file_already_exists_b760eab4",
+            {},
+            phase="command_initialization",
+        ) from exc
 
 
 def _write_user_config(destination: Path, data_root: Path | None, plugins_root: Path | None) -> None:
@@ -94,7 +110,12 @@ def _persist_initial_user_config(source: str) -> None:
             return
         snapshot = resolve_application_config(None, source="defaults").config
         if snapshot.storage.data_root is None or snapshot.plugins.root is None:
-            raise ConfigurationError("effective configuration has no absolute storage or plugin root")
+            raise classified(
+                ConfigurationError("effective configuration has no absolute storage or plugin root"),
+                "core_effective_configuration_has_no_absolute_storage_or_plug_9b64dc7d",
+                {},
+                phase="command_initialization",
+            )
         _write_initial_user_config(destination, snapshot)
     except (ConfigurationError, OSError) as exc:
         # Opening with ``x`` is intentionally race-safe.  If another process
@@ -104,7 +125,8 @@ def _persist_initial_user_config(source: str) -> None:
                 return
         except ConfigurationError:
             pass
-        print(f"warning: could not create initial user configuration: {exc}", file=sys.stderr)
+        if not notice(exc, "configuration_persistence"):
+            print("warning: could not create initial user configuration", file=sys.stderr)
     else:
         print(f"Created user configuration: {destination}", file=sys.stderr)
 
@@ -147,10 +169,14 @@ def _plugin_option_overrides(
         try:
             raw = json.loads(safe_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise argument_error(
-                f"{file_option} must contain valid JSON",
-                "invalid_value",
-                option=file_option,
+            raise classified(
+                argument_error(
+                    f"{file_option} must contain valid JSON",
+                    "invalid_value",
+                    option=file_option,
+                ),
+                "core_must_contain_valid_json_5b531a26",
+                {},
             ) from exc
         if (
             not isinstance(raw, dict)
@@ -158,10 +184,14 @@ def _plugin_option_overrides(
             or not isinstance(raw["plugin_id"], str)
             or not isinstance(raw[data_field], dict)
         ):
-            raise argument_error(
-                f"{file_option} requires an object with plugin_id and {data_field}",
-                "invalid_value",
-                option=file_option,
+            raise classified(
+                argument_error(
+                    f"{file_option} requires an object with plugin_id and {data_field}",
+                    "invalid_value",
+                    option=file_option,
+                ),
+                "core_requires_an_object_with_plugin_id_and_a3a675b6",
+                {},
             )
         plugin_id = raw["plugin_id"]
         result[plugin_id] = (
@@ -171,14 +201,26 @@ def _plugin_option_overrides(
         )
     for item in getattr(args, attribute, []):
         if "=" not in item:
-            raise argument_error(f"{option} must have ID=<JSON-object> form", "invalid_value", option=option)
+            raise classified(
+                argument_error(f"{option} must have ID=<JSON-object> form", "invalid_value", option=option),
+                "core_must_have_id_json_object_form_c4c89ecf",
+                {"value0": option},
+            )
         plugin_id, text = item.split("=", 1)
         try:
             value = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise argument_error(f"{option} JSON is invalid", "invalid_value", option=option) from exc
+            raise classified(
+                argument_error(f"{option} JSON is invalid", "invalid_value", option=option),
+                "core_json_is_invalid_54905511",
+                {"value0": option},
+            ) from exc
         if not plugin_id or not isinstance(value, dict):
-            raise argument_error(f"{option} value must be a JSON object", "invalid_value", option=option)
+            raise classified(
+                argument_error(f"{option} value must be a JSON object", "invalid_value", option=option),
+                "core_value_must_be_a_json_object_30ce92e0",
+                {"value0": option},
+            )
         result[plugin_id] = (
             {**result.get(plugin_id, {}), **value}
             if replace_entries
@@ -205,8 +247,10 @@ def _option_file(path: Path, option: str) -> Path:
         assert resolved is not None
         return resolved
     except ConfigurationError as exc:
-        raise argument_error(
-            f"{option} requires an absolute existing regular JSON file", "invalid_value", option=option
+        raise classified(
+            argument_error(f"{option} requires an absolute existing regular JSON file", "invalid_value", option=option),
+            "core_requires_an_absolute_existing_regular_json_file_a6687b97",
+            {"value0": option},
         ) from exc
 
 
@@ -269,13 +313,22 @@ def _resolved_config_for(
     source: Literal["defaults", "user", "explicit"]
     if args.config is not None:
         if not args.config.is_absolute():
-            raise ConfigurationError("--config must be an absolute path")
+            raise classified(
+                ConfigurationError("--config must be an absolute path"),
+                "core_config_must_be_an_absolute_path_05eea549",
+                {},
+                phase="command_initialization",
+            )
         raw_config_path, source = args.config, "explicit"
         if canonical_path(raw_config_path, "configuration path").is_dir():
-            raise configuration_error(
-                "--config must point to a configuration file, not a directory",
-                "configuration_not_file",
-                option="--config",
+            raise classified(
+                configuration_error(
+                    "--config must point to a configuration file, not a directory",
+                    "configuration_not_file",
+                    option="--config",
+                ),
+                "core_config_must_point_to_a_configuration_file_not_a_directo_3f41216e",
+                {},
             )
     else:
         user_config = _user_config_path()
@@ -287,9 +340,14 @@ def _resolved_config_for(
         raw_config_path is not None
         and existing_regular_file(raw_config_path, "configuration file", required=False) is None
     ):
-        raise configuration_error(
-            "configuration file not found; create it with 'config init'",
-            "configuration_missing",
+        raise classified(
+            configuration_error(
+                "configuration file not found; create it with 'config init'",
+                "configuration_missing",
+                source=configuration_source(raw_config_path, source),
+            ),
+            "core_configuration_file_not_found_create_it_with_config_init_d1be0f6b",
+            {},
             source=configuration_source(raw_config_path, source),
         )
     patch = dict(_bootstrap_override(args))
@@ -303,6 +361,7 @@ def _resolved_config_for(
         source=source,
         rewrite_user_layers=rewrite_user_layers,
     )
+    _bind_configuration_diagnostics(resolved)
     paths = resolve_paths(resolved.config)
     if source == "user":
         assert resolved.main_config_path is not None
@@ -312,3 +371,38 @@ def _resolved_config_for(
         print(f"Plugin verification (configured): {resolved.config.security.plugin_verification}", file=sys.stderr)
         print(f"Plugin verification override: {args.plugin_verification_override or 'none'}", file=sys.stderr)
     return resolved
+
+
+def _bind_configuration_diagnostics(resolved: ResolvedApplicationConfig) -> None:
+    """Bind public source roles to this invocation's exact config, without retaining input bytes or paths."""
+    collector = current_notices.get()
+    if collector is None:
+        return
+    collector.configuration = resolved.config
+    collector.configuration_sources = {}
+    try:
+        layers = {
+            str(layer.path): (index, layer) for index, layer in enumerate(resolved.layers) if layer.path is not None
+        }
+        for plugin_id in resolved.config.plugin_settings:
+            prefix = "plugin_settings." + plugin_id
+            candidates = [
+                (layers[label][0], layers[label][1])
+                for field, label in resolved.origins.items()
+                if (field == prefix or field.startswith(prefix + ".")) and label in layers
+            ]
+            if not candidates:
+                continue
+            _, layer = max(candidates, key=lambda item: item[0])
+            if layer.path is None:
+                continue
+            field = "plugins." + plugin_id if layer.path.name == "auth.yaml" else prefix
+            if layer.path.parent.name == "plugin-settings":
+                field = "configuration"
+            collector.configuration_sources[plugin_id] = {
+                "source": configuration_source(layer.path, layer.role),
+                "field": field,
+            }
+    except Exception:
+        # Provenance is optional metadata; collecting it must never replace configuration validation.
+        collector.configuration_sources = {}

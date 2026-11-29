@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from .._diagnostic import classified
 from ..exceptions import UpdateStateError, WorkflowStateConflictError
 from ..models import (
     UpdateCandidate,
@@ -31,7 +32,12 @@ def _validate_timestamp(feed: dict[str, Any]) -> None:
     try:
         parse_time(feed["checked_at"])
     except (ValueError, OverflowError) as exc:
-        raise UpdateStateError("workflow state has an invalid timestamp") from exc
+        raise classified(
+            UpdateStateError("workflow state has an invalid timestamp"),
+            "core_workflow_state_has_an_invalid_timestamp_8ab5a444",
+            {},
+            phase="state_read",
+        ) from exc
 
 
 def _record(plugin: str, key: str, identity: str, value: dict[str, Any]) -> WorkflowTargetRecord:
@@ -80,7 +86,9 @@ def change_result(
     pending = tuple(change for change in plan.changes if change.requires_write)
     pending_urls = {change.after.candidate.url for change in pending}
     if not approved <= pending_urls:
-        raise ValueError("approval contains a URL outside the change plan")
+        raise classified(
+            ValueError("approval contains a URL outside the change plan"), "state_983334e97469", phase="state_read"
+        )
     accepted = sum(change.after.candidate.url in approved for change in pending)
     return WorkflowTargetChangeResult(
         matched_urls=len({change.after.candidate.url for change in plan.changes}),
@@ -114,13 +122,19 @@ class WorkflowTargetStore:
         download_scope: str = "updated",
     ) -> WorkflowTargetChangePlan:
         if status not in (None, "completed", "pending", "cancelled"):
-            raise ValueError("invalid workflow target status")
+            raise classified(ValueError("invalid workflow target status"), "state_b69dd9f57100", phase="state_read")
         if download_scope not in ("all", "updated"):
-            raise ValueError("invalid download scope")
+            raise classified(ValueError("invalid download scope"), "state_e6d74d9fa273", phase="state_read")
         if snapshot is not None and (selector.source_url is None or plugin_id is None):
-            raise ValueError("refresh requires source URL and resolved plugin ID")
+            raise classified(
+                ValueError("refresh requires source URL and resolved plugin ID"),
+                "state_3a119d66051a",
+                phase="state_read",
+            )
         if snapshot is not None and selector.plugin_id not in (None, plugin_id):
-            raise ValueError("refresh plugin does not match selector")
+            raise classified(
+                ValueError("refresh plugin does not match selector"), "state_e9529ab56e53", phase="state_read"
+            )
         with self.state.lock(Path("workflow.lock")):
             return self._plan(self.state._read(), selector, status, snapshot, plugin_id, download_scope)
 
@@ -165,7 +179,7 @@ class WorkflowTargetStore:
     def apply_changes(self, plan: WorkflowTargetChangePlan, approved_urls: Iterable[str]) -> WorkflowTargetChangeResult:
         approved = frozenset(approved_urls)
         if plan.status is None:
-            raise ValueError("a listing plan cannot be applied")
+            raise classified(ValueError("a listing plan cannot be applied"), "state_7b7b998f4c01", phase="state_read")
         result = change_result(plan, approved)
         if not approved:
             return result

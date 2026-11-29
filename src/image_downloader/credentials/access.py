@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from .._diagnostic import classified
 from ..configuration.auth_origins import AuthOriginError, OriginMatcher, expand_auth_origins
 from ..configuration.endpoint_origins import OriginPattern
 from ..configuration.host_groups import EMPTY_HOST_GROUPS, HostGroupError
@@ -157,7 +158,11 @@ class CommandAuthAccess:
                     )
                 )
                 if type(decision) is not bool:
-                    raise TypeError("login approver must return bool")
+                    raise classified(
+                        TypeError("login approver must return bool"),
+                        "core_constraint_8637180fc3ce",
+                        phase="credentials",
+                    )
                 self._decisions[access.key] = decision
             return self._decisions[access.key]
 

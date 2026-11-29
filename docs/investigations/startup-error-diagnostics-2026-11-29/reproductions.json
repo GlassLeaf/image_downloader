@@ -1,0 +1,5092 @@
+{
+  "cli_cases": [
+    {
+      "name": "unknown-plugin-id",
+      "argv": [
+        "--config",
+        "<fixture-root>\\unknown-plugin-id\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "plugin_settings contains unknown plugin ID: com.example.missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\unknown-plugin-id\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\unknown-plugin-id\\plugins"
+        }
+      }
+    },
+    {
+      "name": "duplicate-plugin-id",
+      "argv": [
+        "--config",
+        "<fixture-root>\\duplicate-plugin-id\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "duplicate plugin manifest ID"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\duplicate-plugin-id\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\duplicate-plugin-id\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-version",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-version\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration format 2 is required; use 'config migrate'"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration format 2 is required; use 'config migrate'\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration format 2 is required; use 'config migrate'",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_version",
+              "field": "config_version",
+              "source": "app:app.yaml",
+              "line": 1,
+              "column": 17
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": "config_version: 1\n"
+    },
+    {
+      "name": "configuration-syntax",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-syntax\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration YAML syntax is invalid"
+        },
+        {
+          "exception": "ParserError",
+          "message": "while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 3, column 1:\n    \n    ^"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration YAML syntax is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration YAML syntax is invalid",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_syntax",
+              "source": "app:app.yaml",
+              "line": 3,
+              "column": 1
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": "config_version: 2\nnetwork: [\n"
+    },
+    {
+      "name": "configuration-duplicate-key",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-duplicate-key\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration YAML contains a duplicate explicit key"
+        },
+        {
+          "exception": "DuplicateYamlKeyError",
+          "message": "YAML mapping contains a duplicate explicit key"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration YAML contains a duplicate explicit key\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration YAML contains a duplicate explicit key",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_duplicate_key",
+              "source": "app:app.yaml",
+              "line": 2,
+              "column": 1
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": "config_version: 2\nconfig_version: 2\n"
+    },
+    {
+      "name": "configuration-root",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-root\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration root must be a mapping"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration root must be a mapping\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration root must be a mapping",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_value",
+              "field": "configuration",
+              "source": "app:app.yaml",
+              "line": 1,
+              "column": 1
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": "- sample\n"
+    },
+    {
+      "name": "configuration-unknown-field",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-unknown-field\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration contains an unsupported field"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration contains an unsupported field\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration contains an unsupported field",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_unknown_field",
+              "field": "unknown_setting",
+              "source": "app:app.yaml",
+              "line": 1,
+              "column": 384
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-unknown-field\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-unknown-field\\plugins"
+        },
+        "unknown_setting": true
+      }
+    },
+    {
+      "name": "configuration-constraint",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-constraint\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "network.request_concurrency must be greater than or equal to 1"
+        },
+        {
+          "exception": "ValidationError",
+          "message": "1 validation error for default[constrained-int]\n  Input should be greater than or equal to 1 [type=greater_than_equal, input_value=0, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.13/v/greater_than_equal"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: network.request_concurrency must be greater than or equal to 1\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "network.request_concurrency must be greater than or equal to 1",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_value",
+              "field": "network.request_concurrency",
+              "source": "app:app.yaml",
+              "line": 1,
+              "column": 394
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-constraint\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-constraint\\plugins"
+        },
+        "network": {
+          "request_concurrency": 0
+        }
+      }
+    },
+    {
+      "name": "configuration-model-constraint",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-model-constraint\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "network pool_max_idle_connections must not exceed pool_max_connections"
+        },
+        {
+          "exception": "ValidationError",
+          "message": "1 validation error for AppConfig\nnetwork\n  Value error, pool_max_idle_connections must not exceed pool_max_connections [type=value_error, input_value={'request_concurrency': 8...-downloader/0.0.0.1b0'}}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/value_error"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: network pool_max_idle_connections must not exceed pool_max_connections\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "network pool_max_idle_connections must not exceed pool_max_connections",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_value",
+              "field": "network"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-model-constraint\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-model-constraint\\plugins"
+        },
+        "network": {
+          "pool_max_connections": 1,
+          "pool_max_idle_connections": 2
+        }
+      }
+    },
+    {
+      "name": "configuration-layer",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-layer\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "field is not allowed in this application document"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: field is not allowed in this application document\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "field is not allowed in this application document",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_layer",
+              "field": "storage",
+              "source": "profile_app:app.yaml",
+              "line": 1,
+              "column": 10
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-layer\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-layer\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-migration-marker",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-migration-marker\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration migration is incomplete"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration migration is incomplete\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration migration is incomplete",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_incomplete",
+              "field": "configuration"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-migration-marker\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-migration-marker\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-old-sites",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-old-sites\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "legacy site layout is not supported; use 'config migrate'"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: legacy site layout is not supported; use 'config migrate'\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "legacy site layout is not supported; use 'config migrate'",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_version",
+              "field": "sites"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-old-sites\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-old-sites\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-invalid-plugin-filename",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-invalid-plugin-filename\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "plugin setting filename must be a reverse-DNS ID"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: plugin setting filename must be a reverse-DNS ID\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "plugin setting filename must be a reverse-DNS ID",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_value",
+              "field": "plugin-settings"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-invalid-plugin-filename\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-invalid-plugin-filename\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-invalid-utf8",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-invalid-utf8\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration file cannot be read as UTF-8"
+        },
+        {
+          "exception": "UnicodeDecodeError",
+          "message": "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration file cannot be read as UTF-8\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration file cannot be read as UTF-8",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_read",
+              "source": "app:app.yaml"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-invalid-utf8\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-invalid-utf8\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-is-directory",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-is-directory\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "--config must point to a configuration file, not a directory"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: --config must point to a configuration file, not a directory\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "--config must point to a configuration file, not a directory",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_not_file",
+              "option": "--config"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-is-directory\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-is-directory\\plugins"
+        }
+      }
+    },
+    {
+      "name": "configuration-is-missing",
+      "argv": [
+        "--config",
+        "<fixture-root>\\configuration-is-missing\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configuration file not found; create it with 'config init'"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration file not found; create it with 'config init'\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration file not found; create it with 'config init'",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_missing",
+              "source": "explicit:app.yaml"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\configuration-is-missing\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\configuration-is-missing\\plugins"
+        }
+      }
+    },
+    {
+      "name": "data-root-is-file",
+      "argv": [
+        "--config",
+        "<fixture-root>\\data-root-is-file\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "storage.data_root must be a directory without links or reparse points: <fixture-root>\\data-root-is-file\\data"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\data-root-is-file\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\data-root-is-file\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-root-is-file",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-root-is-file\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "plugins.root must be a directory without links or reparse points: <fixture-root>\\plugin-root-is-file\\file-root"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-root-is-file\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-root-is-file\\plugins"
+        }
+      }
+    },
+    {
+      "name": "catalog-invalid-strict",
+      "argv": [
+        "--config",
+        "<fixture-root>\\catalog-invalid-strict\\app.yaml",
+        "download",
+        "https://example.test/gallery"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "plugin catalog is invalid"
+        },
+        {
+          "exception": "ValueError",
+          "message": "schema"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\catalog-invalid-strict\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\catalog-invalid-strict\\plugins"
+        }
+      }
+    },
+    {
+      "name": "manifest-invalid-selected",
+      "argv": [
+        "--config",
+        "<fixture-root>\\manifest-invalid-selected\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all",
+        "--plugin",
+        "com.example.gallery"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "requested site plugin is unavailable: com.example.gallery"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\manifest-invalid-selected\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\manifest-invalid-selected\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-import-failed-selected",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-import-failed-selected\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all",
+        "--plugin",
+        "com.example.gallery"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "requested site plugin is unavailable: com.example.gallery"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-import-failed-selected\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-import-failed-selected\\plugins"
+        }
+      }
+    },
+    {
+      "name": "no-plugin-match",
+      "argv": [
+        "--config",
+        "<fixture-root>\\no-plugin-match\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "no enabled site plugin matched and generic fallback is disabled"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\no-plugin-match\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\no-plugin-match\\plugins"
+        },
+        "fallback": {
+          "generic_html": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    {
+      "name": "plugin-priority-conflict",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-priority-conflict\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin priority conflict for URL"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-priority-conflict\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-priority-conflict\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-match-value-error",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-match-value-error\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin hook failed (plugin=com.example.gallery, hook=matches)"
+        },
+        {
+          "exception": "ValueError",
+          "message": "specific match failure"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-match-value-error\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-match-value-error\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-validation-value-error",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-validation-value-error\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin hook failed (plugin=com.example.gallery, hook=validate_config)"
+        },
+        {
+          "exception": "ValueError",
+          "message": "specific validation failure"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-validation-value-error\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-validation-value-error\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-validation-config-error",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-validation-config-error\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "specific configuration failure"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-validation-config-error\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-validation-config-error\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-inspect-value-error",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-inspect-value-error\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin hook failed (plugin=com.example.gallery, hook=inspect)"
+        },
+        {
+          "exception": "ValueError",
+          "message": "specific inspect failure"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-inspect-value-error\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-inspect-value-error\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-inspect-invalid-result",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-inspect-invalid-result\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "inspect must return DownloadManifest (plugin=com.example.gallery, hook=inspect)"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-inspect-invalid-result\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-inspect-invalid-result\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-empty-manifest",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-empty-manifest\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin returned an empty manifest"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-empty-manifest\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-empty-manifest\\plugins"
+        }
+      }
+    },
+    {
+      "name": "image-processor-unavailable",
+      "argv": [
+        "--config",
+        "<fixture-root>\\image-processor-unavailable\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "configured image processor is unavailable: com.example.missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\image-processor-unavailable\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\image-processor-unavailable\\plugins"
+        },
+        "image_processors": {
+          "chain": [
+            "com.example.missing"
+          ]
+        }
+      }
+    },
+    {
+      "name": "transport-metadata-processor-unavailable",
+      "argv": [
+        "--config",
+        "<fixture-root>\\transport-metadata-processor-unavailable\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "transport metadata processor is unavailable: com.example.missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\transport-metadata-processor-unavailable\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\transport-metadata-processor-unavailable\\plugins"
+        },
+        "image_processors": {
+          "transport_metadata_access": {
+            "com.example.missing": [
+              "com.example.gallery"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "builtin-plugin-invalid-setting",
+      "argv": [
+        "--config",
+        "<fixture-root>\\builtin-plugin-invalid-setting\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "core.generic-html accepts only auth_access and host_groups in plugin_settings"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\builtin-plugin-invalid-setting\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\builtin-plugin-invalid-setting\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-override-unavailable",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-override-unavailable\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all",
+        "--plugin-config",
+        "com.example.missing={}"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "runtime plugin config targets an unavailable plugin: com.example.missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-override-unavailable\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-override-unavailable\\plugins"
+        }
+      }
+    },
+    {
+      "name": "endpoint-undefined-variable",
+      "argv": [
+        "--config",
+        "<fixture-root>\\endpoint-undefined-variable\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "endpoints.api.origin: undefined endpoint variable: config.missing"
+        },
+        {
+          "exception": "ValueError",
+          "message": "undefined endpoint variable: config.missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\endpoint-undefined-variable\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\endpoint-undefined-variable\\plugins"
+        }
+      }
+    },
+    {
+      "name": "auth-origin-invalid",
+      "argv": [
+        "--config",
+        "<fixture-root>\\auth-origin-invalid\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "auth origin must be an HTTP(S) origin without userinfo, path, query or fragment"
+        },
+        {
+          "exception": "ValidationError",
+          "message": "1 validation error for AuthDocument\nplugins.`com.example.gallery`.bindings.sample.origins\n  Value error, auth origin must be an HTTP(S) origin without userinfo, path, query or fragment [type=value_error, input_value=['https://example.test/path'], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.13/v/value_error"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: auth origin must be an HTTP(S) origin without userinfo, path, query or fragment\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "auth origin must be an HTTP(S) origin without userinfo, path, query or fragment",
+            "operation": "download",
+            "details": {
+              "kind": "auth_origins_invalid",
+              "field": "auth_access.sites.<site>.origins",
+              "source": "app:auth.yaml",
+              "line": 1,
+              "column": 1
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\auth-origin-invalid\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\auth-origin-invalid\\plugins"
+        }
+      }
+    },
+    {
+      "name": "host-group-undefined",
+      "argv": [
+        "--config",
+        "<fixture-root>\\host-group-undefined\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "referenced host group is not defined"
+        },
+        {
+          "exception": "HostGroupError",
+          "message": "referenced host group is not defined"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: referenced host group is not defined\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "referenced host group is not defined",
+            "operation": "download",
+            "details": {
+              "kind": "host_groups_undefined",
+              "field": "plugin_settings.com.example.gallery.auth_access.host_groups.missing",
+              "group": "missing",
+              "plugin_id": "com.example.gallery",
+              "reference_field": "plugin_settings.com.example.gallery.auth_access.sites.<site>.origins",
+              "source": "app_auth:auth.yaml",
+              "line": 1,
+              "column": 73
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\host-group-undefined\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\host-group-undefined\\plugins"
+        }
+      }
+    },
+    {
+      "name": "image-request-hook-value-error",
+      "argv": [
+        "--config",
+        "<fixture-root>\\image-request-hook-value-error\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "plugin hook failed (plugin=com.example.gallery, hook=create_image_request)"
+        },
+        {
+          "exception": "ValueError",
+          "message": "specific image request failure"
+        }
+      ],
+      "stdout": "---\nurl: https://example.test/gallery\ncontent_title: sample\ntitle: one\nchapter_number: 1\n---\nerror: image_fetch_failed (count=1)\nimage_url: https://example.test/image\nimage_index: 1\nstage: image_fetch\ntransport: failed\nreason_code: plugin_error\nreason: plugin operation failed\nexception: PluginError\ndetail: plugin operation failed\ndone\n",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download",
+            "stage": "image_fetch",
+            "transport": "failed",
+            "image_url": "https://example.test/image"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\image-request-hook-value-error\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\image-request-hook-value-error\\plugins"
+        }
+      }
+    },
+    {
+      "name": "auth-session-no-flow",
+      "argv": [
+        "--config",
+        "<fixture-root>\\auth-session-no-flow\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "AuthScopeError",
+          "message": "endpoint declares session authentication but auth_flow returned None"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [auth_scope_error]: request origin has no compatible authentication declaration\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "auth_scope_error",
+            "reason": "request origin has no compatible authentication declaration",
+            "exception": "AuthScopeError",
+            "message": "request origin has no compatible authentication declaration",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\auth-session-no-flow\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\auth-session-no-flow\\plugins"
+        }
+      }
+    },
+    {
+      "name": "auth-flow-invalid",
+      "argv": [
+        "--config",
+        "<fixture-root>\\auth-flow-invalid\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "auth_flow must return new AuthFlow or None; migrate initialize/apply/classify_response/verify/refresh (plugin=com.example.gallery, hook=auth_flow)"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\auth-flow-invalid\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\auth-flow-invalid\\plugins"
+        }
+      }
+    },
+    {
+      "name": "output-root-is-file",
+      "argv": [
+        "--config",
+        "<fixture-root>\\output-root-is-file\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "FileExistsError",
+          "message": "[WinError 183] 既に存在するファイルを作成することはできません。: '<fixture-root>\\\\output-root-is-file\\\\data\\\\profiles\\\\default\\\\downloads'"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [unexpected_runtime_error]: an unexpected runtime failure occurred\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "unexpected_runtime_error",
+            "reason": "unexpected runtime failure",
+            "exception": "UnknownError",
+            "message": "an unexpected runtime failure occurred",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\output-root-is-file\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\output-root-is-file\\plugins"
+        }
+      }
+    },
+    {
+      "name": "notification-no-method",
+      "argv": [
+        "--config",
+        "<fixture-root>\\notification-no-method\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "enabled notification categories require at least one delivery method"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\notification-no-method\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\notification-no-method\\plugins"
+        },
+        "notification": {
+          "enabled": true,
+          "methods": []
+        }
+      }
+    },
+    {
+      "name": "notification-email-missing",
+      "argv": [
+        "--config",
+        "<fixture-root>\\notification-email-missing\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "email notification requires smtp_host, from, and to"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\notification-email-missing\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\notification-email-missing\\plugins"
+        },
+        "notification": {
+          "enabled": true,
+          "methods": [
+            "email"
+          ]
+        }
+      }
+    },
+    {
+      "name": "http-client-invalid-proxy",
+      "argv": [
+        "--config",
+        "<fixture-root>\\http-client-invalid-proxy\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ValueError",
+          "message": "Unknown scheme for proxy URL URL('unsupported://localhost')"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [unexpected_runtime_error]: an unexpected runtime failure occurred\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "unexpected_runtime_error",
+            "reason": "unexpected runtime failure",
+            "exception": "UnknownError",
+            "message": "an unexpected runtime failure occurred",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\http-client-invalid-proxy\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\http-client-invalid-proxy\\plugins"
+        },
+        "network": {
+          "proxy": "unsupported://localhost"
+        }
+      }
+    },
+    {
+      "name": "image-format-quality-conflict",
+      "argv": [
+        "--config",
+        "<fixture-root>\\image-format-quality-conflict\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all",
+        "--image-quality",
+        "80"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "output.image_format ORIGINAL cannot be combined with image_quality; override the format with JPEG, PNG, or WEBP"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: output.image_format ORIGINAL cannot be combined with image_quality; override the format with JPEG, PNG, or WEBP\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "output.image_format ORIGINAL cannot be combined with image_quality; override the format with JPEG, PNG, or WEBP",
+            "operation": "download",
+            "details": {
+              "kind": "configuration_value",
+              "field": "output.image_format"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\image-format-quality-conflict\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\image-format-quality-conflict\\plugins"
+        },
+        "output": {
+          "image_format": "ORIGINAL"
+        }
+      }
+    },
+    {
+      "name": "doctor-import-diagnostics",
+      "argv": [
+        "--config",
+        "<fixture-root>\\doctor-import-diagnostics\\app.yaml",
+        "doctor",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 4,
+      "raw_chain": [],
+      "stdout": "doctor: unhealthy\napplication:\n- version: 0.0.0.1b0\n- root directory: <repository>\\src\nlibrary:\n- version: 0.0.0.1b0\n- root directory: <repository>\\src\\image_downloader\nplugin root: <fixture-root>\\doctor-import-diagnostics\\plugins\nplugin verification: bypass-all\nconfiguration (sensitive values redacted):\n  {\n    \"config_file\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\app.yaml\",\n    \"source\": \"explicit\",\n    \"main_config_kind\": \"explicit\",\n    \"config_root\": \"<fixture-root>\\\\doctor-import-diagnostics\",\n    \"selected_profile\": \"default\",\n    \"target_host\": null,\n    \"target_has_url_path\": false,\n    \"authentication_selection\": {},\n    \"completeness\": {\n      \"user_layers\": true,\n      \"author_defaults\": false\n    },\n    \"effective\": {\n      \"profile\": {\n        \"default\": \"default\"\n      },\n      \"storage\": {\n        \"data_root\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\"\n      },\n      \"plugins\": {\n        \"root\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\plugins\"\n      },\n      \"output\": {\n        \"directory_format\": \"%CHAPTER_NUMBER%_%CONTENT_TITLE%_%CHAPTER_TITLE%\",\n        \"filename_format\": \"%IMAGE_INDEX%.%EXT%\",\n        \"existing_file\": \"overwrite\",\n        \"image_format\": null,\n        \"isolate_by_plugin\": false,\n        \"max_component_length\": null,\n        \"lock_timeout_seconds\": 30.0\n      },\n      \"media\": {\n        \"transform_workers\": 2,\n        \"input_validation\": \"both\",\n        \"content_type_mismatch\": \"accept\",\n        \"max_image_pixels\": null\n      },\n      \"logging\": {\n        \"console\": {\n          \"enabled\": true\n        },\n        \"safe_query_parameters\": [],\n        \"safe_fragment_parameters\": []\n      },\n      \"network\": {\n        \"request_concurrency\": 8,\n        \"origin_request_concurrency\": null,\n        \"registrable_domain_request_concurrency\": null,\n        \"request_timeout_seconds\": 30.0,\n        \"connect_timeout_seconds\": null,\n        \"read_timeout_seconds\": null,\n        \"write_timeout_seconds\": null,\n        \"pool_timeout_seconds\": null,\n        \"max_attempts\": 3,\n        \"retry_max_delay_seconds\": 30.0,\n        \"auth_refresh_attempts\": 1,\n        \"global_request_interval_seconds\": 0.0,\n        \"pool_max_connections\": 8,\n        \"pool_max_idle_connections\": 8,\n        \"max_response_bytes\": 67108864,\n        \"http2\": true,\n        \"follow_redirects\": true,\n        \"proxy\": null,\n        \"headers\": {\n          \"User-Agent\": \"<redacted>\"\n        }\n      },\n      \"notification\": {\n        \"enabled\": false,\n        \"methods\": [\n          \"desktop\"\n        ],\n        \"notify_on\": [\n          \"fetch_error\",\n          \"process_error\",\n          \"save_error\",\n          \"auth_error\",\n          \"config_error\",\n          \"plugin_error\",\n          \"update_error\",\n          \"storage_error\",\n          \"runtime_error\"\n        ],\n        \"routes\": {},\n        \"desktop\": {},\n        \"email\": {\n          \"smtp_host\": \"\",\n          \"smtp_port\": 465,\n          \"use_tls\": true,\n          \"from\": \"\",\n          \"to\": [],\n          \"username\": \"\",\n          \"credential_service\": \"<redacted>\",\n          \"credential_reference\": null\n        }\n      },\n      \"security\": {\n        \"plugin_verification\": \"strict\"\n      },\n      \"download\": {\n        \"chapter_concurrency\": 3,\n        \"image_concurrency_per_chapter\": 8,\n        \"continue_on_image_error\": true,\n        \"allow_empty_chapter_manifest\": false\n      },\n      \"image_processors\": {\n        \"chain\": [],\n        \"transport_metadata_access\": {}\n      },\n      \"plugin_settings\": {},\n      \"fallback\": {\n        \"generic_html\": {\n          \"enabled\": true\n        }\n      },\n      \"workflow_history\": {\n        \"max_age_days\": 90,\n        \"max_size_bytes\": 104857600\n      },\n      \"workflow_logging\": {\n        \"progress_enabled\": true\n      }\n    },\n    \"warnings\": [],\n    \"runtime\": {\n      \"application_overrides\": {},\n      \"plugin_overrides\": {},\n      \"fallback_generic\": \"auto\",\n      \"plugin_verification_override\": \"bypass-all\"\n    },\n    \"selection\": [],\n    \"layers\": [\n      {\n        \"role\": \"schema_default\",\n        \"path\": null,\n        \"status\": \"applied\"\n      },\n      {\n        \"role\": \"baseline\",\n        \"path\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n        \"status\": \"applied\"\n      },\n      {\n        \"role\": \"app\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\app.yaml\",\n        \"status\": \"applied\"\n      },\n      {\n        \"role\": \"app_auth\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\auth.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"profile_app\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\profiles\\\\default\\\\app.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"profile_app_auth\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\profiles\\\\default\\\\auth.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"site\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\sites\\\\global\\\\app.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"site_auth\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\sites\\\\global\\\\auth.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"site\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\profiles\\\\default\\\\sites\\\\global\\\\app.yaml\",\n        \"status\": \"missing\"\n      },\n      {\n        \"role\": \"site_auth\",\n        \"path\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\profiles\\\\default\\\\sites\\\\global\\\\auth.yaml\",\n        \"status\": \"missing\"\n      }\n    ],\n    \"origins\": {\n      \"download.allow_empty_chapter_manifest\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"download.chapter_concurrency\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"download.continue_on_image_error\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"download.image_concurrency_per_chapter\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"fallback.generic_html.enabled\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"image_processors.chain\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"image_processors.transport_metadata_access\": \"schema default\",\n      \"logging.console.enabled\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"logging.safe_fragment_parameters\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"logging.safe_query_parameters\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"media.content_type_mismatch\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"media.input_validation\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"media.max_image_pixels\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"media.transform_workers\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.auth_refresh_attempts\": \"schema default\",\n      \"network.connect_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.follow_redirects\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.global_request_interval_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.headers.User-Agent\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.http2\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.max_attempts\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.max_response_bytes\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.origin_request_concurrency\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.pool_max_connections\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.pool_max_idle_connections\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.pool_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.proxy\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.read_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.registrable_domain_request_concurrency\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.request_concurrency\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.request_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.retry_max_delay_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"network.write_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.desktop\": \"schema default\",\n      \"notification.email.credential_reference\": \"schema default\",\n      \"notification.email.credential_service\": \"schema default\",\n      \"notification.email.from\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.email.smtp_host\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.email.smtp_port\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.email.to\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.email.use_tls\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.email.username\": \"schema default\",\n      \"notification.enabled\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.methods\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.notify_on\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"notification.routes\": \"schema default\",\n      \"output.directory_format\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.existing_file\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.filename_format\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.image_format\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.isolate_by_plugin\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.lock_timeout_seconds\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"output.max_component_length\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"plugin_settings\": \"schema default\",\n      \"plugins.root\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\app.yaml\",\n      \"profile.default\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"security.plugin_verification\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\",\n      \"storage.data_root\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\app.yaml\",\n      \"workflow_history.max_age_days\": \"schema default\",\n      \"workflow_history.max_size_bytes\": \"schema default\",\n      \"workflow_logging.progress_enabled\": \"<repository>\\\\src\\\\image_downloader\\\\app.yaml\"\n    }\n  }\nruntime paths:\n  {\n    \"profile\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\\\\profiles\\\\default\",\n    \"downloads\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\\\\profiles\\\\default\\\\downloads\",\n    \"cookie\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\\\\profiles\\\\default\\\\cookie\",\n    \"logs\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\\\\profiles\\\\default\\\\logs\",\n    \"state\": \"<fixture-root>\\\\doctor-import-diagnostics\\\\data\\\\profiles\\\\default\\\\state\"\n  }\nloaded plugins:\n- core.generic-html: loaded kind=site_plugin publisher=core version=3 enabled=True verification=builtin\n  source=builtin entry=builtin:GenericHtmlPlugin config=builtin.yaml\n  endpoints:\n    {}\n  author defaults:\n    {}\n  effective config:\n    {}\nplugin diagnostics:\n- com.example.gallery: loaded\n- core.generic-html: loaded\n- com.example.gallery: failed PluginError: plugin entry import failed\n",
+      "stderr": "",
+      "json": {
+        "operation": "doctor",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": {
+            "healthy": false,
+            "application": {
+              "version": "0.0.0.1b0",
+              "root_directory": "<repository>\\src"
+            },
+            "library": {
+              "version": "0.0.0.1b0",
+              "root_directory": "<repository>\\src\\image_downloader"
+            },
+            "plugin_root": "<fixture-root>\\doctor-import-diagnostics\\plugins",
+            "verification": "bypass-all",
+            "configuration": {
+              "config_file": "<fixture-root>\\doctor-import-diagnostics\\app.yaml",
+              "source": "explicit",
+              "main_config_kind": "explicit",
+              "config_root": "<fixture-root>\\doctor-import-diagnostics",
+              "selected_profile": "default",
+              "target_host": null,
+              "target_has_url_path": false,
+              "authentication_selection": {},
+              "completeness": {
+                "user_layers": true,
+                "author_defaults": false
+              },
+              "effective": {
+                "profile": {
+                  "default": "default"
+                },
+                "storage": {
+                  "data_root": "<fixture-root>\\doctor-import-diagnostics\\data"
+                },
+                "plugins": {
+                  "root": "<fixture-root>\\doctor-import-diagnostics\\plugins"
+                },
+                "output": {
+                  "directory_format": "%CHAPTER_NUMBER%_%CONTENT_TITLE%_%CHAPTER_TITLE%",
+                  "filename_format": "%IMAGE_INDEX%.%EXT%",
+                  "existing_file": "overwrite",
+                  "image_format": null,
+                  "isolate_by_plugin": false,
+                  "max_component_length": null,
+                  "lock_timeout_seconds": 30.0
+                },
+                "media": {
+                  "transform_workers": 2,
+                  "input_validation": "both",
+                  "content_type_mismatch": "accept",
+                  "max_image_pixels": null
+                },
+                "logging": {
+                  "console": {
+                    "enabled": true
+                  },
+                  "safe_query_parameters": [],
+                  "safe_fragment_parameters": []
+                },
+                "network": {
+                  "request_concurrency": 8,
+                  "origin_request_concurrency": null,
+                  "registrable_domain_request_concurrency": null,
+                  "request_timeout_seconds": 30.0,
+                  "connect_timeout_seconds": null,
+                  "read_timeout_seconds": null,
+                  "write_timeout_seconds": null,
+                  "pool_timeout_seconds": null,
+                  "max_attempts": 3,
+                  "retry_max_delay_seconds": 30.0,
+                  "auth_refresh_attempts": 1,
+                  "global_request_interval_seconds": 0.0,
+                  "pool_max_connections": 8,
+                  "pool_max_idle_connections": 8,
+                  "max_response_bytes": 67108864,
+                  "http2": true,
+                  "follow_redirects": true,
+                  "proxy": null,
+                  "headers": {
+                    "User-Agent": "<redacted>"
+                  }
+                },
+                "notification": {
+                  "enabled": false,
+                  "methods": [
+                    "desktop"
+                  ],
+                  "notify_on": [
+                    "fetch_error",
+                    "process_error",
+                    "save_error",
+                    "auth_error",
+                    "config_error",
+                    "plugin_error",
+                    "update_error",
+                    "storage_error",
+                    "runtime_error"
+                  ],
+                  "routes": {},
+                  "desktop": {},
+                  "email": {
+                    "smtp_host": "",
+                    "smtp_port": 465,
+                    "use_tls": true,
+                    "from": "",
+                    "to": [],
+                    "username": "",
+                    "credential_service": "<redacted>",
+                    "credential_reference": null
+                  }
+                },
+                "security": {
+                  "plugin_verification": "strict"
+                },
+                "download": {
+                  "chapter_concurrency": 3,
+                  "image_concurrency_per_chapter": 8,
+                  "continue_on_image_error": true,
+                  "allow_empty_chapter_manifest": false
+                },
+                "image_processors": {
+                  "chain": [],
+                  "transport_metadata_access": {}
+                },
+                "plugin_settings": {},
+                "fallback": {
+                  "generic_html": {
+                    "enabled": true
+                  }
+                },
+                "workflow_history": {
+                  "max_age_days": 90,
+                  "max_size_bytes": 104857600
+                },
+                "workflow_logging": {
+                  "progress_enabled": true
+                }
+              },
+              "warnings": [],
+              "runtime": {
+                "application_overrides": {},
+                "plugin_overrides": {},
+                "fallback_generic": "auto",
+                "plugin_verification_override": "bypass-all"
+              },
+              "selection": [],
+              "layers": [
+                {
+                  "role": "schema_default",
+                  "path": null,
+                  "status": "applied"
+                },
+                {
+                  "role": "baseline",
+                  "path": "<repository>\\src\\image_downloader\\app.yaml",
+                  "status": "applied"
+                },
+                {
+                  "role": "app",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\app.yaml",
+                  "status": "applied"
+                },
+                {
+                  "role": "app_auth",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\auth.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "profile_app",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\profiles\\default\\app.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "profile_app_auth",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\profiles\\default\\auth.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "site",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\sites\\global\\app.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "site_auth",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\sites\\global\\auth.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "site",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\profiles\\default\\sites\\global\\app.yaml",
+                  "status": "missing"
+                },
+                {
+                  "role": "site_auth",
+                  "path": "<fixture-root>\\doctor-import-diagnostics\\profiles\\default\\sites\\global\\auth.yaml",
+                  "status": "missing"
+                }
+              ],
+              "origins": {
+                "download.allow_empty_chapter_manifest": "<repository>\\src\\image_downloader\\app.yaml",
+                "download.chapter_concurrency": "<repository>\\src\\image_downloader\\app.yaml",
+                "download.continue_on_image_error": "<repository>\\src\\image_downloader\\app.yaml",
+                "download.image_concurrency_per_chapter": "<repository>\\src\\image_downloader\\app.yaml",
+                "fallback.generic_html.enabled": "<repository>\\src\\image_downloader\\app.yaml",
+                "image_processors.chain": "<repository>\\src\\image_downloader\\app.yaml",
+                "image_processors.transport_metadata_access": "schema default",
+                "logging.console.enabled": "<repository>\\src\\image_downloader\\app.yaml",
+                "logging.safe_fragment_parameters": "<repository>\\src\\image_downloader\\app.yaml",
+                "logging.safe_query_parameters": "<repository>\\src\\image_downloader\\app.yaml",
+                "media.content_type_mismatch": "<repository>\\src\\image_downloader\\app.yaml",
+                "media.input_validation": "<repository>\\src\\image_downloader\\app.yaml",
+                "media.max_image_pixels": "<repository>\\src\\image_downloader\\app.yaml",
+                "media.transform_workers": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.auth_refresh_attempts": "schema default",
+                "network.connect_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.follow_redirects": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.global_request_interval_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.headers.User-Agent": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.http2": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.max_attempts": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.max_response_bytes": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.origin_request_concurrency": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.pool_max_connections": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.pool_max_idle_connections": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.pool_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.proxy": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.read_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.registrable_domain_request_concurrency": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.request_concurrency": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.request_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.retry_max_delay_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "network.write_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.desktop": "schema default",
+                "notification.email.credential_reference": "schema default",
+                "notification.email.credential_service": "schema default",
+                "notification.email.from": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.email.smtp_host": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.email.smtp_port": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.email.to": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.email.use_tls": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.email.username": "schema default",
+                "notification.enabled": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.methods": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.notify_on": "<repository>\\src\\image_downloader\\app.yaml",
+                "notification.routes": "schema default",
+                "output.directory_format": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.existing_file": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.filename_format": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.image_format": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.isolate_by_plugin": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.lock_timeout_seconds": "<repository>\\src\\image_downloader\\app.yaml",
+                "output.max_component_length": "<repository>\\src\\image_downloader\\app.yaml",
+                "plugin_settings": "schema default",
+                "plugins.root": "<fixture-root>\\doctor-import-diagnostics\\app.yaml",
+                "profile.default": "<repository>\\src\\image_downloader\\app.yaml",
+                "security.plugin_verification": "<repository>\\src\\image_downloader\\app.yaml",
+                "storage.data_root": "<fixture-root>\\doctor-import-diagnostics\\app.yaml",
+                "workflow_history.max_age_days": "schema default",
+                "workflow_history.max_size_bytes": "schema default",
+                "workflow_logging.progress_enabled": "<repository>\\src\\image_downloader\\app.yaml"
+              }
+            },
+            "paths": {
+              "profile": "<fixture-root>\\doctor-import-diagnostics\\data\\profiles\\default",
+              "downloads": "<fixture-root>\\doctor-import-diagnostics\\data\\profiles\\default\\downloads",
+              "cookie": "<fixture-root>\\doctor-import-diagnostics\\data\\profiles\\default\\cookie",
+              "logs": "<fixture-root>\\doctor-import-diagnostics\\data\\profiles\\default\\logs",
+              "state": "<fixture-root>\\doctor-import-diagnostics\\data\\profiles\\default\\state"
+            },
+            "loaded_plugins": [
+              {
+                "id": "core.generic-html",
+                "kind": "site_plugin",
+                "publisher": "core",
+                "version": "3",
+                "api_version": "3",
+                "source": "builtin",
+                "enabled": true,
+                "status": "loaded",
+                "match_priority": -2147483648,
+                "capabilities": [],
+                "entry": {
+                  "file": "builtin",
+                  "class": "GenericHtmlPlugin"
+                },
+                "config_file": "builtin.yaml",
+                "key_id": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
+                "manifest_digest": "0b7afafdbf0f79192d82ebc7c7bfbb8d37df8c4f76c51f21d2229daab61f21ee",
+                "file_tree_sha256": "8597384a9e1c8168e7eba42898af7bcc487b0b428c550baf7789104706128449",
+                "verification": "builtin",
+                "catalog": null,
+                "endpoints": {},
+                "author_defaults": {},
+                "effective_config": {}
+              }
+            ],
+            "plugins": [
+              {
+                "name": "com.example.gallery",
+                "source": "<fixture-root>\\doctor-import-diagnostics\\plugins\\site_plugins\\gallery",
+                "loaded": true,
+                "detail": "",
+                "warning": false
+              },
+              {
+                "name": "core.generic-html",
+                "source": "builtin",
+                "loaded": true,
+                "detail": "",
+                "warning": false
+              },
+              {
+                "name": "com.example.gallery",
+                "source": "<fixture-root>\\doctor-import-diagnostics\\plugins\\site_plugins\\gallery",
+                "loaded": false,
+                "detail": "PluginError: plugin entry import failed",
+                "warning": false
+              }
+            ]
+          },
+          "error": null
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\doctor-import-diagnostics\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\doctor-import-diagnostics\\plugins"
+        }
+      }
+    },
+    {
+      "name": "plugin-list-manifest-diagnostics",
+      "argv": [
+        "--config",
+        "<fixture-root>\\plugin-list-manifest-diagnostics\\app.yaml",
+        "plugin",
+        "list",
+        "--json",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 0,
+      "raw_chain": [],
+      "stdout": "{\"operation\": \"plugin\", \"exit_code\": 0, \"execution\": {\"status\": \"success\", \"exit_code\": 0, \"result\": {\"plugin_root\": \"<fixture-root>\\\\plugin-list-manifest-diagnostics\\\\plugins\", \"plugins\": [], \"diagnostics\": [{\"name\": \"gallery\", \"source\": \"<fixture-root>\\\\plugin-list-manifest-diagnostics\\\\plugins\\\\site_plugins\\\\gallery\", \"loaded\": false, \"detail\": \"PluginError: manifest wrapper is invalid\", \"warning\": false}], \"catalog_warning\": null}, \"error\": null}, \"shutdown\": {\"status\": \"success\", \"exit_code\": 0, \"result\": null, \"error\": null}}\n",
+      "stderr": "",
+      "json": {
+        "operation": "plugin",
+        "exit_code": 0,
+        "execution": {
+          "status": "success",
+          "exit_code": 0,
+          "result": {
+            "plugin_root": "<fixture-root>\\plugin-list-manifest-diagnostics\\plugins",
+            "plugins": [],
+            "diagnostics": [
+              {
+                "name": "gallery",
+                "source": "<fixture-root>\\plugin-list-manifest-diagnostics\\plugins\\site_plugins\\gallery",
+                "loaded": false,
+                "detail": "PluginError: manifest wrapper is invalid",
+                "warning": false
+              }
+            ],
+            "catalog_warning": null
+          },
+          "error": null
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\plugin-list-manifest-diagnostics\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\plugin-list-manifest-diagnostics\\plugins"
+        }
+      }
+    },
+    {
+      "name": "manifest-request-404",
+      "argv": [
+        "--config",
+        "<fixture-root>\\manifest-request-404\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "HttpStatusError",
+          "message": "HTTP request failed: 404"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [http_status_error]: HTTP server returned an error response\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "http_status_error",
+            "reason": "HTTP server returned an error response",
+            "exception": "HttpStatusError",
+            "message": "HTTP server returned an error response",
+            "operation": "download",
+            "response_url": "https://example.test/gallery",
+            "http_status": 404
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\manifest-request-404\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\manifest-request-404\\plugins"
+        },
+        "network": {
+          "max_attempts": 1
+        }
+      }
+    },
+    {
+      "name": "manifest-request-timeout",
+      "argv": [
+        "--config",
+        "<fixture-root>\\manifest-request-timeout\\app.yaml",
+        "download",
+        "https://example.test/gallery",
+        "--plugin-verification-override",
+        "bypass-all"
+      ],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "HttpTransportError",
+          "message": "HTTP transport failed after configured attempts"
+        },
+        {
+          "exception": "ReadTimeout",
+          "message": "sample timeout"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [http_transport_error]: HTTP transport failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "http_transport_error",
+            "reason": "HTTP transport failed",
+            "exception": "HttpTransportError",
+            "message": "HTTP transport failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "success",
+          "exit_code": 0,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution",
+      "input_config": {
+        "config_version": 2,
+        "storage": {
+          "data_root": "<fixture-root>\\manifest-request-timeout\\data"
+        },
+        "plugins": {
+          "root": "<fixture-root>\\manifest-request-timeout\\plugins"
+        },
+        "network": {
+          "max_attempts": 1
+        }
+      }
+    },
+    {
+      "name": "argument-unknown",
+      "argv": [
+        "--unknown"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ArgumentError",
+          "message": "unrecognized option: --unknown"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [argument_error]: unrecognized option: --unknown\n",
+      "json": {
+        "operation": "cli",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "argument_error",
+            "reason": "command-line arguments are invalid",
+            "exception": "ArgumentError",
+            "message": "unrecognized option: --unknown",
+            "operation": "cli",
+            "details": {
+              "kind": "unknown_option",
+              "option": "--unknown"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution"
+    },
+    {
+      "name": "argument-missing",
+      "argv": [
+        "download"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ArgumentError",
+          "message": "required argument missing: url"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [argument_error]: required argument missing: url\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "argument_error",
+            "reason": "command-line arguments are invalid",
+            "exception": "ArgumentError",
+            "message": "required argument missing: url",
+            "operation": "download",
+            "details": {
+              "kind": "missing_argument",
+              "argument": "url"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution"
+    },
+    {
+      "name": "argument-relative-root",
+      "argv": [
+        "download",
+        "https://example.test",
+        "--plugin-root",
+        "relative"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ArgumentError",
+          "message": "--plugin-root requires an absolute safe directory path"
+        },
+        {
+          "exception": "ConfigurationError",
+          "message": "--plugin-root must be an absolute path"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [argument_error]: --plugin-root requires an absolute safe directory path\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "argument_error",
+            "reason": "command-line arguments are invalid",
+            "exception": "ArgumentError",
+            "message": "--plugin-root requires an absolute safe directory path",
+            "operation": "download",
+            "details": {
+              "kind": "invalid_value",
+              "option": "--plugin-root"
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution"
+    },
+    {
+      "name": "argument-invalid-choice",
+      "argv": [
+        "download",
+        "https://example.test",
+        "--plugin-verification-override",
+        "invalid"
+      ],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ArgumentError",
+          "message": "invalid value for --plugin-verification-override; choose from: bypass-all, bypass-catalog, bypass-signature"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [argument_error]: invalid value for --plugin-verification-override; choose from: bypass-all, bypass-catalog, bypass-signature\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "argument_error",
+            "reason": "command-line arguments are invalid",
+            "exception": "ArgumentError",
+            "message": "invalid value for --plugin-verification-override; choose from: bypass-all, bypass-catalog, bypass-signature",
+            "operation": "download",
+            "details": {
+              "kind": "invalid_value",
+              "option": "--plugin-verification-override",
+              "choices": [
+                "bypass-all",
+                "bypass-catalog",
+                "bypass-signature"
+              ]
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "isolated CLI execution"
+    }
+  ],
+  "rendering_cases": [
+    {
+      "name": "render-ImageDownloaderError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageDownloaderError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_downloader_error]: image downloader operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_downloader_error",
+            "reason": "image downloader operation failed",
+            "exception": "ImageDownloaderError",
+            "message": "image downloader operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-WorkflowRetryTimeoutError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "WorkflowRetryTimeoutError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [workflow_retry_timeout]: workflow retry time limit was reached\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "workflow_retry_timeout",
+            "reason": "workflow retry time limit was reached",
+            "exception": "WorkflowRetryTimeoutError",
+            "message": "workflow retry time limit was reached",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ConfigurationError",
+      "argv": [],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: configuration is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "configuration is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ArgumentError",
+      "argv": [],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ArgumentError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [argument_error]: command-line arguments are invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "argument_error",
+            "reason": "command-line arguments are invalid",
+            "exception": "ArgumentError",
+            "message": "command-line arguments are invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-PluginError",
+      "argv": [],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "PluginError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [plugin_error]: plugin operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "plugin_error",
+            "reason": "plugin operation failed",
+            "exception": "PluginError",
+            "message": "plugin operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-UpdateCheckUnsupportedError",
+      "argv": [],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "UpdateCheckUnsupportedError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [update_check_unsupported]: selected plugin does not support update checks\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "update_check_unsupported",
+            "reason": "selected plugin does not support update checks",
+            "exception": "UpdateCheckUnsupportedError",
+            "message": "selected plugin does not support update checks",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-UnsupportedSiteFeatureError",
+      "argv": [],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "UnsupportedSiteFeatureError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [unsupported_site_feature]: site requires an unsupported feature\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "unsupported_site_feature",
+            "reason": "site requires an unsupported feature",
+            "exception": "UnsupportedSiteFeatureError",
+            "message": "site requires an unsupported feature",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-AuthenticationError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "AuthenticationError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [authentication_error]: authentication failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "authentication_error",
+            "reason": "authentication failed",
+            "exception": "AuthenticationError",
+            "message": "authentication failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-AuthScopeError",
+      "argv": [],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "AuthScopeError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [auth_scope_error]: request origin has no compatible authentication declaration\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "auth_scope_error",
+            "reason": "request origin has no compatible authentication declaration",
+            "exception": "AuthScopeError",
+            "message": "request origin has no compatible authentication declaration",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-AuthReentryError",
+      "argv": [],
+      "exit_code": 4,
+      "raw_chain": [
+        {
+          "exception": "AuthReentryError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [auth_reentry_error]: authentication hooks must use AuthContext.requests\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 4,
+        "execution": {
+          "status": "failed",
+          "exit_code": 4,
+          "result": null,
+          "error": {
+            "code": "auth_reentry_error",
+            "reason": "authentication hooks must use AuthContext.requests",
+            "exception": "AuthReentryError",
+            "message": "authentication hooks must use AuthContext.requests",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-AuthStateUnknownError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "AuthStateUnknownError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [auth_state_unknown]: authentication state could not be verified\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "auth_state_unknown",
+            "reason": "authentication state could not be verified",
+            "exception": "AuthStateUnknownError",
+            "message": "authentication state could not be verified",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-CredentialAccessDeniedError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "CredentialAccessDeniedError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [credential_access_denied]: credential delivery is denied for this site\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "credential_access_denied",
+            "reason": "credential delivery is denied for this site",
+            "exception": "CredentialAccessDeniedError",
+            "message": "credential delivery is denied for this site",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-LoginDeniedError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "LoginDeniedError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [login_denied]: login or credential renewal is denied for this site\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "login_denied",
+            "reason": "login or credential renewal is denied for this site",
+            "exception": "LoginDeniedError",
+            "message": "login or credential renewal is denied for this site",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-LoginApprovalRequiredError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "LoginApprovalRequiredError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [login_approval_required]: login requires approval; configure auth_access for unattended use\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "login_approval_required",
+            "reason": "login requires approval; configure auth_access for unattended use",
+            "exception": "LoginApprovalRequiredError",
+            "message": "login requires approval; configure auth_access for unattended use",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-SecretNotFoundError",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "SecretNotFoundError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [secret_not_found]: required secret was not found\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "secret_not_found",
+            "reason": "required secret was not found",
+            "exception": "SecretNotFoundError",
+            "message": "required secret was not found",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-missing",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault is not initialized"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_missing]: credential vault is not initialized\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_missing",
+            "reason": "credential vault is not initialized",
+            "exception": "VaultError",
+            "message": "credential vault is not initialized",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-key_missing",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault master key is missing"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_key_missing]: credential vault master key is missing\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_key_missing",
+            "reason": "credential vault master key is missing",
+            "exception": "VaultError",
+            "message": "credential vault master key is missing",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-access",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault cannot be accessed"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_access]: credential vault cannot be accessed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_access",
+            "reason": "credential vault cannot be accessed",
+            "exception": "VaultError",
+            "message": "credential vault cannot be accessed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-backend",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "a supported secure OS keyring backend is required"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_backend]: a supported secure OS keyring backend is required\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_backend",
+            "reason": "a supported secure OS keyring backend is required",
+            "exception": "VaultError",
+            "message": "a supported secure OS keyring backend is required",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-corrupt",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault data cannot be authenticated"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_corrupt]: credential vault data cannot be authenticated\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_corrupt",
+            "reason": "credential vault data cannot be authenticated",
+            "exception": "VaultError",
+            "message": "credential vault data cannot be authenticated",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-format",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault format is unsupported"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_format]: credential vault format is unsupported\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_format",
+            "reason": "credential vault format is unsupported",
+            "exception": "VaultError",
+            "message": "credential vault format is unsupported",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-scope",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault data belongs to a different scope"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_scope]: credential vault data belongs to a different scope\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_scope",
+            "reason": "credential vault data belongs to a different scope",
+            "exception": "VaultError",
+            "message": "credential vault data belongs to a different scope",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-pending",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault operation is incomplete; resume the operation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_pending]: credential vault operation is incomplete; resume the operation\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_pending",
+            "reason": "credential vault operation is incomplete; resume the operation",
+            "exception": "VaultError",
+            "message": "credential vault operation is incomplete; resume the operation",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-rotation",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault key rotation requires vault rotate-key --resume"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_rotation]: credential vault key rotation requires vault rotate-key --resume\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_rotation",
+            "reason": "credential vault key rotation requires vault rotate-key --resume",
+            "exception": "VaultError",
+            "message": "credential vault key rotation requires vault rotate-key --resume",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-no_rotation",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault has no key rotation to resume"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_no_rotation]: credential vault has no key rotation to resume\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_no_rotation",
+            "reason": "credential vault has no key rotation to resume",
+            "exception": "VaultError",
+            "message": "credential vault has no key rotation to resume",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-size",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault input exceeds the size limit"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_size]: credential vault input exceeds the size limit\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_size",
+            "reason": "credential vault input exceeds the size limit",
+            "exception": "VaultError",
+            "message": "credential vault input exceeds the size limit",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-input",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault input is invalid"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_input]: credential vault input is invalid\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_input",
+            "reason": "credential vault input is invalid",
+            "exception": "VaultError",
+            "message": "credential vault input is invalid",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-destination",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault restore requires an empty destination"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_destination]: credential vault restore requires an empty destination\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_destination",
+            "reason": "credential vault restore requires an empty destination",
+            "exception": "VaultError",
+            "message": "credential vault restore requires an empty destination",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-vault-exists",
+      "argv": [],
+      "exit_code": 3,
+      "raw_chain": [
+        {
+          "exception": "VaultError",
+          "message": "credential vault backup destination already exists"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [vault_exists]: credential vault backup destination already exists\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 3,
+        "execution": {
+          "status": "failed",
+          "exit_code": 3,
+          "result": null,
+          "error": {
+            "code": "vault_exists",
+            "reason": "credential vault backup destination already exists",
+            "exception": "VaultError",
+            "message": "credential vault backup destination already exists",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-RequestError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "RequestError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [request_error]: HTTP request failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "request_error",
+            "reason": "HTTP request failed",
+            "exception": "RequestError",
+            "message": "HTTP request failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-HttpTransportError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "HttpTransportError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [http_transport_error]: HTTP transport failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "http_transport_error",
+            "reason": "HTTP transport failed",
+            "exception": "HttpTransportError",
+            "message": "HTTP transport failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-HttpStatusError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "HttpStatusError",
+          "message": "HTTP request failed: 404"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [http_status_error]: HTTP server returned an error response\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "http_status_error",
+            "reason": "HTTP server returned an error response",
+            "exception": "HttpStatusError",
+            "message": "HTTP server returned an error response",
+            "operation": "download",
+            "http_status": 404
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-RedirectPolicyError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "RedirectPolicyError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [redirect_policy_error]: HTTP redirect violates the configured policy\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "redirect_policy_error",
+            "reason": "HTTP redirect violates the configured policy",
+            "exception": "RedirectPolicyError",
+            "message": "HTTP redirect violates the configured policy",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ResponseSizeLimitError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ResponseSizeLimitError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [response_size_limit_error]: HTTP response exceeds the configured byte limit\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "response_size_limit_error",
+            "reason": "HTTP response exceeds the configured byte limit",
+            "exception": "ResponseSizeLimitError",
+            "message": "HTTP response exceeds the configured byte limit",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageProcessingError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageProcessingError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_processing_error]: image processing failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_processing_error",
+            "reason": "image processing failed",
+            "exception": "ImageProcessingError",
+            "message": "image processing failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageDecodeError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageDecodeError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_decode_error]: image data cannot be decoded\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_decode_error",
+            "reason": "image data cannot be decoded",
+            "exception": "ImageDecodeError",
+            "message": "image data cannot be decoded",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-UnsupportedImageFormatError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "UnsupportedImageFormatError",
+          "message": "unsupported image format: specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [unsupported_image_format]: image format is unsupported\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "unsupported_image_format",
+            "reason": "image format is unsupported",
+            "exception": "UnsupportedImageFormatError",
+            "message": "image format is unsupported",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageContentTypeError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageContentTypeError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_content_type_error]: image response has a non-image content type\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_content_type_error",
+            "reason": "image response has a non-image content type",
+            "exception": "ImageContentTypeError",
+            "message": "image response has a non-image content type",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageMimeMismatchError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageMimeMismatchError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_mime_mismatch]: declared image MIME does not match image data\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_mime_mismatch",
+            "reason": "declared image MIME does not match image data",
+            "exception": "ImageMimeMismatchError",
+            "message": "declared image MIME does not match image data",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageDimensionLimitError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageDimensionLimitError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_dimension_limit_error]: image dimensions exceed the configured pixel limit\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_dimension_limit_error",
+            "reason": "image dimensions exceed the configured pixel limit",
+            "exception": "ImageDimensionLimitError",
+            "message": "image dimensions exceed the configured pixel limit",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageWorkerError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageWorkerError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_worker_error]: image worker process failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_worker_error",
+            "reason": "image worker process failed",
+            "exception": "ImageWorkerError",
+            "message": "image worker process failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ImageProcessorClosedError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ImageProcessorClosedError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [image_processor_closed]: image processor is closed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "image_processor_closed",
+            "reason": "image processor is closed",
+            "exception": "ImageProcessorClosedError",
+            "message": "image processor is closed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-StorageError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "StorageError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [storage_error]: storage operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "storage_error",
+            "reason": "storage operation failed",
+            "exception": "StorageError",
+            "message": "storage operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-WorkflowPlanLogError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "WorkflowPlanLogError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [workflow_plan_log_error]: workflow execution plan could not be saved\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "workflow_plan_log_error",
+            "reason": "workflow execution plan could not be saved",
+            "exception": "WorkflowPlanLogError",
+            "message": "workflow execution plan could not be saved",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-OutputAllocationError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "OutputAllocationError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [output_allocation_error]: could not allocate a unique output filename\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "output_allocation_error",
+            "reason": "could not allocate a unique output filename",
+            "exception": "OutputAllocationError",
+            "message": "could not allocate a unique output filename",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-ExistingFileConflictError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ExistingFileConflictError",
+          "message": "output file already exists and existing-file=error prevents overwrite"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [existing_file_conflict]: output file already exists and existing-file=error prevents overwrite\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "existing_file_conflict",
+            "reason": "output file already exists and existing-file=error prevents overwrite",
+            "exception": "ExistingFileConflictError",
+            "message": "output file already exists and existing-file=error prevents overwrite",
+            "operation": "download",
+            "output_path": "specific internal explanation"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-UpdateStateError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "UpdateStateError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [update_state_error]: update state is invalid or cannot be read\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "update_state_error",
+            "reason": "update state is invalid or cannot be read",
+            "exception": "UpdateStateError",
+            "message": "update state is invalid or cannot be read",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-WorkflowStateFormatError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "WorkflowStateFormatError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [workflow_state_format_error]: workflow.json uses the obsolete completed format; recreate it with status records\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "workflow_state_format_error",
+            "reason": "workflow.json uses the obsolete completed format; recreate it with status records",
+            "exception": "WorkflowStateFormatError",
+            "message": "workflow.json uses the obsolete completed format; recreate it with status records",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-WorkflowStateConflictError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "WorkflowStateConflictError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [workflow_state_conflict_error]: workflow state changed during confirmation; rerun the command and confirm the new plan\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "workflow_state_conflict_error",
+            "reason": "workflow state changed during confirmation; rerun the command and confirm the new plan",
+            "exception": "WorkflowStateConflictError",
+            "message": "workflow state changed during confirmation; rerun the command and confirm the new plan",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-StorageSafetyError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "StorageSafetyError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [storage_safety_error]: storage operation would escape its trusted root\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "storage_safety_error",
+            "reason": "storage operation would escape its trusted root",
+            "exception": "StorageSafetyError",
+            "message": "storage operation would escape its trusted root",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-InterProcessLockError",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "InterProcessLockError",
+          "message": "specific internal explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [interprocess_lock_error]: inter-process lock operation failed\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "interprocess_lock_error",
+            "reason": "inter-process lock operation failed",
+            "exception": "InterProcessLockError",
+            "message": "inter-process lock operation failed",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-diagnostic",
+      "argv": [],
+      "exit_code": 2,
+      "raw_chain": [
+        {
+          "exception": "ConfigurationError",
+          "message": "specific safe explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [configuration_error]: specific safe explanation\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 2,
+        "execution": {
+          "status": "failed",
+          "exit_code": 2,
+          "result": null,
+          "error": {
+            "code": "configuration_error",
+            "reason": "configuration is invalid",
+            "exception": "ConfigurationError",
+            "message": "specific safe explanation",
+            "operation": "download",
+            "details": {
+              "kind": "sample",
+              "field": "sample.field",
+              "source": "app:app.yaml",
+              "line": 4,
+              "column": 3
+            }
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    },
+    {
+      "name": "render-foreign-exception",
+      "argv": [],
+      "exit_code": 1,
+      "raw_chain": [
+        {
+          "exception": "ValueError",
+          "message": "specific foreign explanation"
+        }
+      ],
+      "stdout": "",
+      "stderr": "error [unexpected_runtime_error]: an unexpected runtime failure occurred\n",
+      "json": {
+        "operation": "download",
+        "exit_code": 1,
+        "execution": {
+          "status": "failed",
+          "exit_code": 1,
+          "result": null,
+          "error": {
+            "code": "unexpected_runtime_error",
+            "reason": "unexpected runtime failure",
+            "exception": "UnknownError",
+            "message": "an unexpected runtime failure occurred",
+            "operation": "download"
+          }
+        },
+        "shutdown": {
+          "status": "not_started",
+          "exit_code": null,
+          "result": null,
+          "error": null
+        }
+      },
+      "verification": "injected rendering"
+    }
+  ],
+  "mock_http_requests": [
+    "https://example.test/gallery",
+    "https://example.test/gallery"
+  ]
+}

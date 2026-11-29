@@ -22,6 +22,7 @@ from image_downloader.plugins.plugin_verification import (
     verify_signed_plugin_source,
 )
 
+from .._diagnostic import classified, notice, relate
 from ..configuration.models import AppConfig
 from ..exceptions import ConfigurationError, PluginError
 from ..storage.path_safety import existing_directory
@@ -86,20 +87,35 @@ def _validated_catalog_entry(
     entry = catalog_entry_for(manifest, selection_priority=selection_priority, content_pinned=content_pinned)
     previous = catalog.find(entry.id)
     if previous and previous.kind != entry.kind:
-        raise ConfigurationError("plugin kind or publisher cannot change")
+        raise classified(
+            ConfigurationError("plugin kind or publisher cannot change"),
+            "core_plugin_kind_or_publisher_cannot_change_4456c85f",
+            {},
+            phase="plugin_management",
+        )
     if (
         previous
         and previous.publisher is not None
         and entry.publisher is not None
         and previous.publisher != entry.publisher
     ):
-        raise ConfigurationError("plugin kind or publisher cannot change")
+        raise classified(
+            ConfigurationError("plugin kind or publisher cannot change"),
+            "core_plugin_kind_or_publisher_cannot_change_4456c85f",
+            {},
+            phase="plugin_management",
+        )
     if (
         previous
         and previous.version == entry.version
         and (previous.manifest_digest != entry.manifest_digest or previous.file_tree_sha256 != entry.file_tree_sha256)
     ):
-        raise ConfigurationError("plugin content cannot change without a version change")
+        raise classified(
+            ConfigurationError("plugin content cannot change without a version change"),
+            "core_plugin_content_cannot_change_without_a_version_change_91f671e3",
+            {},
+            phase="plugin_management",
+        )
     return entry
 
 
@@ -142,7 +158,12 @@ def revoke_plugin(plugin_root: Path, plugin_id: str) -> CatalogEntry:
         catalog = PluginCatalog.load(catalog_path(plugin_root))
         existing = catalog.find(plugin_id)
         if existing is None:
-            raise ConfigurationError("plugin ID is not trusted")
+            raise classified(
+                ConfigurationError("plugin ID is not trusted"),
+                "core_plugin_id_is_not_trusted_c5e4c3d9",
+                {},
+                phase="plugin_management",
+            )
         entry = CatalogEntry(
             existing.id,
             existing.kind,
@@ -166,7 +187,12 @@ def _installed_plugin_target(plugin_root: Path, manifest: PluginManifest, source
     matches: list[Path] = []
     if parent.exists():
         if _is_link(parent) or not parent.is_dir():
-            raise ConfigurationError("plugin install target directory is invalid")
+            raise classified(
+                ConfigurationError("plugin install target directory is invalid"),
+                "core_plugin_install_target_directory_is_invalid_42e96017",
+                {},
+                phase="plugin_management",
+            )
         for candidate in parent.iterdir():
             if is_install_area(candidate):
                 continue
@@ -179,7 +205,12 @@ def _installed_plugin_target(plugin_root: Path, manifest: PluginManifest, source
             if installed.id == manifest.id:
                 matches.append(candidate)
     if len(matches) > 1:
-        raise ConfigurationError("plugin ID is installed in multiple directories")
+        raise classified(
+            ConfigurationError("plugin ID is installed in multiple directories"),
+            "core_plugin_id_is_installed_in_multiple_directories_d00090b2",
+            {},
+            phase="plugin_management",
+        )
     return matches[0] if matches else parent / source_name
 
 
@@ -207,7 +238,12 @@ def _commit_staged_plugin(
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_directory(target.parent, "plugin install target directory", required=True)
         if target.exists() and read_manifest(target, mode="bypass-all").id != manifest.id:
-            raise ConfigurationError("plugin target directory is owned by a different ID")
+            raise classified(
+                ConfigurationError("plugin target directory is owned by a different ID"),
+                "core_plugin_target_directory_is_owned_by_a_different_id_f893c007",
+                {},
+                phase="plugin_management",
+            )
         transaction.publish(target, old_catalog, old_catalog.replace(entry), _write_catalog_unlocked)
         return entry
 
@@ -228,7 +264,12 @@ def install_plugin(
         verify_signed_plugin_source(manifest)
     plugin_root.mkdir(parents=True, exist_ok=True)
     if source.name == INSTALL_AREA:
-        raise ConfigurationError("plugin source name is reserved for install transactions")
+        raise classified(
+            ConfigurationError("plugin source name is reserved for install transactions"),
+            "core_plugin_source_name_is_reserved_for_install_transactions_6d3531d9",
+            {},
+            phase="plugin_management",
+        )
     parent_name = "site_plugins" if manifest.kind == "site_plugin" else "image_processor_plugins"
     with _catalog_lock(plugin_root):
         require_recovered_installs(plugin_root)
@@ -239,7 +280,12 @@ def install_plugin(
         shutil.copytree(source, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         staged_manifest = read_manifest(staged, mode=mode)
         if staged_manifest.id != manifest.id:
-            raise PluginError("staged plugin ID changed")
+            raise classified(
+                PluginError("staged plugin ID changed"),
+                "core_staged_plugin_id_changed_1439f01a",
+                {},
+                phase="plugin_management",
+            )
         if _source_requires_signature(mode):
             verify_signed_plugin_source(staged_manifest)
         # Validate the class contract before either destination is committed.
@@ -253,7 +299,13 @@ def install_plugin(
                     checker.site_instance(candidate)
                 else:
                     checker.processor_instance(candidate)
-            finally:
+            except BaseException as validation_error:
+                try:
+                    checker.close()
+                except Exception as close_error:
+                    relate(validation_error, close_error, "cleanup", phase="plugin_install_validation_close")
+                raise
+            else:
                 checker.close()
         return _commit_staged_plugin(
             plugin_root,
@@ -272,9 +324,10 @@ def install_plugin(
         try:
             with _catalog_lock(plugin_root):
                 transaction.close(primary=primary)
-        except BaseException:
+        except BaseException as cleanup_error:
             if primary is None:
                 raise
+            relate(primary, cleanup_error, "cleanup", phase="plugin_install_transaction_close")
             warn_install_cleanup()
 
 
@@ -285,7 +338,12 @@ def _installed_directories(plugin_root: Path, plugin_id: str) -> list[Path]:
         if not parent.exists():
             continue
         if _is_link(parent) or not parent.is_dir():
-            raise ConfigurationError("plugin install target directory is invalid")
+            raise classified(
+                ConfigurationError("plugin install target directory is invalid"),
+                "core_plugin_install_target_directory_is_invalid_42e96017",
+                {},
+                phase="plugin_management",
+            )
         for candidate in parent.iterdir():
             if is_install_area(candidate):
                 continue
@@ -311,22 +369,38 @@ def uninstall_plugin(plugin_root: Path, plugin_id: str) -> PluginUninstallResult
         catalog = PluginCatalog.load(catalog_file) if catalog_file.exists() else PluginCatalog(())
         matches = _installed_directories(plugin_root, plugin_id)
         if len(matches) > 1:
-            raise ConfigurationError("plugin ID is installed in multiple directories")
+            raise classified(
+                ConfigurationError("plugin ID is installed in multiple directories"),
+                "core_plugin_id_is_installed_in_multiple_directories_d00090b2",
+                {},
+                phase="plugin_management",
+            )
         target = matches[0] if matches else None
         existing = catalog.find(plugin_id)
         if target is None and existing is None:
-            raise ConfigurationError("plugin ID is not installed or trusted")
+            raise classified(
+                ConfigurationError("plugin ID is not installed or trusted"),
+                "core_plugin_id_is_not_installed_or_trusted_3c94d5ef",
+                {},
+                phase="plugin_management",
+            )
         try:
             if target is not None:
                 temporary_root = Path(tempfile.mkdtemp(prefix=".plugin-uninstall-", dir=target.parent))
                 target.replace(temporary_root / "removed")
             if existing is not None:
                 _write_catalog_unlocked(plugin_root, catalog.remove(plugin_id))
-        except Exception:
+        except Exception as primary:
             removed = temporary_root / "removed" if temporary_root is not None else None
             if target is not None and removed is not None and removed.exists():
-                removed.replace(target)
+                try:
+                    removed.replace(target)
+                except Exception as rollback_error:
+                    relate(primary, rollback_error, "recovery", phase="plugin_uninstall_rollback")
             raise
     if temporary_root is not None:
-        shutil.rmtree(temporary_root, ignore_errors=True)
+        try:
+            shutil.rmtree(temporary_root)
+        except Exception as cleanup_error:
+            notice(cleanup_error, "plugin_uninstall")
     return PluginUninstallResult(plugin_id, target is not None, existing is not None)

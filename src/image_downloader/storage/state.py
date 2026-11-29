@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from .._diagnostic import classified
 from ..exceptions import PluginError, UpdateStateError
 from ..models import UpdateCandidate, UpdateChange, UpdateChangeKind, UpdateSnapshot
 from .filesystem import FileSystem
@@ -86,7 +87,12 @@ class UpdateState:
         for candidate in snapshot.candidates:
             identity = self._identity(candidate)
             if identity in current:
-                raise PluginError("check_updates returned duplicate candidate identities")
+                raise classified(
+                    PluginError("check_updates returned duplicate candidate identities"),
+                    "core_check_updates_returned_duplicate_candidate_identities_2eae857c",
+                    {},
+                    phase="storage",
+                )
             old = previous.get(identity)
             if old is None and not source_exists:
                 old = self._legacy_match(document.legacy_records, plugin_id, candidate)
@@ -147,29 +153,64 @@ class UpdateState:
         try:
             payload = json.loads(self.filesystem.read_text(self.relative))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise UpdateStateError("update state cannot be read") from exc
+            raise classified(
+                UpdateStateError("update state cannot be read"),
+                "core_update_state_cannot_be_read_a7640db1",
+                {},
+                phase="storage",
+            ) from exc
         if not isinstance(payload, dict):
-            raise UpdateStateError("update state has an invalid schema")
+            raise classified(
+                UpdateStateError("update state has an invalid schema"),
+                "core_update_state_has_an_invalid_schema_e26807b9",
+                {},
+                phase="storage",
+            )
         version = payload.get("schema_version", 1)
         if type(version) is not int or version not in {1, _SCHEMA_VERSION}:
-            raise UpdateStateError("update state schema version is unsupported")
+            raise classified(
+                UpdateStateError("update state schema version is unsupported"),
+                "core_update_state_schema_version_is_unsupported_bce42c6c",
+                {},
+                phase="storage",
+            )
         if version == 1:
             return _StateDocument(legacy_records=self._parse_records(payload.get("records")))
         sources = payload.get("sources")
         if not isinstance(sources, dict):
-            raise UpdateStateError("update state has an invalid schema")
+            raise classified(
+                UpdateStateError("update state has an invalid schema"),
+                "core_update_state_has_an_invalid_schema_e26807b9",
+                {},
+                phase="storage",
+            )
         legacy = self._parse_records(payload.get("legacy_records", {}))
         parsed: dict[str, dict[str, _SourceSnapshot]] = {}
         for plugin_id, source_values in sources.items():
             if not isinstance(plugin_id, str) or not isinstance(source_values, dict):
-                raise UpdateStateError("update state has an invalid source")
+                raise classified(
+                    UpdateStateError("update state has an invalid source"),
+                    "core_update_state_has_an_invalid_source_cf4d42ad",
+                    {},
+                    phase="storage",
+                )
             parsed_sources: dict[str, _SourceSnapshot] = {}
             for source_url, source_value in source_values.items():
                 if not isinstance(source_url, str) or not isinstance(source_value, dict):
-                    raise UpdateStateError("update state has an invalid source")
+                    raise classified(
+                        UpdateStateError("update state has an invalid source"),
+                        "core_update_state_has_an_invalid_source_cf4d42ad",
+                        {},
+                        phase="storage",
+                    )
                 checked_at = source_value.get("checked_at")
                 if not isinstance(checked_at, str):
-                    raise UpdateStateError("update state has an invalid source")
+                    raise classified(
+                        UpdateStateError("update state has an invalid source"),
+                        "core_update_state_has_an_invalid_source_cf4d42ad",
+                        {},
+                        phase="storage",
+                    )
                 parsed_sources[source_url] = _SourceSnapshot(
                     checked_at,
                     self._parse_records(source_value.get("records")),
@@ -180,14 +221,29 @@ class UpdateState:
     @staticmethod
     def _parse_records(raw: Any) -> dict[str, _Record]:
         if not isinstance(raw, dict):
-            raise UpdateStateError("update state has an invalid schema")
+            raise classified(
+                UpdateStateError("update state has an invalid schema"),
+                "core_update_state_has_an_invalid_schema_e26807b9",
+                {},
+                phase="storage",
+            )
         records: dict[str, _Record] = {}
         for key, value in raw.items():
             if not isinstance(key, str) or not isinstance(value, dict):
-                raise UpdateStateError("update state has an invalid record")
+                raise classified(
+                    UpdateStateError("update state has an invalid record"),
+                    "core_update_state_has_an_invalid_record_ff217f40",
+                    {},
+                    phase="storage",
+                )
             fields = {name: value.get(name) for name in ("url", "revision", "content_id")}
             if any(item is not None and not isinstance(item, str) for item in fields.values()):
-                raise UpdateStateError("update state has an invalid record")
+                raise classified(
+                    UpdateStateError("update state has an invalid record"),
+                    "core_update_state_has_an_invalid_record_ff217f40",
+                    {},
+                    phase="storage",
+                )
             records[key] = fields
         return records
 

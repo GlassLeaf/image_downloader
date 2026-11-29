@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from .._diagnostic import classified
 from ..exceptions import SecretNotFoundError, VaultError
 from ..storage.interprocess_lock import InterProcessFileLock
 from .vault_crypto import SECRET_LIMIT, decode, encode
@@ -107,7 +108,12 @@ class ProfileCredentialStore:
         with self._locked():
             value = self._load()["plugins"].get(plugin_id, {}).get(reference)
         if value is None:
-            raise SecretNotFoundError("required plugin secret is unavailable")
+            raise classified(
+                SecretNotFoundError("required plugin secret is unavailable"),
+                "core_required_plugin_secret_is_unavailable_ec51d7d3",
+                {},
+                phase="credential_access",
+            )
         return cast(str, value)
 
     def get_smtp(self, reference: str) -> SmtpCredential:
@@ -115,7 +121,12 @@ class ProfileCredentialStore:
         with self._locked():
             value = self._load()["smtp"].get(reference)
         if value is None:
-            raise SecretNotFoundError("required SMTP credential is unavailable")
+            raise classified(
+                SecretNotFoundError("required SMTP credential is unavailable"),
+                "core_required_smtp_credential_is_unavailable_5e9c2362",
+                {},
+                phase="credential_access",
+            )
         return SmtpCredential(value["username"], value["password"])
 
     def set_plugin(self, plugin_id: str, reference: str, value: str) -> None:

@@ -7,6 +7,7 @@ import json
 import stat
 from pathlib import Path
 
+from .._diagnostic import classified
 from ..exceptions import PluginError
 from ..immutable import thaw_json
 
@@ -26,7 +27,12 @@ def _is_link(path: Path) -> bool:
     try:
         state = path.lstat()
     except OSError as exc:
-        raise PluginError(f"cannot inspect plugin path: {path}") from exc
+        raise classified(
+            PluginError(f"cannot inspect plugin path: {path}"),
+            "core_cannot_inspect_plugin_path_070df0c2",
+            {},
+            phase="plugin_management",
+        ) from exc
     return stat.S_ISLNK(state.st_mode) or bool(
         getattr(state, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
     )
@@ -42,4 +48,6 @@ def _read_json(path: Path) -> object:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PluginError("plugin JSON is invalid") from exc
+        raise classified(
+            PluginError("plugin JSON is invalid"), "core_plugin_json_is_invalid_c56b5d8e", {}, phase="plugin_management"
+        ) from exc

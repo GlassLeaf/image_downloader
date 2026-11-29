@@ -10,6 +10,7 @@ from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError
 from ..storage.interprocess_lock import InterProcessFileLock
 from ..storage.path_safety import existing_directory
@@ -50,7 +51,12 @@ _CONTENT_PINNED_CATALOG_ENTRY_FIELDS = frozenset(
 class PluginCatalog:
     def __init__(self, entries: tuple[CatalogEntry, ...]) -> None:
         if len({entry.id for entry in entries}) != len(entries):
-            raise ConfigurationError("plugin catalog contains duplicate IDs")
+            raise classified(
+                ConfigurationError("plugin catalog contains duplicate IDs"),
+                "core_plugin_catalog_contains_duplicate_ids_2a175639",
+                {},
+                phase="plugin_verification",
+            )
         self.entries = entries
 
     @classmethod
@@ -64,11 +70,11 @@ class PluginCatalog:
                 or value["schema_version"] != 1
                 or not isinstance(value["plugins"], list)
             ):
-                raise ValueError("schema")
+                raise classified(ValueError("schema"), "core_constraint_cc89be799d25", phase="plugins")
             entries: list[CatalogEntry] = []
             for raw in value["plugins"]:
                 if not isinstance(raw, dict):
-                    raise ValueError("entry schema")
+                    raise classified(ValueError("entry schema"), "core_constraint_9a1a332d8c87", phase="plugins")
                 if set(raw) == _CONTENT_PINNED_CATALOG_ENTRY_FIELDS:
                     kind = raw["kind"]
                     if (
@@ -78,7 +84,9 @@ class PluginCatalog:
                         or type(raw["selection_priority"]) is not int
                         or not isinstance(raw["revoked"], bool)
                     ):
-                        raise ValueError("content-pinned entry values")
+                        raise classified(
+                            ValueError("content-pinned entry values"), "core_constraint_4aee9ff85d92", phase="plugins"
+                        )
                     entries.append(
                         CatalogEntry(
                             str(raw["id"]),
@@ -91,7 +99,7 @@ class PluginCatalog:
                     )
                     continue
                 if set(raw) != _CATALOG_ENTRY_FIELDS:
-                    raise ValueError("entry schema")
+                    raise classified(ValueError("entry schema"), "core_constraint_9a1a332d8c87", phase="plugins")
                 kind = raw["kind"]
                 if (
                     kind not in _KINDS
@@ -99,12 +107,12 @@ class PluginCatalog:
                     or not _ID.fullmatch(str(raw["publisher"]))
                     or not str(raw["id"]).startswith(str(raw["publisher"]) + ".")
                 ):
-                    raise ValueError("identity")
+                    raise classified(ValueError("identity"), "core_constraint_ee6b48e7a50e", phase="plugins")
                 Version(str(raw["version"]))
                 if not all(
                     _SHA256.fullmatch(str(raw[name])) for name in ("key_id", "manifest_digest", "file_tree_sha256")
                 ):
-                    raise ValueError("hash")
+                    raise classified(ValueError("hash"), "core_constraint_fa1ee6446e47", phase="plugins")
                 public = base64.b64decode(str(raw["public_key"]), validate=True)
                 if (
                     len(public) != 32
@@ -112,7 +120,7 @@ class PluginCatalog:
                     or type(raw["selection_priority"]) is not int
                     or not isinstance(raw["revoked"], bool)
                 ):
-                    raise ValueError("entry values")
+                    raise classified(ValueError("entry values"), "core_constraint_fa0e96e10e52", phase="plugins")
                 entries.append(
                     CatalogEntry(
                         str(raw["id"]),
@@ -136,7 +144,12 @@ class PluginCatalog:
             json.JSONDecodeError,
             InvalidVersion,
         ) as exc:
-            raise ConfigurationError("plugin catalog is invalid") from exc
+            raise classified(
+                ConfigurationError("plugin catalog is invalid"),
+                "core_plugin_catalog_is_invalid_3f3f5f5b",
+                {},
+                phase="plugin_verification",
+            ) from exc
         return cls(tuple(entries))
 
     def find(self, plugin_id: str) -> CatalogEntry | None:

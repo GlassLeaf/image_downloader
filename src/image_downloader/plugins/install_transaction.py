@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from .._diagnostic import classified, notice, relate
 from ..exceptions import ConfigurationError
 from ..storage.filesystem import FileSystem
 from ..storage.path_safety import existing_directory
@@ -95,38 +96,68 @@ class PluginInstallTransaction:
             if self.old_digest is not None and current == self.old_digest and not self.backup.exists():
                 return
             if current != self.new_digest or self.staged.exists():
-                raise ConfigurationError("plugin install target changed during rollback")
+                raise classified(
+                    ConfigurationError("plugin install target changed during rollback"),
+                    "core_plugin_install_target_changed_during_rollback_76773ba6",
+                    {},
+                    phase="plugin_management",
+                )
             target.replace(self.staged)
         if self.old_digest is not None:
             if not self.backup.exists() or plugin_content_digest(self.backup) != self.old_digest:
-                raise ConfigurationError("plugin install backup cannot be verified")
+                raise classified(
+                    ConfigurationError("plugin install backup cannot be verified"),
+                    "core_plugin_install_backup_cannot_be_verified_6b1d81e0",
+                    {},
+                    phase="plugin_management",
+                )
             self.backup.replace(target)
             if plugin_content_digest(target) != self.old_digest:
-                raise ConfigurationError("plugin rollback could not be verified")
+                raise classified(
+                    ConfigurationError("plugin rollback could not be verified"),
+                    "core_plugin_rollback_could_not_be_verified_b5608480",
+                    {},
+                    phase="plugin_management",
+                )
 
     def _restore_catalog(self, old: PluginCatalog, new: PluginCatalog) -> None:
         path = catalog_path(self.plugin_root)
         if not path.exists():
             if self.before is not None:
-                raise ConfigurationError("plugin catalog disappeared during rollback")
+                raise classified(
+                    ConfigurationError("plugin catalog disappeared during rollback"),
+                    "core_plugin_catalog_disappeared_during_rollback_5bf4e0e1",
+                    {},
+                    phase="plugin_management",
+                )
             return
         current = PluginCatalog.load(path)
         if _same_catalog(current, old):
             return
         if not _same_catalog(current, new):
-            raise ConfigurationError("plugin catalog changed during rollback")
+            raise classified(
+                ConfigurationError("plugin catalog changed during rollback"),
+                "core_plugin_catalog_changed_during_rollback_1977ade5",
+                {},
+                phase="plugin_management",
+            )
         if self.before is None:
             path.unlink()
         else:
             FileSystem(self.plugin_root).write_bytes_atomic(Path("catalog.json"), self.before)
 
-    def _recover(self, target: Path, old: PluginCatalog, new: PluginCatalog) -> bool:
+    def _recover(
+        self, target: Path, old: PluginCatalog, new: PluginCatalog, primary: BaseException | None = None
+    ) -> bool:
         try:
             if self._committed(target, new):
                 self.finished = True
                 self._phase("committed")
                 return True
-        except BaseException:
+        except BaseException as error:
+            if primary is not None:
+                relate(primary, error, "recovery")
+            notice(error, "plugin_install")
             # Unknown state must never authorize removal of the backup.
             if self.finished:
                 warn_install_cleanup()
@@ -136,7 +167,10 @@ class PluginInstallTransaction:
             self._restore_catalog(old, new)
             self._phase("rolled_back")
             self.finished = True
-        except BaseException:
+        except BaseException as error:
+            if primary is not None:
+                relate(primary, error, "recovery")
+            notice(error, "plugin_install")
             try:
                 self._phase("recovery_required")
             except BaseException:
@@ -158,13 +192,19 @@ class PluginInstallTransaction:
             self.staged.replace(target)
             write_catalog(self.plugin_root, new)
             if not self._committed(target, new):
-                raise ConfigurationError("plugin install publication could not be verified")
+                raise classified(
+                    ConfigurationError("plugin install publication could not be verified"),
+                    "core_plugin_install_publication_could_not_be_verified_73ab997e",
+                    {},
+                    phase="plugin_management",
+                )
             self._phase("committed")
             self.finished = True
         except BaseException as primary:
-            committed = self._recover(target, old, new)
+            committed = self._recover(target, old, new, primary)
             if not committed or not isinstance(primary, Exception):
                 raise
+            notice(primary, "plugin_install")
 
     def close(self, *, primary: BaseException | None = None) -> None:
         if not self.finished and self.phase != "prepared":
@@ -172,18 +212,36 @@ class PluginInstallTransaction:
         try:
             area = install_area(self.root.parent.parent)
             if area is None or area.name != INSTALL_AREA or self.root.parent != area:
-                raise ConfigurationError("plugin install transaction ownership changed")
+                raise classified(
+                    ConfigurationError("plugin install transaction ownership changed"),
+                    "core_plugin_install_transaction_ownership_changed_9d8d5b1c",
+                    {},
+                    phase="plugin_management",
+                )
             transaction_records(area)
             existing_directory(self.root, "plugin install transaction", required=True)
             value = json.loads(self.filesystem.read_text(Path("transaction.json")))
             if value.get("transaction_id") != self.root.name or value.get("plugin_id") != self.record["plugin_id"]:
-                raise ConfigurationError("plugin install transaction ownership changed")
+                raise classified(
+                    ConfigurationError("plugin install transaction ownership changed"),
+                    "core_plugin_install_transaction_ownership_changed_9d8d5b1c",
+                    {},
+                    phase="plugin_management",
+                )
             expected = {"transaction.json", "catalog.before.json", "catalog.expected.json", "candidate", ".previous"}
             if any(path.name not in expected for path in self.root.iterdir()):
-                raise ConfigurationError("plugin install transaction contains unknown data")
+                raise classified(
+                    ConfigurationError("plugin install transaction contains unknown data"),
+                    "core_plugin_install_transaction_contains_unknown_data_71af5180",
+                    {},
+                    phase="plugin_management",
+                )
             # The checked absolute root is one owned transaction under the reserved area.
             shutil.rmtree(self.root)
         except BaseException as exc:
+            if primary is not None:
+                relate(primary, exc)
+            notice(exc, "plugin_install")
             warn_install_cleanup()
             if primary is None and not isinstance(exc, Exception):
                 raise

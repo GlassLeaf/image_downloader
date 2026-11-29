@@ -6,6 +6,7 @@ import asyncio
 from functools import partial
 from types import TracebackType
 
+from .._diagnostic import classified
 from ..configuration.models import AppConfig
 from ..credentials.access import LoginApprover
 from ..models import (
@@ -110,7 +111,9 @@ class DownloadService:
 
     async def download(self, request: DownloadRequest) -> DownloadResult:
         if not isinstance(request, DownloadRequest):
-            raise TypeError("request must be DownloadRequest")
+            raise classified(
+                TypeError("request must be DownloadRequest"), "core_constraint_e0903596f217", phase="application"
+            )
         async with self._operation_lock:
             self._ensure_open()
             resolve_image_output(self.config, request.image_format, request.image_quality)
@@ -126,14 +129,18 @@ class DownloadService:
 
     async def inspect(self, request: InspectRequest) -> ManifestInspectionResult:
         if not isinstance(request, InspectRequest):
-            raise TypeError("request must be InspectRequest")
+            raise classified(
+                TypeError("request must be InspectRequest"), "core_constraint_621ecbd0f1fc", phase="application"
+            )
         async with self._operation_lock:
             self._ensure_open()
             return await self._inspection.execute(request)
 
     async def check_updates(self, request: UpdateCheckRequest) -> UpdateResult:
         if not isinstance(request, UpdateCheckRequest):
-            raise TypeError("request must be UpdateCheckRequest")
+            raise classified(
+                TypeError("request must be UpdateCheckRequest"), "core_constraint_b62a0f0ccc23", phase="application"
+            )
         async with self._operation_lock:
             self._ensure_open()
             async with OperationDiagnosticsScope(
@@ -149,14 +156,18 @@ class DownloadService:
 
     async def plan_workflow(self, request: WorkflowPlanRequest) -> WorkflowPlanResult:
         if not isinstance(request, WorkflowPlanRequest):
-            raise TypeError("request must be WorkflowPlanRequest")
+            raise classified(
+                TypeError("request must be WorkflowPlanRequest"), "core_constraint_170b66333275", phase="application"
+            )
         async with self._operation_lock:
             self._ensure_open()
             return await self._plans.execute(request)
 
     async def workflow(self, request: WorkflowRequest) -> WorkflowResult:
         if not isinstance(request, WorkflowRequest):
-            raise TypeError("request must be WorkflowRequest")
+            raise classified(
+                TypeError("request must be WorkflowRequest"), "core_constraint_f63b5dfb9163", phase="application"
+            )
         async with self._operation_lock:
             self._ensure_open()
             resolve_image_output(self.config, request.image_format, request.image_quality)
@@ -166,16 +177,24 @@ class DownloadService:
         self, request: WorkflowPlanRequest, selector: WorkflowTargetSelector, status: WorkflowTargetStatus | None = None
     ) -> WorkflowTargetChangePlan:
         if not isinstance(request, WorkflowPlanRequest):
-            raise TypeError("request must be WorkflowPlanRequest")
+            raise classified(
+                TypeError("request must be WorkflowPlanRequest"), "core_constraint_170b66333275", phase="application"
+            )
         if selector.source_url != request.url:
-            raise ValueError("target selector source must match the workflow plan URL")
+            raise classified(
+                ValueError("target selector source must match the workflow plan URL"),
+                "core_constraint_30de5c0d71f3",
+                phase="application",
+            )
         async with self._operation_lock:
             self._ensure_open()
             return await self._plans.targets(request, selector, status)
 
     def _ensure_open(self) -> None:
         if self._closed:
-            raise RuntimeError("DownloadService is closed")
+            raise classified(
+                RuntimeError("DownloadService is closed"), "core_constraint_85a1590d6eb4", phase="application"
+            )
 
     async def close(self) -> None:
         task = self._close_task

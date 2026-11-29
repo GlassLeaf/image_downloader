@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..diagnostics import diagnostic_for
+from ..diagnostic_rendering import _stored_path, concrete
 from ..exceptions import (
     AuthenticationError,
     ConfigurationError,
@@ -32,21 +32,27 @@ def _error_payload(error: Exception, *, operation: str) -> dict[str, object]:
         "operation": operation,
     }
     cause = operation_cause(error)
-    diagnostic = diagnostic_for(cause)
-    if diagnostic is not None:
-        payload["message"] = diagnostic.message
-        payload["details"] = dict(diagnostic.details)
+    payload.update(concrete(info.code, info.diagnostic, info.message))
     if info.response_url is not None:
         payload["response_url"] = safe_url(info.response_url)
     if info.http_status is not None:
         payload["http_status"] = info.http_status
     if info.output_path is not None:
-        payload["output_path"] = info.output_path
-    context = cause.image_failure if isinstance(cause, ImageDownloaderError) else None
-    if isinstance(context, ImageFailureContext):
+        payload["output_path"] = _stored_path(info.output_path)
+    try:
+        context = cause.image_failure if isinstance(cause, ImageDownloaderError) else None
+    except Exception:
+        context = None
+    if type(context) is ImageFailureContext:
         for field, value in (("stage", context.stage), ("transport", context.transport)):
             if isinstance(value, str):
-                payload[field] = value
+                allowed = (
+                    {"image_fetch", "image_processing", "image_save"}
+                    if field == "stage"
+                    else {"completed", "response_received", "response_limit_exceeded", "redirect_rejected", "failed"}
+                )
+                if value in allowed:
+                    payload[field] = value
         if isinstance(context.image_url, str):
             payload["image_url"] = safe_locator(context.image_url)
         if isinstance(context.response_url, str):
@@ -54,7 +60,7 @@ def _error_payload(error: Exception, *, operation: str) -> dict[str, object]:
         if isinstance(context.http_status, int):
             payload["http_status"] = context.http_status
         if isinstance(context.output_path, str):
-            payload["output_path"] = context.output_path
+            payload["output_path"] = _stored_path(context.output_path)
     return payload
 
 

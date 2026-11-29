@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .._diagnostic import has_notice, notice
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
 from ..exceptions import WorkflowCancelledError
@@ -25,6 +26,8 @@ SIZE_WARNING = "workflow history exceeds its size limit; consider pruning, incre
 
 
 def warn_history(message: str) -> None:
+    if message == SAVE_WARNING and has_notice("workflow_recording"):
+        return
     try:
         print(f"warning: {message}", file=sys.stderr)
     except Exception:
@@ -90,7 +93,8 @@ async def record_result(
                 history_warning=SAVE_WARNING,
             )
         ) from exc
-    except Exception:
+    except Exception as diagnostic_error:
+        notice(diagnostic_error, "workflow_recording")
         warn_history(SAVE_WARNING)
         return replace(result, history_saved=False, history_warning=SAVE_WARNING)
 
@@ -141,7 +145,8 @@ async def revise_result(config: AppConfig, result: WorkflowResult, exit_code: in
                 history_warning=SAVE_WARNING,
             )
         ) from exc
-    except Exception:
+    except Exception as diagnostic_error:
+        notice(diagnostic_error, "workflow_recording")
         warn_history(SAVE_WARNING)
         return replace(result, history_saved=False, history_warning=SAVE_WARNING)
 
@@ -152,6 +157,7 @@ async def _settle(function: Callable[[], None]) -> asyncio.CancelledError | None
     settled.raise_interruption()
     if settled.error is not None:
         if settled.cancellation is not None and isinstance(settled.error, Exception):
+            notice(settled.error, "workflow_recording")
             warn_history(SAVE_WARNING)
             raise settled.cancellation from None
         raise settled.error

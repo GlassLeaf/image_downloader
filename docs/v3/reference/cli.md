@@ -366,7 +366,9 @@ download と workflow の download 結果に `additional_files` を追加する�
       "message": "an unexpected runtime failure occurred",
       "operation": "download"
     }
-  }
+  },
+  "notices": [],
+  "notices_omitted_count": 0
 }
 ```
 
@@ -374,11 +376,17 @@ download と workflow の download 結果に `additional_files` を追加する�
 
 `shutdown.status`は`success`・`failed`・`cancelled`・`interrupted`・`not_required`・`not_started`です。`not_required`は終了対象なし、`not_started`は初期化失敗などでCLI所有リソースの終了処理に未到達、`interrupted`は本処理の主原因がある場合の二次的な重大例外を表します。この3値では終了側の`exit_code=null`です。キャンセルは開始済み処理を回収した後に130で表し、キャンセル・重大例外の本文はJSON化しません。構築途中の巻き戻しは初期化を含む本処理の責務です。
 
-本処理が成功しても終了処理が失敗すれば、全体の`exit_code`は終了失敗に対応します。本処理で送出された例外・キャンセルがある場合はそちらを優先し、終了側も別途記録します。終了失敗と終了待機中のキャンセルでは終了失敗が優先です。主原因が`KeyboardInterrupt`／`SystemExit`ならJSONを出力せず、既存の中断・終了動作を維持します。logger終了の通常例外は固定警告に留め、終了失敗には数えません。
+本処理が成功しても終了処理が失敗すれば、全体の`exit_code`は終了失敗に対応します。本処理で送出された例外・キャンセルがある場合はそちらを優先し、終了側も別途記録します。終了失敗と終了待機中のキャンセルでは終了失敗が優先です。主原因が`KeyboardInterrupt`／`SystemExit`ならJSONを出力せず、既存の中断・終了動作を維持します。logger終了の通常例外は安全なwarningとnoticeに留め、終了失敗には数えません。
 
 通常workflowの`shutdown.result`には、最終的な`history_saved`・`history_warning`・`workflow_log`を格納します。本処理側の同名項目は本処理終了時点の値です。終了失敗を`execution.result.stop_error`へ書き込まず、別の結果で履歴・進捗ログを全体の終了コードへ訂正します。
 
 JSON形式は以前の最上位データから変更されています。利用側は`.saved`を`.execution.result.saved`、`.healthy`を`.execution.result.healthy`へ変更し、`.execution.error`と`.shutdown.error`を両方確認してください。旧形式へ切り替えるオプションはありません。終了処理が長引けば最終結果の表示も待機します。
+
+エラーの`message`には、コアが把握している具体的な原因を表示する。分類用の`code`・`reason`と終了コードは維持し、機械判定にmessageの完全一致を使わない。`details.kind`と公開可能な引数、設定元・field・行列、関連診断を必要に応じて付ける。通常表示にも具体文と補足3項目までを表示し、省略件数を示す。downloadのfailures、workflowのattempt/round/stop、dry-run、inspect、state、verifyも同じ診断規則を使う。
+
+JSONの最上位には`notices`と`notices_omitted_count`も含める。noticeはログ・通知・observer・履歴保存等の補助処理の失敗であり、主処理の成否を変更しない。各項目は安全な`diagnostic`、描画した`message`、同一内容の発生`count`を持つ。実行ごとに異なる内容100件までを保持し、通常warningは同一内容を一度表示する。ログ・通知・progress logへCLI診断全体を転載することはない。
+
+起動入口は必須依存のimport失敗も捕捉し、既知のパッケージ不足を安全な固定文で説明する。プラグインや外部ライブラリの任意の例外本文は公開しない。最終出力に失敗した場合、同じstdoutへJSONを書き直さない。既存の失敗終了コードを維持し、成功後の出力失敗は1とする。起動境界自体が実行不能な破損、強制終了、出力先双方の故障には最終表示を保証しない。
 
 downloadの章ログは標準出力に出さず、人間向けのエラー診断は標準エラー出力へ送ります。JSON形式のdownloadでは、プラグインのPythonの`print()`も標準エラー出力へ転送します。OSの標準出力ファイル記述子へ直接書き込むネイティブコードは、この制御の対象外です。
 
@@ -397,9 +405,9 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 | plugin uninstall | `plugin_id`, `removed_installation`, `removed_catalog` |
 | doctor | `healthy`, `application`, `library`, `plugin_root`, `verification`, `configuration`, `paths`, `loaded_plugins`, `plugins` |
 
-`ImageFailureJson`は、`kind`（`fetch|process|save`）、`exception`、`message`、`code`、`reason`、`output_path`、`response_url`、`http_status`、`transport`を持ちます。画像単位で該当しないフィールドは`null`です。saved・skippedのパスは絶対パス文字列です。失敗の`output_path`が設定済みのダウンロードルート内に由来する場合は、安全な相対パスとして表示し、ホストの絶対パスは出しません。`null`の場合もあります。
+`ImageFailureJson`は、`kind`（`fetch|process|save`）、`exception`、`message`、`code`、`reason`、`output_path`、`response_url`、`http_status`、`transport`を持ちます。コア診断がある場合は`details`も持ちます。画像単位で該当しないフィールドは`null`です。saved・skippedのパスは絶対パス文字列です。失敗の`output_path`が設定済みのダウンロードルート内に由来する場合は、安全な相対パスとして表示し、ホストの絶対パスは出しません。`null`の場合もあります。
 
-通常の固定情報を持つ`CatalogEntryJson`のフィールドは`id, kind, publisher, version, public_key, key_id, manifest_digest, file_tree_sha256, selection_priority, revoked`です。内容固定の場合は`id, kind, manifest_digest, content_digest, selection_priority, revoked`だけです。`diagnostics[]`の各項目は`{name, source, loaded, detail, warning}`であり、`warning=true`はロード失敗を意味しません。
+通常の固定情報を持つ`CatalogEntryJson`のフィールドは`id, kind, publisher, version, public_key, key_id, manifest_digest, file_tree_sha256, selection_priority, revoked`です。内容固定の場合は`id, kind, manifest_digest, content_digest, selection_priority, revoked`だけです。`diagnostics[]`の各項目は`{name, source, loaded, detail, warning}`を持ち、コア診断がある場合は`details`も持ちます。`detail`は検証済みのコア文面から生成し、任意の外部例外本文は表示しません。`warning=true`はロード失敗を意味しません。
 
 <a id="cli-doctor-json"></a>
 
@@ -407,9 +415,9 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 
 `configuration`は、`config_file: string|null`、`source: string`、`main_config_kind: string`、`config_root: string`、`selected_profile: string`、`target_host: string|null`、`target_has_url_path: bool`、`effective: object`、`runtime: object`、`selection: object[]`、`layers: object[]`、`origins: {dotted_key: source_label}`を正確に持ちます。`effective`は専用の固定doctorスキーマではなく、[設定スキーマ](configuration.md#config-schema)の動的なマッピングに従います。`runtime`は`application_overrides: object`、`plugin_overrides: object`、`fallback_generic: "auto"|"enabled"|"disabled"`、`plugin_verification_override: string|null`です。`layers[]`の各要素は`{role: string, path: string|null, status: string}`です。`selection[]`は`id`・`matcher`・`matched`などを含む実行時の選択診断であり、カタログ項目ではありません。
 
-`loaded_plugins[]`の各要素は、`id`、`kind`、`publisher`、`version`、`api_version`、`source`、`enabled`、`status`、`match_priority`、`capabilities`、`entry`、`config_file`、`key_id`、`manifest_digest`、`file_tree_sha256`、`verification`、`catalog`、`author_defaults`、`effective_config`を持ちます。`entry`は`{file: string, class: string}`、`catalog`は`null`または`{selection_priority, revoked, key_id, manifest_digest, file_tree_sha256}`です。最小manifestを許す検証モードでは、省略された`publisher`・`version`・`api_version`・`config_file`・`key_id`・`file_tree_sha256`は`null`、`capabilities`は空配列になります。`author_defaults`と`effective_config`は秘匿化された動的なマッピングです。`plugins[]`は`{name: string, source: string, loaded: bool, detail: string, warning: bool}`で、受理前に失敗したソース単位も含みます。機密値は置換しますが、置換後の固定文字列は保証しません。`null`は明示的にnull許容としたフィールドだけに使い、処理済みエラーの未知フィールドは後述のとおり省略します。
+`loaded_plugins[]`の各要素は、`id`、`kind`、`publisher`、`version`、`api_version`、`source`、`enabled`、`status`、`match_priority`、`capabilities`、`entry`、`config_file`、`key_id`、`manifest_digest`、`file_tree_sha256`、`verification`、`catalog`、`author_defaults`、`effective_config`を持ちます。`entry`は`{file: string, class: string}`、`catalog`は`null`または`{selection_priority, revoked, key_id, manifest_digest, file_tree_sha256}`です。最小manifestを許す検証モードでは、省略された`publisher`・`version`・`api_version`・`config_file`・`key_id`・`file_tree_sha256`は`null`、`capabilities`は空配列になります。`author_defaults`と`effective_config`は秘匿化された動的なマッピングです。`plugins[]`は`{name: string, source: string, loaded: bool, detail: string, warning: bool}`を持ち、コア診断がある場合は任意の`details`を追加します。受理前に失敗したソース単位も含みます。機密値は置換しますが、置換後の固定文字列は保証しません。`null`は明示的にnull許容としたフィールドだけに使い、処理済みエラーの未知フィールドは後述のとおり省略します。
 
-検査JSONの`inspection_data`は`url`・`http`・`all`のいずれかです。既定の`url`はmanifestの件数概要と、各要求の1始まりの`chapter_position`・`image_position`・`status`・AuthFlowとクエリとCookie jarの合成後の`effective_url`だけを含めます。実効要求の構築に失敗した場合はURLを推測しません。`http`は、返された完全な`RequestSpec`（`url`、`method`、`headers`、`cookies`、`referer`、`query`、`form`、`json`、`auth`、`retry_non_idempotent`）と`effective_request`（method、完全URL、順序・重複を保つヘッダー、実送信Cookie、Base64本文とバイト数）を追加します。`all`は、locator、referer、画像ヘッダー、保存設定、`original_filename`、メタデータを含む完全なmanifest・画像情報と、秘匿化前の`plugin_data`を追加します。作品・章・画像の構造化`plugin_data`は非空の階層だけ追加し、既存の空データでは項目を増やしません。`failed`と`partially_resolved`は、安定した`failure.code`・`failure.reason`・`failure.exception`・`failure.phase`を持ちます。後者の元の要求データは`http`・`all`だけで表示します。
+検査JSONの`inspection_data`は`url`・`http`・`all`のいずれかです。既定の`url`はmanifestの件数概要と、各要求の1始まりの`chapter_position`・`image_position`・`status`・AuthFlowとクエリとCookie jarの合成後の`effective_url`だけを含めます。実効要求の構築に失敗した場合はURLを推測しません。`http`は、返された完全な`RequestSpec`（`url`、`method`、`headers`、`cookies`、`referer`、`query`、`form`、`json`、`auth`、`retry_non_idempotent`）と`effective_request`（method、完全URL、順序・重複を保つヘッダー、実送信Cookie、Base64本文とバイト数）を追加します。`all`は、locator、referer、画像ヘッダー、保存設定、`original_filename`、メタデータを含む完全なmanifest・画像情報と、秘匿化前の`plugin_data`を追加します。作品・章・画像の構造化`plugin_data`は非空の階層だけ追加し、既存の空データでは項目を増やしません。`failed`と`partially_resolved`は、安定した`failure.code`・`failure.reason`・`failure.exception`・`failure.phase`に加え、安全な具体文の`failure.message`と任意の`failure.details`を持ちます。後者の元の要求データは`http`・`all`だけで表示します。
 
 `url`にも署名付きURLのクエリが含まれる場合があります。`http`と`all`は通常の出力安全性の例外であり、秘匿化前の認証情報、Cookie、本文、署名付きURLなどの秘密情報を含み得ます。Base64は本文を保護しません。検査の標準出力・標準エラー出力を、ログ、CI成果物、遠隔計測、共有端末、問い合わせ、第三者へ送らないでください。検査の生データは`execution.result`だけに保持し、終了側や履歴へコピーしません。通常のダウンロード・更新出力と処理済みのJSONエラーは無害化します。`execution.error`・`shutdown.error`には`operation`・`exception`・`code`・`reason`・`message`が必須で、`response_url`・`http_status`・`output_path`・`stage`・`transport`は判明している場合だけ含めます。画像失敗には`image_url`も含める場合がありますが、これは安全に表示したmanifestのlocatorで、必ずしもHTTP URLではありません。通常の成功・失敗出力には、URLクエリ・フラグメントの秘密値、Cookie内容、パスフレーズ、ブラウザー記録、認証情報の参照元の生の値を出しません。
 
@@ -445,6 +453,8 @@ py -m image_downloader --plugin-root C:\plugin_devs --plugin-verification-overri
 現在状態は候補のURL、content ID、revision、`status`、互換表示用の完了フラグ、チェック日時と集計を持つ。`pending`は失敗・部分成功を含む未完了を表し、詳細は実行履歴で確認する。過去結果は別欄で表示し、過去の成功は現在の完了を保証しない。feedはplugin IDとSHA-256キーで識別する。履歴があれば伏字済み更新元URLを表示するが、既存の完了状態だけからURLを復元・推測しない。
 
 listはfeedの概要、showは現在候補と最新実行の詳細を別欄で表示する。現在状態が未作成なら`current state: not available`と表示し、存在する空一覧の`candidates=0`と区別する。historyは実行ごとの概要、runはURL別結果・試行・周回・停止原因を整形して表示する。通常表示では辞書やJSONをそのまま出力しない。古い履歴の`plugin_error`から原因を推測せず、保存されたコードと安全な理由を表示する。
+
+`workflow-history.json`はschema_version 2で具体的な診断を保存する。旧形式1も読めるが、読取りでは移行せず、次回の保存時に原子的に2へ更新する。旧プログラムから新形式を読む互換性は保証しない。未知の診断や過去の自由文は直接表示せず、既知の分類へ戻す。記録されなかった過去の詳細は復元しない。
 
 `state workflow list`に表示する実行結果は各feedの最新1件のみであり、過去の履歴を削除したことを意味しない。通常表示にもこの制限と履歴確認コマンドを案内する。過去の保存履歴は`py -m image_downloader state workflow history`で全feed分、`py -m image_downloader state workflow history URL`で特定URL分を確認する。既定は新しい順に20件で、`--limit N`で表示件数を変更できる。
 

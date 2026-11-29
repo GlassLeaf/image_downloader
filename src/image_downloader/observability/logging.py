@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from .._diagnostic import classified, notice
 from ..privacy.log_safety import (
     _safe_text,
     mask_log_text,
@@ -218,7 +219,11 @@ class DownloadLogger:
         only to the masked debug sink when :meth:`flush_python_log_capture` runs.
         """
         if self._python_log_handler is not None:
-            raise RuntimeError("Python log capture is already active")
+            raise classified(
+                RuntimeError("Python log capture is already active"),
+                "core_constraint_c5fd98f5354a",
+                phase="observability",
+            )
         names = tuple(dict.fromkeys(name for name in namespaces if name))
         if not names:
             return
@@ -317,7 +322,11 @@ class DownloadLogger:
         relative_path: Path | None = None,
     ) -> None:
         if chapter_id in self._chapter_sinks:
-            raise RuntimeError(f"chapter logger is already registered: {chapter_id}")
+            raise classified(
+                RuntimeError(f"chapter logger is already registered: {chapter_id}"),
+                "core_constraint_904f08cee1f0",
+                phase="observability",
+            )
         self._chapter_sinks[chapter_id] = ChapterFileSink(path, filesystem=filesystem, relative_path=relative_path)
         self._chapter_output_roots[chapter_id] = filesystem.root if filesystem is not None else self._output_root
 
@@ -337,9 +346,15 @@ class DownloadLogger:
     ) -> None:
         fields = dict(extra_fields or {})
         if any(not isinstance(key, str) or not is_extra_header_key(key) for key in fields):
-            raise ValueError("invalid chapter header field")
+            raise classified(
+                ValueError("invalid chapter header field"), "core_constraint_be5195c2c54c", phase="observability"
+            )
         if any(not isinstance(value, str) for value in fields.values()):
-            raise TypeError("chapter header fields must contain strings")
+            raise classified(
+                TypeError("chapter header fields must contain strings"),
+                "core_constraint_49ee7d70a1c5",
+                phase="observability",
+            )
         lines = ["---", f"url: {self.safe_url(url)}"]
         if content_title is not None:
             lines.append(f"content_title: {_safe_text(mask_log_text(content_title), 1024)}")
@@ -469,8 +484,9 @@ class DownloadLogger:
     async def _deliver(*writes: Awaitable[object]) -> None:
         results = await asyncio.gather(*writes, return_exceptions=True)
         failed = False
-        for result in results:
+        for sink_index, result in enumerate(results, start=1):
             if isinstance(result, Exception):
+                notice(result, "logging", phase="write", sink_index=sink_index)
                 failed = True
             elif isinstance(result, BaseException):
                 raise result
@@ -486,18 +502,21 @@ class DownloadLogger:
     async def close(self) -> None:
         try:
             self.end_python_log_capture()
-        except Exception:
+        except Exception as diagnostic_error:
+            notice(diagnostic_error, "logging")
             warn_diagnostic_failure()
         try:
             await self.flush_python_log_capture()
-        except Exception:
+        except Exception as diagnostic_error:
+            notice(diagnostic_error, "logging")
             warn_diagnostic_failure()
         sinks = (*self.sinks, *self._chapter_sinks.values())
         self._chapter_sinks.clear()
         self._chapter_output_roots.clear()
         results = await asyncio.gather(*(sink.close() for sink in sinks), return_exceptions=True)
-        for result in results:
+        for sink_index, result in enumerate(results, start=1):
             if isinstance(result, Exception):
+                notice(result, "logging", phase="close", sink_index=sink_index)
                 warn_diagnostic_failure()
             elif isinstance(result, BaseException):
                 raise result

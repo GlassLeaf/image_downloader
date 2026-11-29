@@ -153,7 +153,7 @@ def test_invalid_history_never_overwritten(tmp_path, damage):
     run = record()
     value = json.loads(encode_records([run]))
     if damage == "schema":
-        value["schema_version"] = 2
+        value["schema_version"] = 99
     elif damage == "nested":
         value["runs"][0]["details"]["summary"]["failed"] = "secret"
     elif damage == "duplicate":

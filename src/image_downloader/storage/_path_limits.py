@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from .._diagnostic import classified
 from ..exceptions import PathLengthDiagnostic, StorageError
 
 
@@ -27,7 +28,12 @@ class _ComponentLimit:
         marker = "_" + hashlib.sha256(value.encode("utf-8", errors="surrogatepass")).hexdigest()[:8]
         available = self.maximum - self.measure(marker + tail)
         if available < 1 or (tail and not value.endswith(tail)):
-            error = StorageError("output component cannot retain its required suffix")
+            error = classified(
+                StorageError("output component cannot retain its required suffix"),
+                "core_output_component_cannot_retain_its_required_suffix_f0d56b65",
+                {},
+                phase="path_validation",
+            )
             error.path_length_diagnostic = PathLengthDiagnostic.COMPONENT
             raise error
         prefix = value[: -len(tail)] if tail else value
@@ -136,7 +142,12 @@ def _path_diagnostic(path: Path, error: OSError | ValueError, *, creating: bool)
                 pass
     if kind is None:
         return None
-    result = StorageError("storage path length failure")
+    result = classified(
+        StorageError("storage path length failure"),
+        "core_storage_path_length_failure_0cf64323",
+        {},
+        phase="path_validation",
+    )
     result.path_length_diagnostic = kind
     return result
 

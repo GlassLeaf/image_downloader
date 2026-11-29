@@ -18,6 +18,7 @@ from weakref import WeakSet
 
 import httpx
 
+from .._diagnostic import classified, relate, snapshot, snapshot_for
 from ..configuration.hosts import normalize_host, registrable_domain
 from ..configuration.models import AppConfig, PluginConnections, PluginSettings
 from ..credentials.access import CommandAuthAccess, ResolvedAuthAccess
@@ -104,20 +105,33 @@ class RequestGateway:
         transport_options: dict[str, Any] = {"transport": transport_factory()} if transport_factory is not None else {}
         if limit_parent is not None and transport_factory is None:
             transport_options["transport"] = _SharedTransport(limit_parent.client)
-        self.client = httpx.AsyncClient(
-            http2=network.http2,
-            timeout=timeout,
-            limits=httpx.Limits(
-                max_connections=network.pool_max_connections,
-                max_keepalive_connections=network.pool_max_idle_connections,
-            ),
-            # Redirects are followed by this gateway so every hop is checked first.
-            follow_redirects=False,
-            proxy=network.proxy if transport_factory is None and limit_parent is None else None,
-            headers=dict(network.headers),
-            cookies=cookie_jar,
-            **transport_options,
-        )
+        try:
+            self.client = httpx.AsyncClient(
+                http2=network.http2,
+                timeout=timeout,
+                limits=httpx.Limits(
+                    max_connections=network.pool_max_connections,
+                    max_keepalive_connections=network.pool_max_idle_connections,
+                ),
+                # Redirects are followed by this gateway so every hop is checked first.
+                follow_redirects=False,
+                proxy=network.proxy if transport_factory is None and limit_parent is None else None,
+                headers=dict(network.headers),
+                cookies=cookie_jar,
+                **transport_options,
+            )
+        except Exception as error:
+            kind = "http_client_initialization"
+            if isinstance(error, ValueError) and network.proxy is not None:
+                if network.proxy.partition(":")[0].lower() not in {"http", "https", "socks5", "socks5h"}:
+                    kind = "http_proxy_scheme"
+            elif isinstance(error, ImportError) and network.proxy is not None:
+                if network.proxy.partition(":")[0].lower() in {"socks5", "socks5h"}:
+                    kind = "http_proxy_dependency"
+            module = error.name if isinstance(error, ModuleNotFoundError) else None
+            dependency = snapshot("dependency_" + module.split(".")[0]) if type(module) is str else None
+            classified(error, dependency.kind if dependency is not None else kind, phase="http_client_initialization")
+            raise
 
     def _ensure_cookies(self) -> None:
         if not self.cookies_loaded:
@@ -174,10 +188,19 @@ class RequestGateway:
 
     async def execute(self, spec: RequestSpec) -> RequestResponse:
         session = self.operation(plugin_id=None, operation_url=spec.url)
+        primary: BaseException | None = None
         try:
             return await session.execute(spec)
+        except BaseException as error:
+            primary = error
+            raise
         finally:
-            await session.close()
+            try:
+                await session.close()
+            except Exception as close_error:
+                if primary is None:
+                    raise
+                relate(primary, close_error, "cleanup", phase="http_operation_close")
 
     def get_cookie_snapshot(self) -> dict[str, dict[str, dict[str, str]]]:
         """Read the current jar without exposing or mutating its Cookie objects."""
@@ -251,12 +274,20 @@ class RequestGateway:
                     plugin_id=plugin_id,
                 )
                 if attempt + 1 == attempts:
-                    raise HttpTransportError("HTTP transport failed after configured attempts") from exc
+                    raise classified(
+                        HttpTransportError("HTTP transport failed after configured attempts"),
+                        "core_http_transport_failed_after_configured_attempts_1226367f",
+                        {},
+                        phase="http_request",
+                        attempt=attempt + 1,
+                    ) from exc
             base = retry_after if retry_after is not None else 0.25 * (2**attempt)
             capped = min(self.config.network.retry_max_delay_seconds, max(0.0, base))
             jitter = min(0.25, capped * 0.25)
             await asyncio.sleep(max(0.0, capped - random.uniform(0.0, jitter)))
-        raise HttpTransportError("HTTP request failed") from last_error
+        raise classified(
+            HttpTransportError("HTTP request failed"), "core_http_request_failed_46faf529", {}, phase="http_request"
+        ) from last_error
 
     async def _once(
         self,
@@ -274,16 +305,26 @@ class RequestGateway:
             if cookie_origins is not None and not cookie_origins.matches(_request_origin(str(request.url))):
                 request.headers.pop("Cookie", None)
             if allowed_endpoint_origins is not None and not allowed_endpoint_origins(_request_origin(str(request.url))):
-                raise AuthScopeError("authentication redirect targets an undeclared endpoint")
+                raise classified(
+                    AuthScopeError("authentication redirect targets an undeclared endpoint"),
+                    "core_authentication_redirect_targets_an_undeclared_endpoint_fc8b0be5",
+                    {},
+                    phase="http_request",
+                )
             async with self._send_one_hop(request) as response:
                 next_request = response.next_request if self.config.network.follow_redirects else None
                 if next_request is not None:
                     if redirects >= self.client.max_redirects:
-                        raise RedirectPolicyError(
-                            "HTTP redirect limit exceeded",
-                            request_url=str(response.url),
-                            redirect_url=str(next_request.url),
-                            http_status=response.status_code,
+                        raise classified(
+                            RedirectPolicyError(
+                                "HTTP redirect limit exceeded",
+                                request_url=str(response.url),
+                                redirect_url=str(next_request.url),
+                                http_status=response.status_code,
+                            ),
+                            "core_http_redirect_limit_exceeded_ee2931cb",
+                            {},
+                            phase="http_request",
                         )
                     try:
                         request = self._checked_redirect(request, next_request, spec, allowed_redirect_origins)
@@ -338,10 +379,19 @@ class RequestGateway:
                     await asyncio.sleep(remaining)
                 self._last_request[0] = time.monotonic()
             response = await self.client.send(request, stream=True, auth=None, follow_redirects=False)
+            primary: BaseException | None = None
             try:
                 yield response
+            except BaseException as error:
+                primary = error
+                raise
             finally:
-                await response.aclose()
+                try:
+                    await response.aclose()
+                except Exception as close_error:
+                    if primary is None:
+                        raise
+                    relate(primary, close_error, "cleanup", phase="http_response_close")
 
     def _checked_redirect(
         self,
@@ -356,16 +406,31 @@ class RequestGateway:
             return next_request
         if allowed_origins is not None:
             if previous.url.scheme == "https" and next_request.url.scheme == "http":
-                raise AuthScopeError("authenticated redirect cannot downgrade to HTTP")
+                raise classified(
+                    AuthScopeError("authenticated redirect cannot downgrade to HTTP"),
+                    "core_authenticated_redirect_cannot_downgrade_to_http_988054f0",
+                    {},
+                    phase="http_request",
+                )
             if not allowed_origins(next_origin):
-                raise AuthScopeError("authenticated redirect is outside the configured origins")
+                raise classified(
+                    AuthScopeError("authenticated redirect is outside the configured origins"),
+                    "core_authenticated_redirect_is_outside_the_configured_origin_a30bc485",
+                    {},
+                    phase="http_request",
+                )
             # HTTPX strips Authorization on cross-origin redirects. The explicit
             # session declaration permits this credential on the destination too.
             if "Authorization" in previous.headers:
                 next_request.headers["Authorization"] = previous.headers["Authorization"]
             return next_request
         if next_request.method not in {"GET", "HEAD"} or spec.form or spec.json is not None:
-            raise RedirectPolicyError("cross-origin redirect with a request body is not allowed")
+            raise classified(
+                RedirectPolicyError("cross-origin redirect with a request body is not allowed"),
+                "core_cross_origin_redirect_with_a_request_body_is_not_allowe_ebf0ef43",
+                {},
+                phase="http_request",
+            )
         # Never forward caller-supplied or client-default headers to an anonymous origin.
         host = next_request.headers.get("Host", next_request.url.netloc.decode("ascii"))
         next_request.headers.clear()
@@ -378,17 +443,27 @@ class RequestGateway:
 
     async def _read_response(self, response: httpx.Response) -> RequestResponse:
         if response.headers.get("content-type", "").lower().startswith("text/event-stream"):
-            raise UnsupportedSiteFeatureError("server-sent events are not supported")
+            raise classified(
+                UnsupportedSiteFeatureError("server-sent events are not supported"),
+                "core_server_sent_events_are_not_supported_f70d29aa",
+                {},
+                phase="http_request",
+            )
         limit = self.config.network.max_response_bytes
         declared = response.headers.get("content-length")
         if declared is not None:
             try:
                 if int(declared) > limit:
-                    raise ResponseSizeLimitError(
-                        "HTTP response exceeds the configured byte limit",
-                        response_url=str(response.url),
-                        http_status=response.status_code,
-                        limit_bytes=limit,
+                    raise classified(
+                        ResponseSizeLimitError(
+                            "HTTP response exceeds the configured byte limit",
+                            response_url=str(response.url),
+                            http_status=response.status_code,
+                            limit_bytes=limit,
+                        ),
+                        "core_http_response_exceeds_the_configured_byte_limit_f0fdd677",
+                        {},
+                        phase="http_request",
                     )
             except ValueError:
                 pass
@@ -396,11 +471,16 @@ class RequestGateway:
         chunk_size = min(64 * 1024, limit + 1)
         async for chunk in response.aiter_bytes(chunk_size=chunk_size):
             if len(chunk) > limit - len(body):
-                raise ResponseSizeLimitError(
-                    "HTTP response exceeds the configured byte limit",
-                    response_url=str(response.url),
-                    http_status=response.status_code,
-                    limit_bytes=limit,
+                raise classified(
+                    ResponseSizeLimitError(
+                        "HTTP response exceeds the configured byte limit",
+                        response_url=str(response.url),
+                        http_status=response.status_code,
+                        limit_bytes=limit,
+                    ),
+                    "core_http_response_exceeds_the_configured_byte_limit_f0fdd677",
+                    {},
+                    phase="http_request",
                 )
             body.extend(chunk)
         return RequestResponse(
@@ -442,9 +522,19 @@ class RequestGateway:
     def _validate_protocol(spec: RequestSpec) -> None:
         parsed = urlparse(spec.url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            raise UnsupportedSiteFeatureError("only absolute HTTP(S) requests are supported")
+            raise classified(
+                UnsupportedSiteFeatureError("only absolute HTTP(S) requests are supported"),
+                "core_only_absolute_http_s_requests_are_supported_6fc588ac",
+                {},
+                phase="http_request",
+            )
         if "text/event-stream" in spec.headers.get("Accept", "").lower():
-            raise UnsupportedSiteFeatureError("server-sent events are not supported")
+            raise classified(
+                UnsupportedSiteFeatureError("server-sent events are not supported"),
+                "core_server_sent_events_are_not_supported_f70d29aa",
+                {},
+                phase="http_request",
+            )
 
     async def _finish_operations(self) -> None:
         for operation in list(self._operations):
@@ -461,13 +551,26 @@ class RequestGateway:
             callbacks = [operation.close for operation in list(self._operations)]
             callbacks.extend(child.close for child in list(self._children))
             callbacks.append(self.client.aclose)
-            for close in callbacks:
+            for index, close in enumerate(callbacks, start=1):
                 try:
                     await close()
                 except BaseException as exc:
+                    diagnostic = snapshot_for(exc) or snapshot("operation_failed")
+                    if diagnostic is not None:
+                        classified(
+                            exc,
+                            diagnostic.kind,
+                            dict(diagnostic.parameters),
+                            phase="http_gateway_close",
+                            resource="http",
+                            sink_index=index,
+                        )
                     failures.append(exc)
         finally:
-            self.client.cookies.clear()
+            try:
+                self.client.cookies.clear()
+            except BaseException as cookie_error:
+                failures.append(cookie_error)
             self._children.clear()
             self._operations.clear()
             self._cookie_loader = None
@@ -475,7 +578,11 @@ class RequestGateway:
                 self._parent._children.discard(self)
                 self._parent = None
         if failures:
-            raise next((error for error in failures if not isinstance(error, Exception)), failures[0])
+            primary = next((error for error in failures if not isinstance(error, Exception)), failures[0])
+            for error in failures:
+                if error is not primary:
+                    relate(primary, error)
+            raise primary
 
 
 @asynccontextmanager
@@ -483,10 +590,11 @@ async def closing_gateway(gateway: RequestGateway) -> AsyncIterator[RequestGatew
     """Close an owned session without replacing its operation's primary failure."""
     try:
         yield gateway
-    except BaseException:
+    except BaseException as primary:
         try:
             await gateway.close()
-        except BaseException:
+        except BaseException as secondary:
+            relate(primary, secondary)
             # Detached sessions must not persist logs or expose exception text.
             try:
                 print("warning: HTTP session cleanup failed; original failure is unchanged", file=sys.stderr)

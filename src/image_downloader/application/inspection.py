@@ -69,6 +69,7 @@ class InspectionExecutor:
                                         info.reason,
                                         info.exception,
                                         "create_image_request",
+                                        info.diagnostic,
                                     ),
                                 )
                             )
@@ -94,6 +95,7 @@ class InspectionExecutor:
                                             info.reason,
                                             info.exception,
                                             "effective_request",
+                                            info.diagnostic,
                                         ),
                                     )
                                 )

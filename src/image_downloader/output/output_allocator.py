@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
+from .._diagnostic import classified
 from ..configuration.models import AppConfig
 from ..exceptions import ConfigurationError, ExistingFileConflictError, OutputAllocationError
 from ..immutable import freeze_json
@@ -39,23 +40,41 @@ class OutputFormatContext:
 
     def __post_init__(self) -> None:
         if not isinstance(self.manifest, DownloadManifest) or not isinstance(self.chapter, Chapter):
-            raise TypeError("manifest and chapter must be their public DTO types")
+            raise classified(
+                TypeError("manifest and chapter must be their public DTO types"),
+                "core_constraint_f3198cd57241",
+                phase="output",
+            )
         if not isinstance(self.operation_url, str) or not isinstance(self.plugin_id, str):
-            raise TypeError("operation_url and plugin_id must be strings")
+            raise classified(
+                TypeError("operation_url and plugin_id must be strings"), "core_constraint_6542d3568add", phase="output"
+            )
         if self.image is not None and not isinstance(self.image, ImageResource):
-            raise TypeError("image must be ImageResource or None")
+            raise classified(
+                TypeError("image must be ImageResource or None"), "core_constraint_fbd9b743902f", phase="output"
+            )
         if self.extension is not None and not isinstance(self.extension, str):
-            raise TypeError("extension must be str or None")
+            raise classified(TypeError("extension must be str or None"), "core_constraint_d2dd599b6c9a", phase="output")
         if self.original_filename is not None and not isinstance(self.original_filename, str):
-            raise TypeError("original_filename must be str or None")
+            raise classified(
+                TypeError("original_filename must be str or None"), "core_constraint_ffa3329d240c", phase="output"
+            )
         values: dict[str, dict[str, str]] = {}
         for provider_id, mapping in self.plugin_values.items():
             if not isinstance(provider_id, str) or not isinstance(mapping, Mapping):
-                raise TypeError("plugin_values must map plugin IDs to string mappings")
+                raise classified(
+                    TypeError("plugin_values must map plugin IDs to string mappings"),
+                    "core_constraint_d484419cb5c0",
+                    phase="output",
+                )
             materialized: dict[str, str] = {}
             for key, value in mapping.items():
                 if not isinstance(key, str) or not isinstance(value, str):
-                    raise TypeError("plugin_values must contain only string keys and values")
+                    raise classified(
+                        TypeError("plugin_values must contain only string keys and values"),
+                        "core_constraint_d38350cf72ed",
+                        phase="output",
+                    )
                 materialized[key] = value
             values[provider_id] = materialized
         object.__setattr__(self, "plugin_values", cast(Mapping[str, Mapping[str, str]], freeze_json(values)))
@@ -85,7 +104,11 @@ class OutputAllocation:
         if self._completion is None:
             return
         if self._finished or self._allocator is None or self._key is None:
-            raise RuntimeError("output allocation has already been completed")
+            raise classified(
+                RuntimeError("output allocation has already been completed"),
+                "core_constraint_a8fbf0032458",
+                phase="output",
+            )
         await self._allocator._finish(
             self.relative_path,
             self._key,
@@ -130,7 +153,11 @@ class OutputAllocator:
     ) -> OutputAllocation:
         image = context.image
         if image is None or context.extension is None:
-            raise ValueError("filename allocation requires image and extension in OutputFormatContext")
+            raise classified(
+                ValueError("filename allocation requires image and extension in OutputFormatContext"),
+                "core_constraint_77b74e1b0c76",
+                phase="output",
+            )
         source_name = context.original_filename if context.original_filename is not None else image.original_filename
         base = chapter_directory / self._format_filename(
             self.config.output.filename_format,
@@ -191,7 +218,11 @@ class OutputAllocator:
     ) -> None:
         async with self._lock:
             if self._reserved.get(key) is not completion:
-                raise RuntimeError("output allocation reservation is no longer active")
+                raise classified(
+                    RuntimeError("output allocation reservation is no longer active"),
+                    "core_constraint_27ab42120dac",
+                    phase="output",
+                )
             del self._reserved[key]
             if success:
                 self._known_files[key] = relative_path
@@ -226,7 +257,12 @@ class OutputAllocator:
             key = self.filesystem.collision_key(candidate)
             if key not in self._reserved and self._existing_collision(candidate) is None:
                 return candidate
-        raise OutputAllocationError("could not allocate a unique output filename")
+        raise classified(
+            OutputAllocationError("could not allocate a unique output filename"),
+            "core_could_not_allocate_a_unique_output_filename_8237ac80",
+            {},
+            phase="image_save",
+        )
 
     def _renamed_candidate(self, candidate: Path, suffix: int) -> Path:
         tail = f"_{suffix}{candidate.suffix}"
@@ -236,7 +272,12 @@ class OutputAllocator:
             return candidate.with_name(self._fit_native(name, self.filesystem.root / candidate.parent, tail=tail))
         available = limit - len(tail)
         if available <= 0:
-            raise ConfigurationError("output component limit is too short for a collision suffix")
+            raise classified(
+                ConfigurationError("output component limit is too short for a collision suffix"),
+                "core_output_component_limit_is_too_short_for_a_collision_suf_3915a995",
+                {},
+                phase="image_save",
+            )
         stem = candidate.stem
         if len(stem) > available:
             digest = hashlib.sha256(candidate.name.encode("utf-8")).hexdigest()[:8]
@@ -259,7 +300,11 @@ class OutputAllocator:
     ) -> str:
         image = context.image
         if image is None or context.extension is None:
-            raise ValueError("filename formatting requires image and extension in OutputFormatContext")
+            raise classified(
+                ValueError("filename formatting requires image and extension in OutputFormatContext"),
+                "core_constraint_ff4cee7b0ee4",
+                phase="output",
+            )
         source_filename, source_stem, source_extension = original_filename_parts(original_filename, image.index)
         name = self._safe_format_component(
             self._render(

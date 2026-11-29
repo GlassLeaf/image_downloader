@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any, Literal
 
+from .._diagnostic import classified, relate
 from ..exceptions import ConfigurationError
 from ..observability.logging import DownloadLogger
 from ..plugins.lifecycle import PluginRecord
@@ -59,7 +60,12 @@ class OperationProcessorChain:
             for plugin_id in self.plugin_ids:
                 record = self.registry.records.get(plugin_id)
                 if record is None or record.kind != "image_processor_plugin":
-                    raise ConfigurationError(f"configured image processor is unavailable: {plugin_id}")
+                    raise classified(
+                        ConfigurationError(f"configured image processor is unavailable: {plugin_id}"),
+                        "core_configured_image_processor_is_unavailable_1de3996c",
+                        {"plugin_id": plugin_id},
+                        phase="image_processing",
+                    )
                 if not self.registry.enabled(record):
                     bindings.append(plugin_id)
                     continue
@@ -97,6 +103,10 @@ class OperationProcessorChain:
             try:
                 await PluginInvoker(binding.plugin_id, self.logger).cleanup_after_use(binding.instance)
             except BaseException as exc:
+                if primary is not None:
+                    relate(primary, exc)
+                elif first_error is not None:
+                    relate(first_error, exc)
                 if first_error is None:
                     first_error = exc
                 if primary is not None and isinstance(exc, Exception):

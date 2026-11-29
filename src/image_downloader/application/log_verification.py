@@ -8,7 +8,9 @@ from typing import Any
 
 from image_downloader.storage.reading import classify_path, stable_file
 
-from ..exceptions import ConfigurationError, StorageSafetyError
+from .._diagnostic import to_wire
+from ..diagnostic_rendering import concrete
+from ..exceptions import ConfigurationError, StorageSafetyError, error_info_for
 from ..observability.chapter_header import valid_header_keys
 from ..privacy.log_safety import safe_log_text
 from ..storage.filesystem import FileSystem
@@ -28,13 +30,21 @@ _ERROR = re.compile(r"^error=[A-Za-z_][A-Za-z0-9_.]*(?:\s|$)")
 _GROUP = re.compile(r"^error: [a-z_]+ \(count=\d+\)$")
 
 
-def issue(code: str, *, path: str | None = None, line: int | None = None, detail: str = "") -> dict[str, Any]:
-    return {
+def issue(
+    code: str, *, path: str | None = None, line: int | None = None, detail: str = "", error: BaseException | None = None
+) -> dict[str, Any]:
+    result: dict[str, Any] = {
         "code": code,
         "path": safe_log_text(path) if path else None,
         "line": line,
         "message": safe_log_text(detail or code),
     }
+    if error is not None:
+        info = error_info_for(error)
+        if info.diagnostic is not None:
+            result.update(concrete(info.code, info.diagnostic))
+            result["diagnostic"] = to_wire(info.diagnostic)
+    return result
 
 
 class _LogParser:
@@ -48,8 +58,8 @@ class _LogParser:
         self.session: int | None = None
         self.header: list[tuple[int, str]] = []
 
-    def problem(self, code: str, line: int | None = None) -> None:
-        self.unknown.append(issue(code, path=self.relative, line=line))
+    def problem(self, code: str, line: int | None = None, *, error: BaseException | None = None) -> None:
+        self.unknown.append(issue(code, path=self.relative, line=line, error=error))
 
     def feed(self, text: str, number: int) -> None:
         self.nonempty = self.nonempty or bool(text.strip())
@@ -139,8 +149,8 @@ def _scan(filesystem: FileSystem, relative: Path) -> dict[str, Any]:
                 text = raw.decode("utf-8-sig" if number == 1 else "utf-8").rstrip("\r\n")
                 parser.feed(text, number)
         parser.finish()
-    except (OSError, UnicodeError, StorageSafetyError):
-        parser.problem("unreadable_or_changed_log")
+    except (OSError, UnicodeError, StorageSafetyError) as error:
+        parser.problem("unreadable_or_changed_log", error=error)
     return {"path": safe_log_text(relative.as_posix()), "errors": parser.errors, "indeterminate": parser.unknown}
 
 
@@ -158,8 +168,8 @@ def _discover(filesystem: FileSystem, unknown: list[dict[str, Any]]) -> list[Pat
                     pending.append(relative)
                 elif relative.name == "log.log":
                     files.append(relative)
-        except (OSError, StorageSafetyError):
-            unknown.append(issue("unreadable_directory", path=str(parent)))
+        except (OSError, StorageSafetyError) as error:
+            unknown.append(issue("unreadable_directory", path=str(parent), error=error))
     return sorted(files, key=lambda p: p.as_posix())
 
 

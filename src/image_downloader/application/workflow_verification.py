@@ -20,8 +20,8 @@ def _files(root: Path, files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]
     unknown: list[dict[str, Any]] = []
     try:
         canonical_path(root, "verification output root")
-    except ConfigurationError:
-        return missing, [issue("unsafe_or_unreadable_output_root")]
+    except ConfigurationError as error:
+        return missing, [issue("unsafe_or_unreadable_output_root", error=error)]
     filesystem = FileSystem(root)
     for file in files:
         relative = Path(file["path"])
@@ -35,13 +35,14 @@ def _files(root: Path, files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]
             missing.append(issue("missing_file", path=file["path"]))
         except VerificationFileChangedError:
             unknown.append(issue("file_changed_during_verification", path=file["path"]))
-        except (OSError, StorageSafetyError):
+        except (OSError, StorageSafetyError) as error:
             # Missing directories are missing artifacts; links and other unsafe nodes are unknown.
             absent = has_missing_ancestor(filesystem, relative)
             (missing if absent else unknown).append(
                 issue(
                     "missing_file" if absent else "unsafe_unreadable_or_changed_file",
                     path=file["path"],
+                    error=error,
                 )
             )
     return missing, unknown

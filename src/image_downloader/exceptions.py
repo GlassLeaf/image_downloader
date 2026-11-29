@@ -7,10 +7,13 @@ the smallest exception family that matches the recovery they can perform.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Final
+from urllib.parse import urlsplit
+
+from ._diagnostic import DiagnosticSnapshot
 
 if TYPE_CHECKING:
     from .diagnostics import Diagnostic
@@ -36,6 +39,7 @@ class ImageDownloaderError(Exception):
     reason = "image downloader operation failed"
     image_failure: ImageFailureContext | None = None
     _core_diagnostic: Diagnostic | None = None
+    _core_snapshot: DiagnosticSnapshot | None = None
 
 
 class ConfigurationError(ImageDownloaderError, ValueError):
@@ -358,8 +362,13 @@ class WorkflowPlanCancelledError(asyncio.CancelledError):
 
 def operation_cause(error: BaseException) -> BaseException:
     """Recover the operational cause for existing diagnostics and CLI status codes."""
-    while isinstance(error, (WorkflowExecutionError, WorkflowPlanError)):
-        error = error.cause
+    seen: set[int] = set()
+    while isinstance(error, (WorkflowExecutionError, WorkflowPlanError)) and id(error) not in seen and len(seen) < 32:
+        seen.add(id(error))
+        cause = error.cause
+        if not isinstance(cause, BaseException):
+            break
+        error = cause
     return error
 
 
@@ -448,6 +457,7 @@ class ErrorInfo:
     response_url: str | None = None
     http_status: int | None = None
     output_path: str | None = None
+    diagnostic: DiagnosticSnapshot | None = field(default=None, compare=False)
 
 
 _PATH_LENGTH_MESSAGES = {
@@ -460,28 +470,77 @@ _PATH_LENGTH_MESSAGES = {
 
 
 def error_info_for(error: BaseException) -> ErrorInfo:
+    """Keep diagnostic capture failures from replacing the operational failure."""
+    try:
+        return _error_info_for(error)
+    except Exception:
+        entry = next((entry for entry in reversed(ERROR_CATALOG) if isinstance(error, entry.exception)), None)
+        if entry is not None:
+            name = type(error).__name__ if type(error).__name__ in PUBLIC_EXCEPTION_NAMES else "ImageDownloaderError"
+            return ErrorInfo(entry.code, entry.reason, name, entry.reason)
+        return ErrorInfo(
+            "unexpected_runtime_error",
+            "unexpected runtime failure",
+            "UnknownError",
+            "an unexpected runtime failure occurred",
+        )
+
+
+def _error_info_for(error: BaseException) -> ErrorInfo:
     """Return the stable public view of an error without exposing ``str(error)``."""
 
+    from ._diagnostic import snapshot as make_snapshot
+    from ._diagnostic import snapshot_for
+
     error = operation_cause(error)
+    snapshot = snapshot_for(error)
     if not isinstance(error, ImageDownloaderError):
         return ErrorInfo(
             "unexpected_runtime_error",
             _ERROR_REASONS["unexpected_runtime_error"],
             "UnknownError",
             "an unexpected runtime failure occurred",
+            diagnostic=snapshot,
         )
-    code = error.code if error.code in _ERROR_REASONS else ImageDownloaderError.code
+    code = error.code if type(error.code) is str and error.code in _ERROR_REASONS else ImageDownloaderError.code
+    if snapshot is not None and snapshot.kind == "error_" + code and not snapshot.context and not snapshot.related:
+        snapshot = None
     reason = _ERROR_REASONS[code]
     exception = type(error).__name__ if type(error).__name__ in PUBLIC_EXCEPTION_NAMES else "ImageDownloaderError"
-    output_path = str(error.relative_path) if isinstance(error, ExistingFileConflictError) else None
+    output_path = None
+    if isinstance(error, ExistingFileConflictError) and isinstance(error.relative_path, Path):
+        relative = error.relative_path
+        windows = PureWindowsPath(str(relative))
+        if not relative.anchor and not windows.anchor and ".." not in relative.parts and ".." not in windows.parts:
+            output_path = str(relative)
     response_url = getattr(error, "response_url", None)
     http_status = getattr(error, "http_status", getattr(error, "status", None))
+    if (
+        type(response_url) is not str
+        or urlsplit(response_url).scheme not in {"http", "https"}
+        or not urlsplit(response_url).hostname
+    ):
+        response_url = None
+    if type(http_status) is not int or not 100 <= http_status <= 599:
+        http_status = None
     message = reason
     if type(error) is StorageError:
         diagnostic = error.path_length_diagnostic
         if isinstance(diagnostic, PathLengthDiagnostic):
             message = _PATH_LENGTH_MESSAGES.get(diagnostic, reason)
-    return ErrorInfo(code, reason, exception, message, response_url, http_status, output_path)
+            specific = make_snapshot("path_length_" + diagnostic.value)
+            if specific is not None:
+                snapshot = (
+                    replace(
+                        specific,
+                        context=snapshot.context,
+                        related=snapshot.related,
+                        omitted_count=snapshot.omitted_count,
+                    )
+                    if snapshot
+                    else specific
+                )
+    return ErrorInfo(code, reason, exception, message, response_url, http_status, output_path, snapshot)
 
 
 def error_catalog_markdown() -> str:

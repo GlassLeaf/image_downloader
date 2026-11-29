@@ -17,6 +17,7 @@ from ..application.workflow_reporting import stopped_status, workflow_outcome, w
 from ..application.workflow_selection import FIRST_RUN_NOTE, workflow_selection
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
+from ..diagnostic_rendering import concrete, error_payload, print_error, print_errors
 from ..exceptions import (
     WorkflowCancelledError,
     WorkflowExecutionError,
@@ -35,6 +36,7 @@ from ..models import (
 )
 from ..privacy.log_safety import safe_exception_name, safe_locator, safe_relative_path, safe_url
 from ..storage.transactions import settle_operation
+from .download_payload import download_errors
 from .outcome import CommandOutcome
 from .prepared import PreparedCommand, WorkflowArguments
 from .setup import (
@@ -66,6 +68,7 @@ def _failure_payload(failure: ImageFailure, root: Path) -> dict[str, object]:
             "response_url": failure.response_url,
             "http_status": failure.http_status,
             "transport": failure.transport,
+            **concrete(failure.code, failure.diagnostic, failure.message),
         },
         root,
     )
@@ -85,7 +88,7 @@ def _attempt_payload(attempt: WorkflowAttemptResult, root: Path) -> dict[str, ob
         "round_number": attempt.round_number,
         "status": attempt.status,
         "download": _download_payload(attempt.download, root) if attempt.download is not None else None,
-        "error": _safe_error(asdict(attempt.error), root) if attempt.error is not None else None,
+        "error": _safe_error(error_payload(attempt.error), root) if attempt.error is not None else None,
         "images": [
             {
                 "chapter_position": image.chapter_position,
@@ -116,7 +119,7 @@ def _round_payload(round_result: WorkflowRoundResult, root: Path) -> dict[str, o
         "changes": [dict(asdict(c), url=safe_url(c.url)) for c in round_result.changes],
         "selected_urls": [safe_url(url) for url in round_result.selected_urls],
         "removed_urls": [safe_url(url) for url in round_result.removed_urls],
-        "error": _safe_error(asdict(round_result.error), root) if round_result.error is not None else None,
+        "error": _safe_error(error_payload(round_result.error), root) if round_result.error is not None else None,
     }
 
 
@@ -128,7 +131,7 @@ def workflow_payload(result: WorkflowResult, root: Path, *, log_root: Path | Non
             "reasons": item.reasons,
             "status": item.status,
             "download": _download_payload(item.download, root) if item.download is not None else None,
-            "error": _safe_error(asdict(item.error), root) if item.error is not None else None,
+            "error": _safe_error(error_payload(item.error), root) if item.error is not None else None,
             "attempts": [_attempt_payload(attempt, root) for attempt in item.attempts],
         }
         for item in result.items
@@ -169,7 +172,7 @@ def workflow_payload(result: WorkflowResult, root: Path, *, log_root: Path | Non
             status: sum(item.status == status for item in result.items)
             for status in ("success", "partial", "failed", "unprocessed", "removed")
         },
-        "stop_error": _safe_error(asdict(result.stop_error), root) if result.stop_error is not None else None,
+        "stop_error": _safe_error(error_payload(result.stop_error), root) if result.stop_error is not None else None,
         "cancelled": result.cancelled,
     }
 
@@ -312,7 +315,7 @@ def workflow_plan_payload(result: WorkflowPlanResult, root: Path) -> dict[str, o
             "excluded_candidates": sum(not i.selected for i in result.items),
             "removed_candidates": sum(c.kind.value == "removed" for c in result.changes),
         },
-        "stop_error": _safe_error(asdict(result.stop_error), root) if result.stop_error else None,
+        "stop_error": _safe_error(error_payload(result.stop_error), root) if result.stop_error else None,
         "cancelled": result.cancelled,
     }
 
@@ -327,7 +330,7 @@ def _print_plan(result: WorkflowPlanResult, root: Path) -> None:
             print(f"removed: {safe_url(change.url)}")
     print(f"workflow dry-run ({result.download_scope}): {payload['summary']}", file=sys.stderr)
     if result.stop_error:
-        print(f"error [{result.stop_error.code}]: {result.stop_error.reason}", file=sys.stderr)
+        print_error(result.stop_error)
     if result.cancelled:
         print("workflow dry-run cancelled", file=sys.stderr)
 
@@ -414,7 +417,13 @@ def _print_workflow(result: WorkflowResult, payload: dict[str, object]) -> None:
     print(FIRST_RUN_NOTE, file=sys.stderr)
     summary = cast(dict[str, int], payload["summary"])
     print("URL results: " + " ".join(f"{name}={count}" for name, count in summary.items()), file=sys.stderr)
-    if result.stop_error is not None:
-        print(f"error [{result.stop_error.code}]: {result.stop_error.reason}", file=sys.stderr)
+    errors = [result.stop_error, *(round_.error for round_ in result.rounds)]
+    for item in result.items:
+        errors.append(item.error)
+        errors.extend(download_errors(item.download))
+        for attempt in item.attempts:
+            errors.append(attempt.error)
+            errors.extend(download_errors(attempt.download))
+    print_errors(errors)
     if result.cancelled:
         print("workflow cancelled", file=sys.stderr)

@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn
 
+from .._diagnostic import classified
 from ..configuration.models import AppConfig
 from ..exceptions import (
     AuthenticationError,
@@ -96,11 +97,26 @@ def _classify_image_error(kind: FailureKind, cause: Exception) -> ImageDownloade
         return cause
     error: ImageDownloaderError
     if kind is FailureKind.FETCH:
-        error = RequestError("unexpected image fetch failure")
+        error = classified(
+            RequestError("unexpected image fetch failure"),
+            "core_unexpected_image_fetch_failure_b276d670",
+            {},
+            phase="download",
+        )
     elif kind is FailureKind.PROCESS:
-        error = ImageProcessingError("unexpected image processing failure")
+        error = classified(
+            ImageProcessingError("unexpected image processing failure"),
+            "core_unexpected_image_processing_failure_ac79c646",
+            {},
+            phase="download",
+        )
     else:
-        error = StorageError("unexpected image save failure")
+        error = classified(
+            StorageError("unexpected image save failure"),
+            "core_unexpected_image_save_failure_0339e88f",
+            {},
+            phase="download",
+        )
     error.__cause__ = cause
     return error
 
@@ -421,6 +437,7 @@ class ImageExecutor:
                 http_status=http_status,
                 output_path=info.output_path,
                 transport=transport,
+                diagnostic=info.diagnostic,
             ),
         )
         self._register_outcome(position, outcome)

@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
 
+from .._diagnostic import classified
 from ..configuration.auth_origins import OriginMatcher
 from ..configuration.models import PluginAuthAccess, PluginConnections, PluginSettings
 from ..credentials.access import CommandAuthAccess, ResolvedAuthAccess, resolve_auth_access
@@ -88,7 +89,12 @@ class OperationAuthSession:
             )
         )
         if "operation" in self.rules.endpoints and self.rules.endpoints["operation"].origins != (self._origin,):
-            raise AuthScopeError("endpoints.operation is reserved for the operation origin")
+            raise classified(
+                AuthScopeError("endpoints.operation is reserved for the operation origin"),
+                "core_endpoints_operation_is_reserved_for_the_operation_origi_32f21988",
+                {},
+                phase="authentication",
+            )
         self._invoker, self._clock = invoker, clock
         self.flow: AuthFlow | None = None
         self.context: AuthContext | None = None
@@ -128,19 +134,39 @@ class OperationAuthSession:
 
     def guard(self) -> None:
         if self.operation_id in _AUTH_HOOKS.get():
-            raise AuthReentryError("authentication hooks must use AuthContext.requests, not context.requests/auth")
+            raise classified(
+                AuthReentryError("authentication hooks must use AuthContext.requests, not context.requests/auth"),
+                "core_authentication_hooks_must_use_authcontext_requests_not__e57af28d",
+                {},
+                phase="authentication",
+            )
         if self._closed:
-            raise PluginError("authentication operation is closed")
+            raise classified(
+                PluginError("authentication operation is closed"),
+                "core_authentication_operation_is_closed_a8e7c6e2",
+                {},
+                phase="authentication",
+            )
 
     def configure(self, flow: object | None) -> None:
         if flow is not None and not is_auth_flow(flow):
-            raise PluginError(
-                "auth_flow must return the new AuthFlow contract or None: initialize, synchronous apply, "
-                "classify_response, verify, refresh(auth_context); remove is_auth_failure/allowed_origins"
+            raise classified(
+                PluginError(
+                    "auth_flow must return the new AuthFlow contract or None: initialize, synchronous apply, "
+                    "classify_response, verify, refresh(auth_context); remove is_auth_failure/allowed_origins"
+                ),
+                "core_auth_flow_must_return_the_new_authflow_contract_or_none_f33f8e47",
+                {},
+                phase="authentication",
             )
         self.flow = flow
         if self.rules.requires_session and flow is None:
-            raise AuthScopeError("endpoint declares session authentication but auth_flow returned None")
+            raise classified(
+                AuthScopeError("endpoint declares session authentication but auth_flow returned None"),
+                "core_endpoint_declares_session_authentication_but_auth_flow__2848b49a",
+                {},
+                phase="authentication",
+            )
 
     def bind(self, config: Mapping[str, object], secrets: SecretProvider, requests: RequestPort) -> None:
         self.context = AuthContext(config, secrets, self.endpoints, requests)
@@ -153,12 +179,22 @@ class OperationAuthSession:
             or not phase.active
             or phase.name not in {"initialize", "login", "refresh", "verify"}
         ):
-            raise AuthReentryError("credentials are available only inside asynchronous authentication hooks")
+            raise classified(
+                AuthReentryError("credentials are available only inside asynchronous authentication hooks"),
+                "core_credentials_are_available_only_inside_asynchronous_auth_c9a40d41",
+                {},
+                phase="authentication",
+            )
 
     def check_auth_request(self) -> None:
         phase = self._phase.get()
         if self._closed or phase is None or not phase.active or phase.name not in {"login", "refresh", "verify"}:
-            raise AuthReentryError("initialize must not send requests; use login/refresh or verify")
+            raise classified(
+                AuthReentryError("initialize must not send requests; use login/refresh or verify"),
+                "core_initialize_must_not_send_requests_use_login_refresh_or__ad49efc2",
+                {},
+                phase="authentication",
+            )
 
     def lookup(self, origin: str) -> ResolvedEndpoint | None:
         item = self.rules.lookup(origin)
@@ -203,14 +239,24 @@ class OperationAuthSession:
             return None
         if self.flow is None:
             if spec.auth is AuthMode.REQUIRED:
-                raise AuthScopeError("REQUIRED request has no authentication flow")
+                raise classified(
+                    AuthScopeError("REQUIRED request has no authentication flow"),
+                    "core_required_request_has_no_authentication_flow_c782b0af",
+                    {},
+                    phase="authentication",
+                )
             return None
         item = self.lookup(_request_origin(spec.url))
         if item is None:
             raise self.scope_error("author_origin_undeclared")
         if item.auth == "none":
             if spec.auth is AuthMode.REQUIRED:
-                raise AuthScopeError("REQUIRED request targets an endpoint declared auth: none")
+                raise classified(
+                    AuthScopeError("REQUIRED request targets an endpoint declared auth: none"),
+                    "core_required_request_targets_an_endpoint_declared_auth_none_002f3580",
+                    {},
+                    phase="authentication",
+                )
             return None
         if not self.access.matcher.matches(_request_origin(spec.url)):
             raise self.scope_error("user_origin_denied")
@@ -234,7 +280,12 @@ class OperationAuthSession:
         self.guard()
         if self.flow is None:
             if check:
-                raise AuthScopeError("authentication verification requires an AuthFlow")
+                raise classified(
+                    AuthScopeError("authentication verification requires an AuthFlow"),
+                    "core_authentication_verification_requires_an_authflow_b15da55b",
+                    {},
+                    phase="authentication",
+                )
             return
         while self._task is not None and not self._task.done():
             await asyncio.shield(self._task)
@@ -255,11 +306,18 @@ class OperationAuthSession:
         self.guard()
         serial = self._login_serial
         if not isinstance(reason, str):
-            raise TypeError("login reason must be a string")
+            raise classified(
+                TypeError("login reason must be a string"), "core_constraint_913cc1f94b49", phase="transport"
+            )
         if not await self.consent.approve(self.access, reason):
             return False
         if self.flow is None:
-            raise AuthScopeError("login requires an AuthFlow")
+            raise classified(
+                AuthScopeError("login requires an AuthFlow"),
+                "core_login_requires_an_authflow_98438bfa",
+                {},
+                phase="authentication",
+            )
         await self.ensure_ready(required=False)
         async with self._decision_lock:
             while self._task is not None and not self._task.done():
@@ -330,7 +388,12 @@ class OperationAuthSession:
         self._verification_serial += 1
         self._last_verified_status = result.status
         if result.status is AuthStatus.UNKNOWN:
-            raise AuthStateUnknownError("verify returned UNKNOWN; implement a verifier or adjust the site policy")
+            raise classified(
+                AuthStateUnknownError("verify returned UNKNOWN; implement a verifier or adjust the site policy"),
+                "core_verify_returned_unknown_implement_a_verifier_or_adjust__2f848945",
+                {},
+                phase="authentication",
+            )
         if result.status is AuthStatus.INVALID:
             self._dirty = True
             return False
@@ -369,7 +432,12 @@ class OperationAuthSession:
         finally:
             _AUTH_HOOKS.reset(token)
         if _request_origin(result.url) != _request_origin(spec.url) or result.auth is not spec.auth:
-            raise AuthScopeError("AuthFlow.apply must not change the request origin or authentication mode")
+            raise classified(
+                AuthScopeError("AuthFlow.apply must not change the request origin or authentication mode"),
+                "core_authflow_apply_must_not_change_the_request_origin_or_au_41fdb29b",
+                {},
+                phase="authentication",
+            )
         return result, AuthReceipt(self.operation_id, self.generation)
 
     def classify(self, request: RequestSpec, response: RequestResponse) -> AuthDecision:
@@ -384,7 +452,12 @@ class OperationAuthSession:
         self.guard()
         receipt = response.auth_receipt
         if receipt is None or receipt.operation_id != self.operation_id:
-            raise AuthScopeError("response has no authentication receipt for this operation")
+            raise classified(
+                AuthScopeError("response has no authentication receipt for this operation"),
+                "core_response_has_no_authentication_receipt_for_this_operati_f75a2996",
+                {},
+                phase="authentication",
+            )
         if receipt.generation != self.generation:
             return False
         self._dirty = True

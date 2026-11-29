@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urlsplit
 
 from ..exceptions import PUBLIC_EXCEPTION_NAMES
 from .sensitive_values import SENSITIVE_TERM_PATTERN
+from .url_safety import _safe_text, safe_url
 
 _SENSITIVE_TERM = SENSITIVE_TERM_PATTERN
 _SENSITIVE_FIELD_NAME = rf"[A-Za-z0-9_.-]*(?:{_SENSITIVE_TERM})[A-Za-z0-9_.-]*"
@@ -22,19 +23,6 @@ _SENSITIVE_QUERY = re.compile(rf"(?i)([?&](?:[^=&\s]*(?:{_SENSITIVE_TERM}|key)[^
 _SENSITIVE_USERINFO = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^/@\s]+@")
 _SENSITIVE_BEARER = re.compile(r"(?i)(\bbearer\s+)[^\s]+")
 _URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-_SAFE_PARAMETERS = {
-    "page",
-    "offset",
-    "limit",
-    "id",
-    "chapter",
-    "image",
-    "width",
-    "height",
-    "format",
-    "lang",
-    "view",
-}
 _SAFE_EXCEPTION_NAMES = PUBLIC_EXCEPTION_NAMES
 
 
@@ -66,39 +54,6 @@ def mask_log_text(
     value = _SENSITIVE_QUERY.sub(r"\1[REDACTED]", value)
     value = _SENSITIVE_USERINFO.sub(r"\1[REDACTED]@", value)
     return _SENSITIVE_BEARER.sub(r"\1[REDACTED]", value)
-
-
-def safe_url(
-    value: str,
-    *,
-    safe_query_parameters: set[str] | None = None,
-    safe_fragment_parameters: set[str] | None = None,
-) -> str:
-    """Render a URL without credentials while retaining approved diagnostics."""
-    try:
-        parsed = urlsplit(value)
-        scheme = _safe_text(parsed.scheme, 32)
-        host = parsed.hostname or "[REDACTED]"
-        try:
-            port = f":{parsed.port}" if parsed.port is not None else ""
-        except ValueError:
-            port = ""
-        authority = f"userinfo=[REDACTED]@{host}{port}" if parsed.username is not None else f"{host}{port}"
-        rendered = f"{scheme}://{authority}{_safe_text(parsed.path or '/', 1024)}"
-        rendered += _safe_parameters(
-            parsed.query,
-            _SAFE_PARAMETERS | (safe_query_parameters or set()),
-            "?",
-        )
-        if parsed.fragment:
-            rendered += _safe_parameters(
-                parsed.fragment,
-                _SAFE_PARAMETERS | (safe_fragment_parameters or set()),
-                "#",
-            )
-        return rendered
-    except Exception:
-        return "[REDACTED]"
 
 
 def safe_locator(
@@ -141,25 +96,6 @@ def safe_relative_path(value: str | Path, output_root: Path | None) -> str:
 def safe_exception_name(value: object) -> str:
     name = value if isinstance(value, str) else type(value).__name__
     return name if name in _SAFE_EXCEPTION_NAMES else "UnknownError"
-
-
-def _safe_parameters(value: str, allowed: set[str], prefix: str) -> str:
-    if not value:
-        return ""
-    if "=" not in value:
-        return f"{prefix}fragment=[REDACTED]" if prefix == "#" else f"{prefix}[REDACTED]"
-    pairs = parse_qsl(value, keep_blank_values=True)
-    if not pairs:
-        return f"{prefix}[REDACTED]"
-    return prefix + "&".join(
-        f"{_safe_text(key, 64)}={_safe_text(item, 256) if key.lower() in allowed else '[REDACTED]'}"
-        for key, item in pairs
-    )
-
-
-def _safe_text(value: str, maximum: int) -> str:
-    clean = "".join(character for character in str(value) if character >= " " and character != "\x7f")
-    return clean[:maximum] + ("…" if len(clean) > maximum else "")
 
 
 def safe_log_text(value: str, *, maximum: int = 4096) -> str:

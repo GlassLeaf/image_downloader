@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .._diagnostic import classified
 from ..configuration.hosts import normalize_host, site_file_name
 from ..configuration.models import AppConfig
 from ..exceptions import (
@@ -247,10 +248,20 @@ class DownloadExecutor:
         """Resolve empty-result permissions once, before starting chapter downloads."""
         if not manifest.chapters:
             if not self.config.download.allow_empty_chapter_manifest or manifest.allow_empty_chapters is False:
-                raise PluginError("plugin returned an empty manifest")
+                raise classified(
+                    PluginError("plugin returned an empty manifest"),
+                    "core_plugin_returned_an_empty_manifest_abd22a90",
+                    {},
+                    phase="download",
+                )
             return
         if any(not chapter.images and chapter.allow_empty_images is False for chapter in manifest.chapters):
-            raise PluginError("plugin returned an empty image list")
+            raise classified(
+                PluginError("plugin returned an empty image list"),
+                "core_plugin_returned_an_empty_image_list_2bc0d8ae",
+                {},
+                phase="download",
+            )
 
     def _collect_output_format_values(
         self,
@@ -290,7 +301,12 @@ class DownloadExecutor:
             return self.outputs
         parsed = urlparse(url)
         if not parsed.hostname:
-            raise ConfigurationError("download URL must include a host")
+            raise classified(
+                ConfigurationError("download URL must include a host"),
+                "core_download_url_must_include_a_host_dbc3d13f",
+                {},
+                phase="download",
+            )
         host, _ = normalize_host(parsed.hostname)
         # ``site_file_name`` is already the safe canonical spelling used by the
         # configuration tree; omit only the YAML suffix for output directories.

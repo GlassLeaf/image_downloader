@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from types import TracebackType
 from typing import Literal
 
+from .._diagnostic import classified
 from .diagnostic_safety import warn_diagnostic_failure
 from .logging import DownloadLogger
 
@@ -30,7 +31,11 @@ class OperationDiagnosticsScope:
 
     def capture(self, namespaces: Iterable[str]) -> None:
         if self._capture_started:
-            raise RuntimeError("operation diagnostics capture is already active")
+            raise classified(
+                RuntimeError("operation diagnostics capture is already active"),
+                "core_constraint_37117cbdd22b",
+                phase="observability",
+            )
         self._capture_started = True
         self._logger.begin_python_log_capture(namespaces)
 

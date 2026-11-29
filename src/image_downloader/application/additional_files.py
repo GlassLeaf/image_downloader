@@ -6,10 +6,12 @@ import re
 import tempfile
 import uuid
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 
+from .._diagnostic import classified
+from ..diagnostic_rendering import error_payload
 from ..exceptions import ErrorInfo, PluginError, StorageSafetyError, error_info_for
 from ..models import (
     AdditionalFileHookContext,
@@ -149,22 +151,57 @@ class AdditionalFiles:
 
     def validate(self, spec: object) -> AdditionalFileSpec:
         if not isinstance(spec, AdditionalFileSpec):
-            raise PluginError("additional file hook must return AdditionalFileSpec values")
+            raise classified(
+                PluginError("additional file hook must return AdditionalFileSpec values"),
+                "core_additional_file_hook_must_return_additionalfilespec_val_25352efb",
+                {},
+                phase="download",
+            )
         if not isinstance(spec.file_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", spec.file_id):
-            raise PluginError("additional file ID must be a non-secret identifier")
+            raise classified(
+                PluginError("additional file ID must be a non-secret identifier"),
+                "core_additional_file_id_must_be_a_non_secret_identifier_9078fb39",
+                {},
+                phase="download",
+            )
         if not isinstance(spec.relative_path, str) or not spec.relative_path:
-            raise StorageSafetyError("additional file path must be relative")
+            raise classified(
+                StorageSafetyError("additional file path must be relative"),
+                "core_additional_file_path_must_be_relative_ce1802b0",
+                {},
+                phase="download",
+            )
         windows = PureWindowsPath(spec.relative_path)
         parts = spec.relative_path.replace("\\", "/").split("/")
         if windows.drive or windows.root or any(p in {"", ".", ".."} for p in parts):
-            raise StorageSafetyError("additional file path must stay within its chapter")
+            raise classified(
+                StorageSafetyError("additional file path must stay within its chapter"),
+                "core_additional_file_path_must_stay_within_its_chapter_edde09a8",
+                {},
+                phase="download",
+            )
         self.allocator.filesystem.path(Path(*parts))
         if (spec.request is None) == (spec.data is None):
-            raise PluginError("additional file requires exactly one of request or data")
+            raise classified(
+                PluginError("additional file requires exactly one of request or data"),
+                "core_additional_file_requires_exactly_one_of_request_or_data_519b74d0",
+                {},
+                phase="download",
+            )
         if spec.request is not None and not isinstance(spec.request, RequestSpec):
-            raise PluginError("additional file request must be RequestSpec")
+            raise classified(
+                PluginError("additional file request must be RequestSpec"),
+                "core_additional_file_request_must_be_requestspec_e8dc0693",
+                {},
+                phase="download",
+            )
         if spec.data is not None and not isinstance(spec.data, bytes):
-            raise PluginError("additional file content must be bytes")
+            raise classified(
+                PluginError("additional file content must be bytes"),
+                "core_additional_file_content_must_be_bytes_dff0f341",
+                {},
+                phase="download",
+            )
         return spec
 
     async def callback(
@@ -239,7 +276,12 @@ class AdditionalFiles:
 
     def check_size(self, data: bytes | None) -> bytes:
         if not isinstance(data, bytes) or len(data) > self.max_response_bytes:
-            raise StorageSafetyError("additional file exceeds the configured size limit")
+            raise classified(
+                StorageSafetyError("additional file exceeds the configured size limit"),
+                "core_additional_file_exceeds_the_configured_size_limit_e3c389fd",
+                {},
+                phase="download",
+            )
         return data
 
     async def flush_pending(self, manifest: DownloadManifest) -> None:
@@ -315,11 +357,25 @@ class AdditionalFiles:
         )
 
 
-def additional_file_payload(result: DownloadResult | None, root: Path) -> list[dict[str, object]]:
+def additional_file_payload(
+    result: DownloadResult | None, root: Path, *, history: bool = False
+) -> list[dict[str, object]]:
     """Only the sanitized public outcomes, never plugin callback bodies."""
     return (
         [
-            dict(asdict(item), path=safe_relative_path(item.path, root) if item.path else None)
+            {
+                "file_id": item.file_id,
+                "point": item.point,
+                "operation_id": item.operation_id,
+                "invocation_id": item.invocation_id,
+                "attempt_number": item.attempt_number,
+                "chapter_number": item.chapter_number,
+                "image_index": item.image_index,
+                "phase": item.phase,
+                "status": item.status,
+                "error": error_payload(item.error, history=history) if item.error else None,
+                "path": safe_relative_path(item.path, root) if item.path else None,
+            }
             for item in result.additional_files
         ]
         if result

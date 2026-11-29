@@ -7,7 +7,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn, cast
 
+from .._cli_context import output_context
 from .._cli_help import walk_parsers
+from .._diagnostic import classified
 from ..diagnostics import argument_error, safe_option
 from ..exceptions import ArgumentError
 from .argument_rules import _check_conflicts, is_http_url
@@ -115,55 +117,29 @@ class _CliArgumentParser(argparse.ArgumentParser):
                 continue
             if action is None:
                 option = safe_option(token)
-                raise argument_error(f"unrecognized option: {option}", "unknown_option", option=option)
+                raise classified(
+                    argument_error(f"unrecognized option: {option}", "unknown_option", option=option),
+                    "core_unrecognized_option_16b1bdc6",
+                    {"value0": option},
+                )
             explicit.append(action.option_strings[0])
             options.append(token)
             if action.nargs != 0 and not separator:
                 if index + 1 == len(source) or (
                     source[index + 1].startswith("-") and not _negative_number(source[index + 1])
                 ):
-                    raise argument_error(f"{name} requires a value", "missing_value", option=name)
+                    raise classified(
+                        argument_error(f"{name} requires a value", "missing_value", option=name),
+                        "core_requires_a_value_6892b721",
+                        {"value0": name},
+                    )
                 options[-1] = f"{token}={source[index + 1]}"
                 index += 1
             index += 1
         return options, words, explicit, False
 
     def _context(self, source: Sequence[str]) -> None:
-        """Recover output mode/command using option arity, never option values."""
-        index = 0
-        command_seen = False
-        inspect_only = False
-        while index < len(source):
-            token = source[index]
-            if token == "--":
-                break
-            name, separator, _ = token.partition("=")
-            action = self._option_string_actions.get(name)
-            if action is not None and action.dest == "json_output" and action.nargs == 0 and not separator:
-                self.json_error_mode = True
-            if action is not None and action.dest == "inspect_only" and action.nargs == 0 and not separator:
-                inspect_only = True
-            if token.startswith("-") and action is None:
-                command_seen = True
-            if action is not None and action.nargs != 0 and not separator:
-                next_is_option = (
-                    index + 1 < len(source)
-                    and source[index + 1].startswith("-")
-                    and not _negative_number(source[index + 1])
-                )
-                if next_is_option or index + 1 == len(source):
-                    command_seen = True
-                index += 1 if next_is_option else 2
-                continue
-            if not token.startswith("-") and not command_seen:
-                command_seen = True
-                if token in _COMMAND_NAMES:
-                    self.operation = token
-                elif is_http_url(token):
-                    self.operation = "download"
-            index += 1
-        if self.operation == "inspect" or (self.operation == "download" and inspect_only):
-            self.json_error_mode = True
+        self.operation, self.json_error_mode = output_context(source)
 
     def _help_target(self, words: Sequence[str], *, strict: bool = True) -> argparse.ArgumentParser:
         target: argparse.ArgumentParser = self
@@ -173,8 +149,10 @@ class _CliArgumentParser(argparse.ArgumentParser):
                 if not strict and target is not self:
                     return target
                 choices = sorted(sub.choices) if sub is not None else []
-                raise argument_error(
-                    "unknown or excess help target", "help_target", argument="command", choices=choices
+                raise classified(
+                    argument_error("unknown or excess help target", "help_target", argument="command", choices=choices),
+                    "core_unknown_or_excess_help_target_71369d98",
+                    {},
                 )
             target = sub.choices[word]
         return target
@@ -250,15 +228,27 @@ class _CliArgumentParser(argparse.ArgumentParser):
             )
         if message.startswith("the following arguments are required:"):
             argument = message.split(":", 1)[1].strip()
-            raise argument_error(f"required argument missing: {argument}", "missing_argument", argument=argument)
+            raise classified(
+                argument_error(f"required argument missing: {argument}", "missing_argument", argument=argument),
+                "core_required_argument_missing_1c9c3b93",
+                {"value0": argument},
+            )
         option = next((name for name in self._option_string_actions if message.startswith(f"argument {name}:")), None)
         if option is not None:
             option_choices = self._option_string_actions[option].choices
             details: dict[str, object] = {"option": option}
             if option_choices is not None:
                 details["choices"] = list(option_choices)
-            raise argument_error(f"invalid value for {option}", "invalid_value", **details)
-        raise argument_error("unexpected positional argument", "unexpected_argument", argument="positional")
+            raise classified(
+                argument_error(f"invalid value for {option}", "invalid_value", **details),
+                "core_invalid_value_for_9a094431",
+                {"value0": option},
+            )
+        raise classified(
+            argument_error("unexpected positional argument", "unexpected_argument", argument="positional"),
+            "core_unexpected_positional_argument_0ddd9629",
+            {},
+        )
 
 
 def _compatibility_command_args(args: argparse.Namespace) -> list[str]:

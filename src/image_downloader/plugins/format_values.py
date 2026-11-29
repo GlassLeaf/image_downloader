@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
+from .._diagnostic import classified
 from ..immutable import freeze_json
 from ..ports import PluginFormatContext
 from .lifecycle import PluginRecord
@@ -32,7 +33,11 @@ def collect_plugin_format_values(
     for participant in participants:
         plugin_id = participant.record.id
         if plugin_id in values:
-            raise RuntimeError(f"duplicate output-format participant: {plugin_id}")
+            raise classified(
+                RuntimeError(f"duplicate output-format participant: {plugin_id}"),
+                "core_constraint_ccbb1a4ae131",
+                phase="plugins",
+            )
         catalog = participant.record.catalog.as_json() if participant.record.catalog is not None else None
         context = PluginFormatContext(
             plugin_id,

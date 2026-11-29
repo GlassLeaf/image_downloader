@@ -1,0 +1,3877 @@
+[
+  {
+    "file": "src/image_downloader/_numeric.py",
+    "line": 10,
+    "scope": "_is_finite",
+    "caught": "OverflowError",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 86,
+    "scope": "AdditionalFiles.initialize",
+    "caught": "Exception",
+    "body": "await self.record(hook, \"\", \"declaration\", \"failed\", error=exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 182,
+    "scope": "AdditionalFiles.callback",
+    "caught": "Exception",
+    "body": "await self.record(result.hook, result.file_id, phase, \"failed\", error=exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 191,
+    "scope": "AdditionalFiles.run",
+    "caught": "Exception",
+    "body": "await self.record(hook, \"\", \"hook\", \"failed\", error=exc)\nreturn",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 207,
+    "scope": "AdditionalFiles.process",
+    "caught": "Exception",
+    "body": "await self.record(hook, file_id, \"hook\", \"failed\", error=exc)\nreturn",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 217,
+    "scope": "AdditionalFiles.process",
+    "caught": "Exception",
+    "body": "result = AdditionalFileReceiveResult(hook, file_id, \"failed\", error=self.safe_error(exc))\nawait self.record(hook, file_id, \"receive\", \"failed\", error=exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 231,
+    "scope": "AdditionalFiles.process",
+    "caught": "Exception",
+    "body": "await self.record(hook, file_id, \"save\", \"failed\", error=exc)\nawait self.callback(\n                    \"additional_file_saved\",\n                    AdditionalFileSaveResult(hook, file_id, \"failed\", error=self.safe_error(exc)),\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 253,
+    "scope": "AdditionalFiles.flush_pending",
+    "caught": "Exception",
+    "body": "await self.record(target, spec.file_id, \"save\", \"failed\", error=exc)\nawait self.callback(\n                        \"additional_file_saved\",\n                        AdditionalFileSaveResult(target, spec.file_id, \"failed\", error=self.safe_error(exc)),\n                    )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 292,
+    "scope": "AdditionalFiles.save",
+    "caught": "Exception",
+    "body": "await self.record(hook, spec.file_id, \"save\", \"failed\", error=exc)\nawait self.callback(\n                \"additional_file_saved\",\n                AdditionalFileSaveResult(hook, spec.file_id, \"failed\", error=self.safe_error(exc)),\n            )\nreturn",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/additional_files.py",
+    "line": 309,
+    "scope": "AdditionalFiles.save",
+    "caught": "Exception",
+    "body": "stored, read_error = None, self.safe_error(exc)\nawait self.record(hook, spec.file_id, \"read\", \"failed\", error=exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/concurrency.py",
+    "line": 46,
+    "scope": "bounded.start_next",
+    "caught": "StopIteration",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/concurrency.py",
+    "line": 59,
+    "scope": "bounded.collect",
+    "caught": "BaseException",
+    "body": "failures.append((index, exc))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/concurrency.py",
+    "line": 78,
+    "scope": "bounded",
+    "caught": "asyncio.CancelledError",
+    "body": "for task in active:\n            task.cancel()\nawait asyncio.gather(*active, return_exceptions=True)\nraise",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 20,
+    "scope": "_warn_cleanup_failure",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 35,
+    "scope": "_close_async",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(callback.resource)",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 43,
+    "scope": "_run_async_cleanup",
+    "caught": "RuntimeError",
+    "body": "asyncio.run(_close_async(callbacks))\nreturn",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 53,
+    "scope": "_run_async_cleanup.run",
+    "caught": "BaseException",
+    "body": "failures.append(error)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 63,
+    "scope": "_run_async_cleanup",
+    "caught": "BaseException",
+    "body": "for callback in callbacks:\n                _warn_cleanup_failure(callback.resource)",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 93,
+    "scope": "_ConstructionGuard.__exit__",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(callback.resource)",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/construction.py",
+    "line": 101,
+    "scope": "_ConstructionGuard.__exit__",
+    "caught": "BaseException",
+    "body": "for item in batch:\n                    _warn_cleanup_failure(item.resource)",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/download_executor.py",
+    "line": 147,
+    "scope": "DownloadExecutor.execute",
+    "caught": "Exception",
+    "body": "await best_effort_diagnostic(\n                                self.logger.core,\n                                \"additional_file_cleanup_failed\",\n                                module=\"plugin\",\n                                error=cleanup_error,\n                                debug=True,\n                            )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/download_executor.py",
+    "line": 168,
+    "scope": "DownloadExecutor.execute",
+    "caught": "asyncio.CancelledError",
+    "body": "await best_effort_diagnostic(\n                self.logger.core, \"download_cancelled\", module=\"runtime\", url=request.url, debug=True\n            )\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/download_executor.py",
+    "line": 173,
+    "scope": "DownloadExecutor.execute",
+    "caught": "ImageOperationError",
+    "body": "await self._record_operation_failure(request.url, exc.cause, image_reported=True)\nraise exc.cause from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/download_executor.py",
+    "line": 176,
+    "scope": "DownloadExecutor.execute",
+    "caught": "Exception",
+    "body": "await self._record_operation_failure(request.url, exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 218,
+    "scope": "ImageExecutor.execute",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 220,
+    "scope": "ImageExecutor.execute",
+    "caught": "_ImageJobError",
+    "body": "return await self._report_failure(position, image, error)",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 267,
+    "scope": "ImageExecutor._fetch",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 269,
+    "scope": "ImageExecutor._fetch",
+    "caught": "Exception",
+    "body": "raise _ImageJobError(FailureKind.FETCH, exc) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 290,
+    "scope": "ImageExecutor._process",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 292,
+    "scope": "ImageExecutor._process",
+    "caught": "Exception",
+    "body": "raise _ImageJobError(FailureKind.PROCESS, exc, response) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 327,
+    "scope": "ImageExecutor._save",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/image_executor.py",
+    "line": 329,
+    "scope": "ImageExecutor._save",
+    "caught": "Exception",
+    "body": "raise _ImageJobError(FailureKind.SAVE, exc, response) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/inspection.py",
+    "line": 58,
+    "scope": "InspectionExecutor.execute",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/inspection.py",
+    "line": 60,
+    "scope": "InspectionExecutor.execute",
+    "caught": "Exception",
+    "body": "info = error_info_for(exc)\nrequests.append(\n                                ImageRequestResolution(\n                                    chapter_position,\n                                    image_position,\n                                    ImageRequestResolutionStatus.FAILED,\n                                    failure=ImageRequestResolutionFailure(\n                                        info.code,\n                                        info.reason,\n                                        info.exception,\n                                        \"create_image_request\",\n                                    ),\n                                )\n                            )",
+    "flags": [
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/inspection.py",
+    "line": 80,
+    "scope": "InspectionExecutor.execute",
+    "caught": "asyncio.CancelledError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/inspection.py",
+    "line": 82,
+    "scope": "InspectionExecutor.execute",
+    "caught": "Exception",
+    "body": "info = error_info_for(exc)\nrequests.append(\n                                    ImageRequestResolution(\n                                        chapter_position,\n                                        image_position,\n                                        ImageRequestResolutionStatus.PARTIALLY_RESOLVED,\n                                        image_request,\n                                        plugin_data,\n                                        isinstance(value, ImageFetchRequest),\n                                        ImageRequestResolutionFailure(\n                                            info.code,\n                                            info.reason,\n                                            info.exception,\n                                            \"effective_request\",\n                                        ),\n                                    )\n                                )",
+    "flags": [
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/log_verification.py",
+    "line": 142,
+    "scope": "_scan",
+    "caught": "(OSError, UnicodeError, StorageSafetyError)",
+    "body": "parser.problem(\"unreadable_or_changed_log\")",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/log_verification.py",
+    "line": 161,
+    "scope": "_discover",
+    "caught": "(OSError, StorageSafetyError)",
+    "body": "unknown.append(issue(\"unreadable_directory\", path=str(parent)))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/log_verification.py",
+    "line": 182,
+    "scope": "verify_logs",
+    "caught": "ConfigurationError",
+    "body": "unknown.append(issue(\"unsafe_or_unreadable_target\", path=target.name))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/log_verification.py",
+    "line": 184,
+    "scope": "verify_logs",
+    "caught": "OSError",
+    "body": "unknown.append(issue(\"log_target_unavailable\", path=target.name))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/shutdown.py",
+    "line": 26,
+    "scope": "warn_shutdown_failure",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/shutdown.py",
+    "line": 34,
+    "scope": "close_service",
+    "caught": "BaseException",
+    "body": "if primary is None:\n            raise\nwarn_shutdown_failure()",
+    "flags": [
+      "raise",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/shutdown.py",
+    "line": 44,
+    "scope": "_close_logger",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/shutdown.py",
+    "line": 81,
+    "scope": "shutdown_resources",
+    "caught": "BaseException",
+    "body": "failures.append(exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 160,
+    "scope": "SiteOperationFactory.resolve_access",
+    "caught": "ConfigurationError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 162,
+    "scope": "SiteOperationFactory.resolve_access",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors(include_url=False, include_input=False)[0]\nissue[\"loc\"] = (\"plugin_settings\", plugin_id, \"auth_access\", *issue[\"loc\"])\nraise validation_diagnostic(issue) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 166,
+    "scope": "SiteOperationFactory.resolve_access",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(\"invalid plugin auth_access configuration\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 220,
+    "scope": "SiteOperationFactory.selection",
+    "caught": "BaseException",
+    "body": "await self.release_selection(selected, primary, diagnostics_enabled=diagnostics_enabled)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 374,
+    "scope": "SiteOperationFactory.open",
+    "caught": "BaseException",
+    "body": "await self.cleanup_after_failure(invoker, plugin, primary, logger)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 379,
+    "scope": "SiteOperationFactory.open",
+    "caught": "BaseException",
+    "body": "await self.cleanup_after_failure(invoker, plugin, primary, logger)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/site_operation.py",
+    "line": 396,
+    "scope": "SiteOperationFactory.cleanup_after_failure",
+    "caught": "BaseException",
+    "body": "if logger is not None and isinstance(cleanup_error, Exception):\n                await best_effort_diagnostic(\n                    logger.core,\n                    \"site_operation_close_failed\",\n                    module=\"plugin\",\n                    plugin_id=invoker.plugin_id,\n                    error=cleanup_error,\n                    debug=True,\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/update_executor.py",
+    "line": 87,
+    "scope": "UpdateExecutor.execute",
+    "caught": "asyncio.CancelledError",
+    "body": "await best_effort_diagnostic(\n                self.logger.core,\n                \"download_cancelled\",\n                module=\"runtime\",\n                url=request.url,\n                action=\"check_updates\",\n                debug=True,\n            )\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/update_executor.py",
+    "line": 97,
+    "scope": "UpdateExecutor.execute",
+    "caught": "Exception",
+    "body": "info = error_info_for(exc)\nawait self.events.emit(\n                EventName.UPDATE_FAILED,\n                EventPayload(\n                    url=request.url,\n                    response_url=info.response_url,\n                    path=info.output_path,\n                    http_status=info.http_status,\n                    error_code=info.code,\n                    error_reason=info.reason,\n                    error_class=info.exception,\n                    operation=\"update\",\n                ),\n            )\nawait best_effort_diagnostic(\n                self.logger.core,\n                \"operation_failed\",\n                module=\"runtime\",\n                url=request.url,\n                error=exc,\n                action=\"check_updates\",\n                debug=True,\n            )\nawait best_effort_diagnostic(self.logger.error_detail, exc, url=request.url, module=\"runtime\")\nraise",
+    "flags": [
+      "raise",
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/verification_recording.py",
+    "line": 41,
+    "scope": "verification_evidence",
+    "caught": "(ValueError, OSError, StorageSafetyError)",
+    "body": "available = False\ncontinue",
+    "flags": [
+      "continue"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 160,
+    "scope": "_WorkflowExecution._run_selected",
+    "caught": "TimeoutError",
+    "body": "if not timeout.expired():\n                        raise\nerror = WorkflowRetryTimeoutError()\nif self.rounds[-1].round_number == number:\n                        self.rounds[-1] = replace(self.rounds[-1], status=\"stopped\", error=error_info_for(error))\n                    else:\n                        self.rounds.append(\n                            WorkflowRoundResult(number, None, status=\"stopped\", error=error_info_for(error))\n                        )\nself.reported = False\nraise error from exc",
+    "flags": [
+      "raise",
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 172,
+    "scope": "_WorkflowExecution._run_selected",
+    "caught": "BaseException",
+    "body": "await self.runtime.operations.release_selection(selected, primary)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 303,
+    "scope": "_WorkflowExecution.round",
+    "caught": "BaseException",
+    "body": "error = None if isinstance(exc, asyncio.CancelledError) else error_info_for(exc)\nif self.rounds and self.rounds[-1].round_number == number:\n                self.rounds[-1] = replace(self.rounds[-1], status=\"stopped\", error=error)\n            else:\n                self.rounds.append(WorkflowRoundResult(number, None, status=\"stopped\", error=error))\nraise",
+    "flags": [
+      "raise",
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 321,
+    "scope": "_WorkflowExecution._execute_round",
+    "caught": "asyncio.CancelledError",
+    "body": "if self.retry_deadline is None or not self.retry_deadline.expired():\n                    try:\n                        await finish_transaction(\n                            partial(\n                                self.state.set_status,\n                                update.plugin_id,\n                                self.url,\n                                url,\n                                \"cancelled\",\n                                only_unfinished=True,\n                            )\n                        )\n                    except asyncio.CancelledError:\n                        pass\nraise",
+    "flags": [
+      "raise",
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 334,
+    "scope": "_WorkflowExecution._execute_round",
+    "caught": "asyncio.CancelledError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 382,
+    "scope": "_WorkflowExecution.download",
+    "caught": "(AuthenticationError, PluginError, RequestError, ImageProcessingError, ExistingFileConflictError)",
+    "body": "error, status = error_info_for(exc), \"failed\"",
+    "flags": [
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 390,
+    "scope": "_WorkflowExecution.download",
+    "caught": "BaseException",
+    "body": "fatal = exc\nerror = None if isinstance(exc, asyncio.CancelledError) else error_info_for(exc)\nstatus = \"unprocessed\" if isinstance(exc, asyncio.CancelledError) else \"failed\"",
+    "flags": [
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 416,
+    "scope": "_WorkflowExecution.download",
+    "caught": "asyncio.CancelledError",
+    "body": "if fatal is None:\n                raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 431,
+    "scope": "execute_workflow",
+    "caught": "Exception",
+    "body": "if not execution.reported:\n                await _report_workflow_failure(runtime, url, exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow.py",
+    "line": 438,
+    "scope": "execute_workflow",
+    "caught": "BaseException",
+    "body": "failure = exc",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_finalizer.py",
+    "line": 40,
+    "scope": "WorkflowFinalizer.finish",
+    "caught": "asyncio.CancelledError",
+    "body": "result = (\n                exc.result\n                if isinstance(exc, WorkflowCancelledError)\n                else replace(\n                    result,\n                    cancelled=True,\n                    stop_error=None,\n                    history_saved=False,\n                    history_warning=\"workflow history could not be saved; execution result is unchanged\",\n                )\n            )\nfailure = exc",
+    "flags": [
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_finalizer.py",
+    "line": 67,
+    "scope": "WorkflowFinalizer.finish",
+    "caught": "asyncio.CancelledError",
+    "body": "result = exc.result if isinstance(exc, WorkflowCancelledError) else result",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_finalizer.py",
+    "line": 85,
+    "scope": "revise_after_close",
+    "caught": "asyncio.CancelledError",
+    "body": "result, status = (\n            (exc.result if isinstance(exc, WorkflowCancelledError) else replace(result, cancelled=True)),\n            130,\n        )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_finalizer.py",
+    "line": 97,
+    "scope": "revise_after_close",
+    "caught": "asyncio.CancelledError",
+    "body": "result = exc.result if isinstance(exc, WorkflowCancelledError) else result",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_plan.py",
+    "line": 88,
+    "scope": "_plan_workflow",
+    "caught": "BaseException",
+    "body": "await runtime.operations.release_selection(selected, primary, diagnostics_enabled=False)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_plan.py",
+    "line": 94,
+    "scope": "_plan_workflow",
+    "caught": "(Exception, asyncio.CancelledError)",
+    "body": "result = replace(\n            result,\n            stop_error=None if isinstance(exc, asyncio.CancelledError) else error_info_for(exc),\n            cancelled=isinstance(exc, asyncio.CancelledError),\n        )\nif isinstance(exc, asyncio.CancelledError):\n            raise WorkflowPlanCancelledError(result) from exc\nraise WorkflowPlanError(result, exc) from exc",
+    "flags": [
+      "raise",
+      "error_info_for"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 30,
+    "scope": "warn_history",
+    "caught": "Exception",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 71,
+    "scope": "record_result",
+    "caught": "(Exception, asyncio.CancelledError)",
+    "body": "result = replace(result, history_saved=False, history_warning=SAVE_WARNING)\nwarn_history(SAVE_WARNING)",
+    "flags": [
+      "warning",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 81,
+    "scope": "record_result",
+    "caught": "asyncio.CancelledError",
+    "body": "if isinstance(exc, WorkflowCancelledError):\n            raise\nraise WorkflowCancelledError(\n            replace(\n                result,\n                cancelled=True,\n                stop_error=None,\n                history_saved=False,\n                history_warning=SAVE_WARNING,\n            )\n        ) from exc",
+    "flags": [
+      "raise",
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 93,
+    "scope": "record_result",
+    "caught": "Exception",
+    "body": "warn_history(SAVE_WARNING)\nreturn replace(result, history_saved=False, history_warning=SAVE_WARNING)",
+    "flags": [
+      "return",
+      "warning",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 122,
+    "scope": "revise_result",
+    "caught": "(Exception, asyncio.CancelledError)",
+    "body": "result = replace(result, history_saved=False, history_warning=SAVE_WARNING)\nwarn_history(SAVE_WARNING)",
+    "flags": [
+      "warning",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 132,
+    "scope": "revise_result",
+    "caught": "asyncio.CancelledError",
+    "body": "if isinstance(exc, WorkflowCancelledError):\n            raise\nraise WorkflowCancelledError(\n            replace(\n                result,\n                cancelled=True,\n                stop_error=None,\n                history_saved=False,\n                history_warning=SAVE_WARNING,\n            )\n        ) from exc",
+    "flags": [
+      "raise",
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_recording.py",
+    "line": 144,
+    "scope": "revise_result",
+    "caught": "Exception",
+    "body": "warn_history(SAVE_WARNING)\nreturn replace(result, history_saved=False, history_warning=SAVE_WARNING)",
+    "flags": [
+      "return",
+      "warning",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_verification.py",
+    "line": 23,
+    "scope": "_files",
+    "caught": "ConfigurationError",
+    "body": "return missing, [issue(\"unsafe_or_unreadable_output_root\")]",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/application/workflow_verification.py",
+    "line": 34,
+    "scope": "_files",
+    "caught": "FileNotFoundError",
+    "body": "missing.append(issue(\"missing_file\", path=file[\"path\"]))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_verification.py",
+    "line": 36,
+    "scope": "_files",
+    "caught": "VerificationFileChangedError",
+    "body": "unknown.append(issue(\"file_changed_during_verification\", path=file[\"path\"]))",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/application/workflow_verification.py",
+    "line": 38,
+    "scope": "_files",
+    "caught": "(OSError, StorageSafetyError)",
+    "body": "absent = has_missing_ancestor(filesystem, relative)\n(missing if absent else unknown).append(\n                issue(\n                    \"missing_file\" if absent else \"unsafe_unreadable_or_changed_file\",\n                    path=file[\"path\"],\n                )\n            )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/argument_rules.py",
+    "line": 24,
+    "scope": "is_http_url",
+    "caught": "ValueError",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/config.py",
+    "line": 189,
+    "scope": "_profile_init",
+    "caught": "FileExistsError",
+    "body": "raise ConfigurationError(f\"profile configuration already exists: {destination}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/credentials.py",
+    "line": 37,
+    "scope": "_stdin",
+    "caught": "UnicodeError",
+    "body": "raise VaultError(\"input\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/dispatch.py",
+    "line": 59,
+    "scope": "_execute",
+    "caught": "BaseException",
+    "body": "outcome.fail(error)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/dispatch.py",
+    "line": 81,
+    "scope": "main",
+    "caught": "KeyboardInterrupt",
+    "body": "return 130",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/dispatch.py",
+    "line": 83,
+    "scope": "main",
+    "caught": "Exception",
+    "body": "outcome = CommandOutcome(\n            _operation_name(source, parsed) if parsed is not None else getattr(parser, \"operation\", \"cli\"),\n            json_output=json_output or getattr(parser, \"json_error_mode\", False),\n        )\noutcome.fail(exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/dispatch.py",
+    "line": 91,
+    "scope": "main",
+    "caught": "KeyboardInterrupt",
+    "body": "return 130",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/doctor.py",
+    "line": 46,
+    "scope": "doctor",
+    "caught": "BaseException",
+    "body": "outcome.fail(error)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/outcome.py",
+    "line": 109,
+    "scope": "CommandOutcome.closing",
+    "caught": "BaseException",
+    "body": "self.fail(error)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/outcome.py",
+    "line": 117,
+    "scope": "CommandOutcome.closing",
+    "caught": "BaseException",
+    "body": "close_error = interruption",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/outcome.py",
+    "line": 126,
+    "scope": "CommandOutcome.closing_sync",
+    "caught": "BaseException",
+    "body": "self.fail(error)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/outcome.py",
+    "line": 131,
+    "scope": "CommandOutcome.closing_sync",
+    "caught": "BaseException",
+    "body": "self._closed(error, handled=False)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/parser.py",
+    "line": 82,
+    "scope": "_CliArgumentParser._get_value",
+    "caught": "argparse.ArgumentError",
+    "body": "if not self._defer_value_errors:\n                raise\nself._value_errors.append(self._invalid_option_value(action))\nreturn arg_string",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/parser.py",
+    "line": 235,
+    "scope": "_CliArgumentParser.parse_args",
+    "caught": "ArgumentError",
+    "body": "if self.structured_errors:\n                raise\nself.exit(2, f\"error [argument_error]: {exc}\\n\")",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/plugin.py",
+    "line": 59,
+    "scope": "_plugin_list",
+    "caught": "ConfigurationError",
+    "body": "catalog, catalog_warning = PluginCatalog(()), str(exc)",
+    "flags": [
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/reporting.py",
+    "line": 26,
+    "scope": "_application_version",
+    "caught": "PackageNotFoundError",
+    "body": "pyproject = Path(__file__).resolve().parents[3] / \"pyproject.toml\"\ntry:\n            value = tomllib.loads(pyproject.read_text(encoding=\"utf-8\"))\n            source_version = value.get(\"project\", {}).get(\"version\")\n        except (OSError, tomllib.TOMLDecodeError):\n            source_version = None\nreturn source_version if isinstance(source_version, str) else \"unknown\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/reporting.py",
+    "line": 34,
+    "scope": "_application_version",
+    "caught": "(OSError, tomllib.TOMLDecodeError)",
+    "body": "source_version = None",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/reporting.py",
+    "line": 156,
+    "scope": "_user_endpoint_previews",
+    "caught": "ValueError",
+    "body": "result[name] = {\"origin\": value, \"resolved_origins\": None, \"complete\": False}",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/reporting.py",
+    "line": 305,
+    "scope": "_endpoint_display",
+    "caught": "ValueError",
+    "body": "preview[\"permitted_bindings\"] = None\npreview[\"scope_complete\"] = False",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 46,
+    "scope": "_user_config_yaml",
+    "caught": "OSError",
+    "body": "raise ConfigurationError(f\"could not read configuration template: {template}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 68,
+    "scope": "_write_new_user_config",
+    "caught": "FileExistsError",
+    "body": "raise ConfigurationError(f\"configuration file already exists: {destination}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 99,
+    "scope": "_persist_initial_user_config",
+    "caught": "(ConfigurationError, OSError)",
+    "body": "try:\n            if existing_regular_file(destination, \"configuration file\", required=False) is not None:\n                return\n        except ConfigurationError:\n            pass\nprint(f\"warning: could not create initial user configuration: {exc}\", file=sys.stderr)",
+    "flags": [
+      "return",
+      "pass",
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 105,
+    "scope": "_persist_initial_user_config",
+    "caught": "ConfigurationError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 149,
+    "scope": "_plugin_option_overrides",
+    "caught": "(OSError, UnicodeDecodeError, json.JSONDecodeError)",
+    "body": "raise argument_error(\n                f\"{file_option} must contain valid JSON\",\n                \"invalid_value\",\n                option=file_option,\n            ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 178,
+    "scope": "_plugin_option_overrides",
+    "caught": "json.JSONDecodeError",
+    "body": "raise argument_error(f\"{option} JSON is invalid\", \"invalid_value\", option=option) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/setup.py",
+    "line": 207,
+    "scope": "_option_file",
+    "caught": "ConfigurationError",
+    "body": "raise argument_error(\n            f\"{option} requires an absolute existing regular JSON file\", \"invalid_value\", option=option\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 99,
+    "scope": "_check_paths",
+    "caught": "ConfigurationError",
+    "body": "raise argument_error(\n                f\"{name} requires an absolute safe {'file' if option == 'config' else 'directory'} path\",\n                \"invalid_value\",\n                option=name,\n            ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 120,
+    "scope": "_check_positional_path",
+    "caught": "ConfigurationError",
+    "body": "raise argument_error(\n            f\"{command} requires an absolute safe {argument} path\", \"invalid_value\", argument=argument, command=command\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 137,
+    "scope": "_check_empty_values",
+    "caught": "ConfigurationError",
+    "body": "raise argument_error(\n                \"--chrome-user-data-dir requires an existing absolute safe directory\",\n                \"invalid_value\",\n                option=\"--chrome-user-data-dir\",\n            ) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 165,
+    "scope": "_check_verification_values",
+    "caught": "ValueError",
+    "body": "raise argument_error(\"RUN_ID must be a canonical UUID\", \"invalid_value\", argument=\"target\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 198,
+    "scope": "_check_workflow_target_values",
+    "caught": "re.error",
+    "body": "raise argument_error(\"invalid URL regular expression\", \"invalid_value\", option=\"--url-regex\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 252,
+    "scope": "_check_values",
+    "caught": "(ConfigurationError, ValueError)",
+    "body": "raise argument_error(\n                \"--host requires a bare host or absolute HTTP(S) URL\", \"invalid_value\", option=\"--host\"\n            ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 260,
+    "scope": "_check_values",
+    "caught": "ValidationError",
+    "body": "raise argument_error(\n                \"--directory-format contains unsupported or image-only format tokens\",\n                \"invalid_value\",\n                option=\"--directory-format\",\n            ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/validation.py",
+    "line": 274,
+    "scope": "_check_values",
+    "caught": "ValidationError",
+    "body": "diagnostic = diagnostic_for(validation_diagnostic(exc.errors()[0], model=PluginDownloadPolicy))\nassert diagnostic is not None\noptions = [\n                \"--\" + name\n                for name in _OPTION_NAMES\n                if name in {\"plugin-download-policy\", \"plugin-download-policy-file\"}\n                and getattr(args, name.replace(\"-\", \"_\"), [])\n            ]\nraise argument_error(\n                \"plugin download policy: \" + diagnostic.message,\n                \"invalid_value\",\n                options=options,\n                field=diagnostic.details[\"field\"],\n            ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/verify.py",
+    "line": 33,
+    "scope": "VerifyCommandHandler.handle",
+    "caught": "(OSError, UpdateStateError)",
+    "body": "workflow = verify_workflow(None, target)\nworkflow[\"indeterminate\"] = [issue(\"workflow_history_unreadable\")]",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/workflow.py",
+    "line": 243,
+    "scope": "WorkflowCommandHandler.handle",
+    "caught": "(WorkflowExecutionError, WorkflowCancelledError)",
+    "body": "result = error.result\noutcome.fail(\n                    error, handled=True, status=_status(result) if result.timed_out else _stopped_status(error)\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/workflow.py",
+    "line": 372,
+    "scope": "_plan_command",
+    "caught": "(Exception, asyncio.CancelledError)",
+    "body": "outcome.fail(error, handled=True)\n_capture_plan(result, root, outcome)\nreturn outcome.exit_code",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/workflow.py",
+    "line": 392,
+    "scope": "_plan_command",
+    "caught": "(Exception, asyncio.CancelledError)",
+    "body": "outcome.fail(error, handled=True)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/commands/workflow_targets.py",
+    "line": 55,
+    "scope": "_read_answer",
+    "caught": "(EOFError, KeyboardInterrupt)",
+    "body": "raise asyncio.CancelledError() from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/commands/workflow_targets.py",
+    "line": 209,
+    "scope": "workflow_targets_command",
+    "caught": "asyncio.CancelledError",
+    "body": "payload.update(\n            cancelled=True,\n            changes=_changes_payload(plan, (), cancelled=True),\n            summary=asdict(change_result(plan)),\n        )\noutcome.set_result(payload, 130, text=lambda: _print_payload(payload))\noutcome.fail(error)\nreturn 130",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/auth_origins.py",
+    "line": 34,
+    "scope": "_auth_pattern",
+    "caught": "(ValueError, TypeError)",
+    "body": "raise AuthOriginError(\"wildcard\" if \"*\" in value else \"invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/auth_origins.py",
+    "line": 44,
+    "scope": "validate_auth_origin",
+    "caught": "HostGroupError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/auth_origins.py",
+    "line": 46,
+    "scope": "validate_auth_origin",
+    "caught": "ValueError",
+    "body": "raise AuthOriginError(\"reference\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/auth_origins.py",
+    "line": 63,
+    "scope": "expand_auth_origins",
+    "caught": "HostGroupError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/auth_origins.py",
+    "line": 65,
+    "scope": "expand_auth_origins",
+    "caught": "ValueError",
+    "body": "raise AuthOriginError(\"invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/document_layers.py",
+    "line": 56,
+    "scope": "_read",
+    "caught": "ConfigurationError",
+    "body": "_source_error(error, path, role)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/document_layers.py",
+    "line": 147,
+    "scope": "_read_scope",
+    "caught": "ConfigurationError",
+    "body": "_source_error(error, app, role)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/document_layers.py",
+    "line": 167,
+    "scope": "_read_scope",
+    "caught": "ConfigurationError",
+    "body": "_source_error(error, path, role)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/document_layers.py",
+    "line": 183,
+    "scope": "_read_scope",
+    "caught": "ConfigurationError",
+    "body": "_source_error(error, auth_path, role)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/document_layers.py",
+    "line": 282,
+    "scope": "resolve_documents",
+    "caught": "ConfigurationError",
+    "body": "_effective_error(error, origins, layers)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/documents.py",
+    "line": 158,
+    "scope": "validate_document",
+    "caught": "ValidationError",
+    "body": "raise validation_diagnostic(exc.errors(include_input=False)[0], model=model) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/documents.py",
+    "line": 212,
+    "scope": "validate_partial_runtime.visit",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors(include_input=False)[0]\nissue[\"loc\"] = (*path, *issue[\"loc\"])\nraise validation_diagnostic(issue, model=AppConfig) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/endpoint_origins.py",
+    "line": 19,
+    "scope": "",
+    "caught": "ImportError",
+    "body": "PublicSuffixList = None",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/configuration/endpoint_origins.py",
+    "line": 36,
+    "scope": "_suffix_list",
+    "caught": "(OSError, UnicodeError, ValueError)",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/endpoint_origins.py",
+    "line": 83,
+    "scope": "OriginPattern.parse",
+    "caught": "ConfigurationError",
+    "body": "raise ValueError(\"endpoint origin contains an invalid host\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/endpoint_origins.py",
+    "line": 199,
+    "scope": "expand_origins",
+    "caught": "ValueError",
+    "body": "if groups:\n                    raise HostGroupError(\"expansion\", groups[0]) from exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/host_groups.py",
+    "line": 56,
+    "scope": "normalize_host_groups",
+    "caught": "(ValueError, ConfigurationError)",
+    "body": "raise HostGroupError(\"host\", group) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/hosts.py",
+    "line": 12,
+    "scope": "",
+    "caught": "ImportError",
+    "body": "_public_suffix_get_sld = None",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/configuration/hosts.py",
+    "line": 38,
+    "scope": "normalize_host",
+    "caught": "ValueError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/hosts.py",
+    "line": 42,
+    "scope": "normalize_host",
+    "caught": "UnicodeError",
+    "body": "raise ConfigurationError(\"site host is not valid IDNA\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/inventory.py",
+    "line": 29,
+    "scope": "host_from_name",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(\"invalid IPv6 site filename\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/migration.py",
+    "line": 327,
+    "scope": "apply_migration",
+    "caught": "FileExistsError",
+    "body": "raise ConfigurationError(\"migration destination must not exist\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/normalization.py",
+    "line": 172,
+    "scope": "_apply_cleanup",
+    "caught": "ConfigurationError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/normalization.py",
+    "line": 174,
+    "scope": "_apply_cleanup",
+    "caught": "(OSError, UnicodeDecodeError, ValueError, YAMLError)",
+    "body": "raise ConfigurationError(f\"could not normalize configuration: {plan.path}: {exc}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/normalization.py",
+    "line": 193,
+    "scope": "_atomic_replace",
+    "caught": "ConfigurationError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/normalization.py",
+    "line": 195,
+    "scope": "_atomic_replace",
+    "caught": "OSError",
+    "body": "raise ConfigurationError(f\"could not normalize configuration: {path}: {exc}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/normalization.py",
+    "line": 203,
+    "scope": "_atomic_replace",
+    "caught": "OSError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/plugin_layers.py",
+    "line": 82,
+    "scope": "_validate_endpoint_layers",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors(include_input=False, include_url=False)[0]\nissue[\"loc\"] = (\n                \"plugin_settings\",\n                plugin_id if isinstance(plugin_id, str) else \"<plugin>\",\n                \"endpoints\",\n                \"<endpoint>\",\n                *issue[\"loc\"],\n            )\nraise validation_diagnostic(issue) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 69,
+    "scope": "validate_config",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors()[0]\nraise validation_diagnostic(issue, model=AppConfig) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 79,
+    "scope": "_read_yaml_document",
+    "caught": "DuplicateYamlKeyError",
+    "body": "raise configuration_error(\n            \"configuration YAML contains a duplicate explicit key\",\n            \"configuration_duplicate_key\",\n            source=configuration_source(original),\n            line=exc.problem_mark.line + 1,\n            column=exc.problem_mark.column + 1,\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 87,
+    "scope": "_read_yaml_document",
+    "caught": "yaml.YAMLError",
+    "body": "details: dict[str, object] = {\"source\": configuration_source(original)}\nmark = getattr(exc, \"problem_mark\", None)\nif mark is not None:\n            details.update(line=mark.line + 1, column=mark.column + 1)\nraise configuration_error(\"configuration YAML syntax is invalid\", \"configuration_syntax\", **details) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 93,
+    "scope": "_read_yaml_document",
+    "caught": "(OSError, UnicodeDecodeError)",
+    "body": "raise configuration_error(\n            \"configuration file cannot be read as UTF-8\", \"configuration_read\", source=configuration_source(original)\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 114,
+    "scope": "_resolved_yaml_path",
+    "caught": "ConfigurationError",
+    "body": "exc._core_diagnostic = diagnostic_for(\n            configuration_error(\n                \"configuration file requires an absolute safe regular file path\",\n                \"configuration_read\",\n                source=configuration_source(path),\n            )\n        )\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 133,
+    "scope": "_resolved_yaml_path",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(f\"configuration file escapes configuration root: {path}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 190,
+    "scope": "_validate_layer_values",
+    "caught": "ConfigurationError",
+    "body": "diagnostic = diagnostic_for(error)\nif diagnostic is not None:\n                details = dict(diagnostic.details)\n                details[\"source\"] = configuration_source(path, role)\n                error._core_diagnostic = Diagnostic(diagnostic.message, MappingProxyType(details))\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 202,
+    "scope": "_validate_layer_values",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors()[0]\nconverted = validation_diagnostic(issue, source=configuration_source(path, role), model=AppConfig)\nconverted.args = (f\"invalid configuration in {role} layer {configuration_source(path)}: {converted}\",)\nraise converted from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 241,
+    "scope": "_read_layer",
+    "caught": "ConfigurationError",
+    "body": "diagnostic = diagnostic_for(exc)\nif diagnostic is not None:\n            details = dict(diagnostic.details)\n            details[\"source\"] = configuration_source(path, role)\n            field = details.get(\"field\")\n            if source is not None and isinstance(field, str):\n                details.update(_field_mark(source, field))\n            exc._core_diagnostic = Diagnostic(diagnostic.message, MappingProxyType(details))\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 327,
+    "scope": "_validate_effective_auth_access",
+    "caught": "HostGroupError",
+    "body": "error = host_group_diagnostic(exc, plugin_id=plugin_id, reference_field=\"endpoints.<endpoint>.origin\")\nerror._core_configuration_path = (\"plugin_settings\", plugin_id, \"endpoints\", endpoint_name, \"origin\")\nraise error from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/configuration/resolution.py",
+    "line": 331,
+    "scope": "_validate_effective_auth_access",
+    "caught": "ValueError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/access.py",
+    "line": 65,
+    "scope": "compile_auth_access",
+    "caught": "HostGroupError",
+    "body": "error = host_group_diagnostic(\n                exc,\n                plugin_id=plugin_id,\n                reference_field=\"auth_access.sites.<site>.origins\",\n                auth_namespace=policy.host_groups is not None,\n            )\nerror._core_configuration_path = (\"plugin_settings\", plugin_id, \"auth_access\", \"sites\", name, \"origins\")\nraise error from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/access.py",
+    "line": 74,
+    "scope": "compile_auth_access",
+    "caught": "AuthOriginError",
+    "body": "error = configuration_error(\n                str(exc),\n                \"auth_origins_\" + exc.kind,\n                plugin_id=plugin_id,\n                field=\"plugin_settings.\" + plugin_id + \".auth_access.sites.<site>.origins\",\n            )\nerror._core_configuration_path = (\"plugin_settings\", plugin_id, \"auth_access\", \"sites\", name, \"origins\")\nraise error from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/access.py",
+    "line": 133,
+    "scope": "console_login_approver",
+    "caught": "EOFError",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 35,
+    "scope": "MasterKeyStore._backend",
+    "caught": "VaultError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 37,
+    "scope": "MasterKeyStore._backend",
+    "caught": "Exception",
+    "body": "raise VaultError(\"access\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 48,
+    "scope": "MasterKeyStore.get",
+    "caught": "VaultError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 50,
+    "scope": "MasterKeyStore.get",
+    "caught": "Exception",
+    "body": "raise VaultError(\"access\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 62,
+    "scope": "MasterKeyStore.create",
+    "caught": "VaultError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 64,
+    "scope": "MasterKeyStore.create",
+    "caught": "Exception",
+    "body": "raise VaultError(\"access\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 73,
+    "scope": "MasterKeyStore.delete",
+    "caught": "VaultError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/keyring.py",
+    "line": 75,
+    "scope": "MasterKeyStore.delete",
+    "caught": "Exception",
+    "body": "raise VaultError(\"access\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/overrides.py",
+    "line": 37,
+    "scope": "validate_auth_changes",
+    "caught": "ValidationError",
+    "body": "raise configuration_error(\n            \"invalid authentication change\", \"configuration_value\", field=\"authentication_override\"\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/profile_store.py",
+    "line": 40,
+    "scope": "secret_value",
+    "caught": "UnicodeError",
+    "body": "raise VaultError(\"input\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault.py",
+    "line": 54,
+    "scope": "identifier",
+    "caught": "ValueError",
+    "body": "raise VaultError(\"corrupt\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault.py",
+    "line": 104,
+    "scope": "CredentialVault.locked",
+    "caught": "OSError",
+    "body": "raise VaultError(\"access\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault.py",
+    "line": 285,
+    "scope": "CredentialVault._validated",
+    "caught": "(ValueError, TypeError, UnicodeError, RecursionError)",
+    "body": "raise VaultError(\"corrupt\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault.py",
+    "line": 295,
+    "scope": "CredentialVault.backup",
+    "caught": "ValueError",
+    "body": "relative = None",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/credentials/vault_crypto.py",
+    "line": 28,
+    "scope": "decode",
+    "caught": "(ValueError, UnicodeError, RecursionError)",
+    "body": "raise VaultError(\"corrupt\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault_crypto.py",
+    "line": 44,
+    "scope": "binary",
+    "caught": "(ValueError, TypeError)",
+    "body": "raise VaultError(\"corrupt\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault_crypto.py",
+    "line": 58,
+    "scope": "unseal",
+    "caught": "(InvalidTag, ValueError, TypeError, OverflowError)",
+    "body": "raise VaultError(\"corrupt\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/credentials/vault_crypto.py",
+    "line": 104,
+    "scope": "backup_key",
+    "caught": "(AttributeError, UnicodeError)",
+    "body": "raise VaultError(\"input\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 174,
+    "scope": "WorkerClient.close",
+    "caught": "(OSError, subprocess.TimeoutExpired)",
+    "body": "self.process.terminate()\ntry:\n                    self.process.wait(timeout=2)\n                except subprocess.TimeoutExpired:\n                    self.process.kill()\n                    self.process.wait(timeout=2)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 178,
+    "scope": "WorkerClient.close",
+    "caught": "subprocess.TimeoutExpired",
+    "body": "self.process.kill()\nself.process.wait(timeout=2)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 192,
+    "scope": "WorkerClient.close",
+    "caught": "OSError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 245,
+    "scope": "session_loop",
+    "caught": "(ValueError, KeyError, IndexError)",
+    "body": "show({\"ok\": False, \"error\": str(exc)}, structured=structured)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 283,
+    "scope": "execution_command",
+    "caught": "KeyboardInterrupt",
+    "body": "interrupted = True\nreply = {\"ok\": False, \"error\": \"interrupted\"}",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 286,
+    "scope": "execution_command",
+    "caught": "queue.Empty",
+    "body": "timed_out = True\nreply = {\"ok\": False, \"error\": \"development command timed out\"}",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 318,
+    "scope": "main",
+    "caught": "KeyboardInterrupt",
+    "body": "return 130",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 320,
+    "scope": "main",
+    "caught": "(ValueError, TypeError, KeyError, OSError)",
+    "body": "show({\"ok\": False, \"error\": str(exc)}, structured=bool(getattr(locals().get(\"args\"), \"json\", False)))\nreturn 2",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/cli.py",
+    "line": 323,
+    "scope": "main",
+    "caught": "Exception",
+    "body": "show({\"ok\": False, \"error\": str(exc)}, structured=bool(getattr(locals().get(\"args\"), \"json\", False)))\nreturn 1",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/generation.py",
+    "line": 490,
+    "scope": "apply_changes",
+    "caught": "BaseException",
+    "body": "for path in reversed(applied):\n            content = before[path]\n            if content is None:\n                path.unlink(missing_ok=True)\n            else:\n                path.write_bytes(content)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/loading.py",
+    "line": 137,
+    "scope": "_trace_method.async_call",
+    "caught": "BaseException",
+    "body": "output.event(\"call_failed\", method=name, error=exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/loading.py",
+    "line": 148,
+    "scope": "_trace_method.sync_call",
+    "caught": "BaseException",
+    "body": "output.event(\"call_failed\", method=name, error=exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/loading.py",
+    "line": 206,
+    "scope": "describe_methods",
+    "caught": "(TypeError, ValueError)",
+    "body": "signature = \"(signature unavailable)\"",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/output.py",
+    "line": 30,
+    "scope": "read_document",
+    "caught": "DuplicateYamlKeyError",
+    "body": "raise configuration_error(\n            \"development YAML contains a duplicate explicit key\",\n            \"configuration_duplicate_key\",\n            source=configuration_source(path, \"development\"),\n            line=exc.problem_mark.line + 1,\n            column=exc.problem_mark.column + 1,\n        ) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 82,
+    "scope": "DevelopmentCredentials.get_plugin",
+    "caught": "SecretNotFoundError",
+    "body": "if self.source is None:\n                raise\nreturn self.source.get_plugin(plugin_id, reference)",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 171,
+    "scope": "bind_input",
+    "caught": "(TypeError, ValueError, KeyError, AttributeError, IndexError, OSError)",
+    "body": "raise DevelopmentInputError(str(exc)) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 409,
+    "scope": "DevelopmentSession.call",
+    "caught": "TypeError",
+    "body": "raise DevelopmentInputError(str(exc)) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 451,
+    "scope": "DevelopmentSession.call",
+    "caught": "BaseException",
+    "body": "self.output.event(\"method_failed\", method=method, error=exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 466,
+    "scope": "DevelopmentSession._bind_plugin_data",
+    "caught": "(TypeError, ValueError)",
+    "body": "raise DevelopmentInputError(str(exc)) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/runtime.py",
+    "line": 565,
+    "scope": "DevelopmentSession.close",
+    "caught": "BaseException",
+    "body": "primary = exc\nself.output.event(\"cleanup_failed\", error=exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/transport.py",
+    "line": 26,
+    "scope": "_text_body",
+    "caught": "UnicodeError",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/transport.py",
+    "line": 86,
+    "scope": "FixtureTransport._body_matches",
+    "caught": "(ValueError, UnicodeError)",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/transport.py",
+    "line": 121,
+    "scope": "TraceTransport.handle_async_request",
+    "caught": "BaseException",
+    "body": "self.output.event(\"http_error\", url=str(request.url), error=exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/devtools/worker.py",
+    "line": 99,
+    "scope": "run",
+    "caught": "Exception",
+    "body": "output.event(\"operation_failed\", error=exc)\nreply(\n                        {\n                            \"ok\": False,\n                            \"exit_code\": 2 if isinstance(exc, DevelopmentInputError) else 1,\n                            \"error\": output.result(exc),\n                        }\n                    )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/worker.py",
+    "line": 108,
+    "scope": "run",
+    "caught": "BaseException",
+    "body": "output.event(\"worker_failed\", error=exc)\nreply(\n                {\n                    \"ok\": False,\n                    \"exit_code\": 2 if isinstance(exc, DevelopmentInputError) else 1,\n                    \"error\": output.result(exc),\n                }\n            )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/devtools/worker.py",
+    "line": 121,
+    "scope": "run",
+    "caught": "BaseException",
+    "body": "output.event(\"worker_cleanup_failed\", error=exc)\nreply({\"ok\": False, \"error\": output.result(exc)})",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/media/artifact_pipeline.py",
+    "line": 244,
+    "scope": "ArtifactPipeline._save_artifact",
+    "caught": "ImageDecodeError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 131,
+    "scope": "ImageProcessor._submit",
+    "caught": "BrokenProcessPool",
+    "body": "raise ImageWorkerError(\"image worker process failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 135,
+    "scope": "ImageProcessor._submit",
+    "caught": "BrokenProcessPool",
+    "body": "raise ImageWorkerError(\"image worker process failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 195,
+    "scope": "_process_image",
+    "caught": "(ConfigurationError, ImageDecodeError, ImageDimensionLimitError, UnsupportedImageFormatError)",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 197,
+    "scope": "_process_image",
+    "caught": "Exception",
+    "body": "raise ImageDecodeError(\"invalid image data\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 239,
+    "scope": "_inspect_image",
+    "caught": "ImageDimensionLimitError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 241,
+    "scope": "_inspect_image",
+    "caught": "Exception",
+    "body": "raise ImageDecodeError(\"invalid image data\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 260,
+    "scope": "_describe_image",
+    "caught": "ImageDimensionLimitError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/image_processor.py",
+    "line": 262,
+    "scope": "_describe_image",
+    "caught": "Exception",
+    "body": "raise ImageDecodeError(\"cannot determine image dimensions\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/processor_chain.py",
+    "line": 78,
+    "scope": "OperationProcessorChain.__aenter__",
+    "caught": "BaseException",
+    "body": "await self._close(primary=exc)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/processor_chain.py",
+    "line": 99,
+    "scope": "OperationProcessorChain._close",
+    "caught": "BaseException",
+    "body": "if first_error is None:\n                    first_error = exc\nif primary is not None and isinstance(exc, Exception):\n                    try:\n                        await self.logger.core(\n                            \"processor_close_failed\",\n                            module=\"processor\",\n                            plugin_id=binding.plugin_id,\n                            error=exc,\n                            debug=True,\n                        )\n                    except BaseException:\n                        pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/media/processor_chain.py",
+    "line": 111,
+    "scope": "OperationProcessorChain._close",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/models.py",
+    "line": 196,
+    "scope": "RequestResponse.set_cookies",
+    "caught": "CookieError",
+    "body": "continue",
+    "flags": [
+      "continue"
+    ]
+  },
+  {
+    "file": "src/image_downloader/models.py",
+    "line": 869,
+    "scope": "WorkflowTargetSelector.__post_init__",
+    "caught": "re.error",
+    "body": "raise ValueError(\"invalid URL regular expression\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/diagnostic_safety.py",
+    "line": 13,
+    "scope": "warn_diagnostic_failure",
+    "caught": "Exception",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/diagnostic_safety.py",
+    "line": 20,
+    "scope": "best_effort_diagnostic",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/diagnostic_safety.py",
+    "line": 27,
+    "scope": "best_effort_diagnostic_sync",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/events.py",
+    "line": 127,
+    "scope": "EventBus.emit",
+    "caught": "Exception",
+    "body": "await self._log_observer_failure(event, exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/observability/events.py",
+    "line": 189,
+    "scope": "EventBus._log_observer_failure",
+    "caught": "Exception",
+    "body": "return",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/logging.py",
+    "line": 123,
+    "scope": "_CapturedPythonLogHandler.emit",
+    "caught": "Exception",
+    "body": "return",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/logging.py",
+    "line": 237,
+    "scope": "DownloadLogger.flush_python_log_capture",
+    "caught": "queue.Empty",
+    "body": "break",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/observability/logging.py",
+    "line": 489,
+    "scope": "DownloadLogger.close",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/logging.py",
+    "line": 493,
+    "scope": "DownloadLogger.close",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/notification_delivery.py",
+    "line": 36,
+    "scope": "_normalize_diagnostic_host",
+    "caught": "ValueError",
+    "body": "if literal or ipv6_literal:\n            return \"unknown\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/notification_delivery.py",
+    "line": 41,
+    "scope": "_normalize_diagnostic_host",
+    "caught": "UnicodeError",
+    "body": "return \"unknown\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/notification_delivery.py",
+    "line": 70,
+    "scope": "_refused_domains",
+    "caught": "(HeaderParseError, ValueError, IndexError, RecursionError)",
+    "body": "domain = \"\"",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/observability/notification_delivery.py",
+    "line": 120,
+    "scope": "DesktopNotificationSender.send",
+    "caught": "ImportError",
+    "body": "raise RuntimeError(\"desktop notification requires image-downloader[notify]\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/notifications.py",
+    "line": 215,
+    "scope": "NotificationService._deliver",
+    "caught": "Exception",
+    "body": "diagnostic = _smtp_refusal_diagnostic(exc)\nerror_code = None\nif diagnostic is None:\n                await self.logger.core(\"notification_failed\", module=\"notification\", error=exc)\n            else:\n                error_code, count, domains = diagnostic\n                smtp_host = _smtp_diagnostic_host(smtp_host)\n                await self.logger.log(\n                    \"event=notification_failed module=notification \"\n                    f\"action={error_code} count={count} smtp_host={smtp_host} \"\n                    f\"refused_domains={json.dumps(domains, separators=(',', ':'))} error={safe_exception_name(exc)}\",\n                    module=\"notification\",\n                )\nif self.events is not None:\n                await self.events.emit(\n                    EventName.NOTIFICATION_FAILED,\n                    EventPayload(\n                        channel=channel,\n                        error=str(exc),\n                        error_class=type(exc).__name__,\n                        error_code=error_code,\n                    ),\n                )\nreturn False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/scope.py",
+    "line": 46,
+    "scope": "OperationDiagnosticsScope.__aexit__",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/scope.py",
+    "line": 51,
+    "scope": "OperationDiagnosticsScope.__aexit__",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/observability/scope.py",
+    "line": 59,
+    "scope": "OperationDiagnosticsScope.__aexit__",
+    "caught": "Exception",
+    "body": "warn_diagnostic_failure()",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/original_filename.py",
+    "line": 144,
+    "scope": "_decode_extended_filename",
+    "caught": "(LookupError, UnicodeDecodeError)",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/original_filename.py",
+    "line": 151,
+    "scope": "_url_filename",
+    "caught": "ValueError",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/output_lock.py",
+    "line": 38,
+    "scope": "OutputDirectoryLocks.hold",
+    "caught": "BaseException",
+    "body": "try:\n                lock.release()\n            except Exception as exc:\n                try:\n                    await self.logger.core(\n                        \"operation_failed\",\n                        module=\"storage\",\n                        action=\"output_lock_release\",\n                        error=exc,\n                        debug=True,\n                    )\n                except Exception:\n                    pass\nraise",
+    "flags": [
+      "raise",
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/output_lock.py",
+    "line": 41,
+    "scope": "OutputDirectoryLocks.hold",
+    "caught": "Exception",
+    "body": "try:\n                    await self.logger.core(\n                        \"operation_failed\",\n                        module=\"storage\",\n                        action=\"output_lock_release\",\n                        error=exc,\n                        debug=True,\n                    )\n                except Exception:\n                    pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/output_lock.py",
+    "line": 50,
+    "scope": "OutputDirectoryLocks.hold",
+    "caught": "Exception",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/output/output_writer.py",
+    "line": 66,
+    "scope": "OutputWriter._publish",
+    "caught": "BaseException",
+    "body": "await finish_task(allocation.abort())\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/builtin.py",
+    "line": 55,
+    "scope": "_automatic_referer",
+    "caught": "(httpx.InvalidURL, ValueError)",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/builtin.py",
+    "line": 81,
+    "scope": "_ImageParser.handle_starttag",
+    "caught": "ValueError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/html_encoding.py",
+    "line": 72,
+    "scope": "_decode_html",
+    "caught": "UnicodeDecodeError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_area.py",
+    "line": 37,
+    "scope": "install_area",
+    "caught": "(OSError, ValueError, TypeError)",
+    "body": "raise ConfigurationError(\"plugin install transaction area has unknown ownership\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_area.py",
+    "line": 69,
+    "scope": "transaction_records",
+    "caught": "(OSError, ValueError, TypeError)",
+    "body": "raise ConfigurationError(\"plugin install transaction metadata is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 25,
+    "scope": "warn_install_cleanup",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 129,
+    "scope": "PluginInstallTransaction._recover",
+    "caught": "BaseException",
+    "body": "if self.finished:\n                warn_install_cleanup()\n                return True",
+    "flags": [
+      "return",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 139,
+    "scope": "PluginInstallTransaction._recover",
+    "caught": "BaseException",
+    "body": "try:\n                self._phase(\"recovery_required\")\n            except BaseException:\n                pass\nwarn_install_cleanup()",
+    "flags": [
+      "pass",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 142,
+    "scope": "PluginInstallTransaction._recover",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 164,
+    "scope": "PluginInstallTransaction.publish",
+    "caught": "BaseException",
+    "body": "committed = self._recover(target, old, new)\nif not committed or not isinstance(primary, Exception):\n                raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/install_transaction.py",
+    "line": 186,
+    "scope": "PluginInstallTransaction.close",
+    "caught": "BaseException",
+    "body": "warn_install_cleanup()\nif primary is None and not isinstance(exc, Exception):\n                raise",
+    "flags": [
+      "raise",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 145,
+    "scope": "PluginDiscovery.discover",
+    "caught": "Exception",
+    "body": "diagnostics.append(\n                    PluginDiagnostic(directory.name, str(directory), False, f\"{type(exc).__name__}: {exc}\")\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 208,
+    "scope": "PluginManifestVerifier.verify",
+    "caught": "Exception",
+    "body": "if self.mode == \"warn\" and isinstance(exc, PluginError):\n                    try:\n                        hashes = _verified_plugin_tree(manifest)\n                        records.append(_bind_record_sources(_record_with_settings(manifest, None), hashes))\n                        diagnostics.append(\n                            PluginDiagnostic(manifest.id, str(candidate.directory), True, str(exc), True)\n                        )\n                        continue\n                    except Exception as nested:\n                        exc = nested\ndiagnostics.append(\n                    PluginDiagnostic(manifest.id, str(candidate.directory), False, f\"{type(exc).__name__}: {exc}\")\n                )",
+    "flags": [
+      "continue"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 217,
+    "scope": "PluginManifestVerifier.verify",
+    "caught": "Exception",
+    "body": "exc = nested",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 245,
+    "scope": "PluginManifestVerifier._load_catalog",
+    "caught": "ConfigurationError",
+    "body": "if self.mode == \"strict\":\n                raise\ndiagnostics.append(PluginDiagnostic(\"catalog\", str(path), True, str(exc), True))\nreturn None",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 337,
+    "scope": "PluginClassLoader._import_class",
+    "caught": "PluginError",
+    "body": "self._remove_namespace(namespace)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 340,
+    "scope": "PluginClassLoader._import_class",
+    "caught": "Exception",
+    "body": "self._remove_namespace(namespace)\nraise PluginError(\"plugin entry import failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 343,
+    "scope": "PluginClassLoader._import_class",
+    "caught": "BaseException",
+    "body": "self._remove_namespace(namespace)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 404,
+    "scope": "PluginClassLoader.construct",
+    "caught": "PluginError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/lifecycle.py",
+    "line": 406,
+    "scope": "PluginClassLoader.construct",
+    "caught": "Exception",
+    "body": "raise PluginError(\"plugin construction failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/management.py",
+    "line": 177,
+    "scope": "_installed_plugin_target",
+    "caught": "PluginError",
+    "body": "continue",
+    "flags": [
+      "continue"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/management.py",
+    "line": 266,
+    "scope": "install_plugin",
+    "caught": "BaseException",
+    "body": "primary = exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/management.py",
+    "line": 275,
+    "scope": "install_plugin",
+    "caught": "BaseException",
+    "body": "if primary is None:\n                raise\nwarn_install_cleanup()",
+    "flags": [
+      "raise",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/management.py",
+    "line": 296,
+    "scope": "_installed_directories",
+    "caught": "PluginError",
+    "body": "continue",
+    "flags": [
+      "continue"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/management.py",
+    "line": 325,
+    "scope": "uninstall_plugin",
+    "caught": "Exception",
+    "body": "removed = temporary_root / \"removed\" if temporary_root is not None else None\nif target is not None and removed is not None and removed.exists():\n                removed.replace(target)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_catalog.py",
+    "line": 130,
+    "scope": "PluginCatalog.load",
+    "caught": "(OSError, UnicodeDecodeError, TypeError, ValueError, KeyError, json.JSONDecodeError, InvalidVersion)",
+    "body": "raise ConfigurationError(\"plugin catalog is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_files.py",
+    "line": 28,
+    "scope": "_is_link",
+    "caught": "OSError",
+    "body": "raise PluginError(f\"cannot inspect plugin path: {path}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_files.py",
+    "line": 44,
+    "scope": "_read_json",
+    "caught": "(OSError, UnicodeDecodeError, json.JSONDecodeError)",
+    "body": "raise PluginError(\"plugin JSON is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 105,
+    "scope": "PluginInvoker._invoke_async",
+    "caught": "ImageDownloaderError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 107,
+    "scope": "PluginInvoker._invoke_async",
+    "caught": "Exception",
+    "body": "raise self._error(hook, \"plugin hook failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 113,
+    "scope": "PluginInvoker._invoke_sync",
+    "caught": "ImageDownloaderError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 115,
+    "scope": "PluginInvoker._invoke_sync",
+    "caught": "Exception",
+    "body": "raise self._error(hook, \"plugin hook failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 397,
+    "scope": "PluginInvoker.cleanup_after_use",
+    "caught": "ImageDownloaderError",
+    "body": "raise self._error(hook, \"plugin hook failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_invoker.py",
+    "line": 399,
+    "scope": "PluginInvoker.cleanup_after_use",
+    "caught": "Exception",
+    "body": "raise self._error(hook, \"plugin hook failed\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_manifest.py",
+    "line": 177,
+    "scope": "_validate_manifest",
+    "caught": "InvalidVersion",
+    "body": "raise PluginError(\"manifest version is not PEP 440\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_manifest.py",
+    "line": 197,
+    "scope": "_validate_manifest",
+    "caught": "(TypeError, ValueError)",
+    "body": "raise PluginError(\"manifest public key is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_manifest.py",
+    "line": 203,
+    "scope": "_validate_manifest",
+    "caught": "(TypeError, ValueError)",
+    "body": "raise PluginError(\"manifest signature is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_manifest.py",
+    "line": 265,
+    "scope": "read_manifest",
+    "caught": "ConfigurationError",
+    "body": "raise PluginError(str(exc)) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_manifest.py",
+    "line": 285,
+    "scope": "author_settings",
+    "caught": "(OSError, UnicodeDecodeError, yaml.YAMLError)",
+    "body": "raise PluginError(\"plugin author YAML is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_validation.py",
+    "line": 42,
+    "scope": "validate_plugin_data",
+    "caught": "(TypeError, ValueError, RecursionError)",
+    "body": "raise plugin_error(plugin_id, hook, \"invalid structured plugin data\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_validation.py",
+    "line": 87,
+    "scope": "validate_publication",
+    "caught": "(TypeError, ValueError, AttributeError)",
+    "body": "raise plugin_error(plugin_id, hook, \"inspect returned invalid publication fields\") from exc",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/plugin_verification.py",
+    "line": 79,
+    "scope": "verify_plugin_signature",
+    "caught": "(TypeError, ValueError, InvalidSignature)",
+    "body": "raise PluginError(\"plugin signature is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 256,
+    "scope": "PluginRuntime.effective_download_policy",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(f\"runtime download policy override for {record.id} is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 276,
+    "scope": "PluginRuntime.effective_connections",
+    "caught": "ConfigurationError",
+    "body": "diagnostic = diagnostic_for(exc)\nif diagnostic is not None:\n                details = dict(diagnostic.details)\n                kind = str(details.pop(\"kind\"))\n                details.update(plugin_id=record.id)\n                details[\"field\"] = \"plugin_settings.\" + record.id + \".\" + str(details.get(\"field\", \"host_groups\"))\n                if \"reference_field\" in details:\n                    details[\"reference_field\"] = \"plugin_settings.\" + record.id + \".\" + str(details[\"reference_field\"])\n                raise configuration_error(diagnostic.message, kind, **details) from exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 287,
+    "scope": "PluginRuntime.effective_connections",
+    "caught": "ValidationError",
+    "body": "issue = exc.errors(include_input=False, include_url=False)[0]\nissue[\"loc\"] = (\"plugin_settings\", record.id, *issue[\"loc\"])\nraise validation_diagnostic(issue) from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 291,
+    "scope": "PluginRuntime.effective_connections",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(f\"authentication/endpoints configuration for {record.id} is invalid\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 388,
+    "scope": "PluginRuntime.prepare",
+    "caught": "Exception",
+    "body": "self.loader.unload(record)\nremaining = {name: item for name, item in self.records.items() if name != record.id}\nself.registry = PluginRegistry(remaining, catalog=self.catalog)\nself.diagnostics.append(\n                    PluginDiagnostic(record.id, str(record.manifest.directory), False, f\"{type(exc).__name__}: {exc}\")\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/plugins/runtime.py",
+    "line": 410,
+    "scope": "PluginRuntime.doctor_validate",
+    "caught": "Exception",
+    "body": "self.diagnostics.append(\n                    PluginDiagnostic(record.id, str(record.manifest.directory), False, f\"{type(exc).__name__}: {exc}\")\n                )",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/plugins/source_loader.py",
+    "line": 31,
+    "scope": "_SourceContext.check_directory",
+    "caught": "(ValueError, ConfigurationError)",
+    "body": "raise PluginError(\"plugin import directory is unsafe\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/plugins/source_loader.py",
+    "line": 58,
+    "scope": "_SourceContext.read_source",
+    "caught": "(OSError, ValueError)",
+    "body": "raise PluginError(\"plugin source cannot be read safely\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/privacy/log_safety.py",
+    "line": 84,
+    "scope": "safe_url",
+    "caught": "ValueError",
+    "body": "port = \"\"",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/privacy/log_safety.py",
+    "line": 100,
+    "scope": "safe_url",
+    "caught": "Exception",
+    "body": "return \"[REDACTED]\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/privacy/log_safety.py",
+    "line": 127,
+    "scope": "safe_locator",
+    "caught": "Exception",
+    "body": "return \"locator:[REDACTED]\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/privacy/log_safety.py",
+    "line": 137,
+    "scope": "safe_relative_path",
+    "caught": "(OSError, ValueError)",
+    "body": "return \"[REDACTED]\"",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/_path_limits.py",
+    "line": 51,
+    "scope": "_nearest_parent",
+    "caught": "(OSError, ValueError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/_path_limits.py",
+    "line": 102,
+    "scope": "_component_limit",
+    "caught": "(OSError, ValueError, AttributeError)",
+    "body": "maximum = 255",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/_path_limits.py",
+    "line": 135,
+    "scope": "_path_diagnostic",
+    "caught": "(OSError, ValueError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/_path_limits.py",
+    "line": 148,
+    "scope": "_path_errors",
+    "caught": "(OSError, ValueError)",
+    "body": "diagnosed = _path_diagnostic(path, error, creating=creating)\nif diagnosed is not None:\n            raise diagnosed from error\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 66,
+    "scope": "_validate_state",
+    "caught": "(ValueError, TypeError, KeyError, AttributeError, RecursionError)",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.LOCAL_STATE) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 95,
+    "scope": "import_chrome",
+    "caught": "FileNotFoundError",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.SOURCE_MISSING) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 97,
+    "scope": "import_chrome",
+    "caught": "PermissionError",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.SOURCE_ACCESS) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 99,
+    "scope": "import_chrome",
+    "caught": "VerificationFileChangedError",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.SOURCE_CHANGED) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 101,
+    "scope": "import_chrome",
+    "caught": "(ConfigurationError, StorageSafetyError)",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.SOURCE_UNSAFE) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 103,
+    "scope": "import_chrome",
+    "caught": "OSError",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.SOURCE_IO) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 113,
+    "scope": "_load",
+    "caught": "ImportError",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.DEPENDENCY_MISSING) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 115,
+    "scope": "_load",
+    "caught": "Exception",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.DEPENDENCY_INIT) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/browser_cookies.py",
+    "line": 124,
+    "scope": "_load",
+    "caught": "Exception",
+    "body": "raise ChromeCookieImportError(ChromeImportFailure.LOADER) from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookie_selection.py",
+    "line": 25,
+    "scope": "BrowserCookieSelection.for_host",
+    "caught": "ValueError",
+    "body": "boundary = None",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/cookie_selection.py",
+    "line": 35,
+    "scope": "BrowserCookieSelection.accepts",
+    "caught": "ConfigurationError",
+    "body": "return False",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 70,
+    "scope": "CookieStore._load_unlocked",
+    "caught": "AuthenticationError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 72,
+    "scope": "CookieStore._load_unlocked",
+    "caught": "(OSError, ValueError, TypeError, RecursionError, json.JSONDecodeError, InvalidTag)",
+    "body": "raise AuthenticationError(\"encrypted cookie file cannot be decrypted\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 84,
+    "scope": "CookieStore._save_unlocked",
+    "caught": "AuthenticationError",
+    "body": "raise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 86,
+    "scope": "CookieStore._save_unlocked",
+    "caught": "OSError",
+    "body": "raise AuthenticationError(\"could not persist encrypted cookie file\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 97,
+    "scope": "CookieStore.export_file",
+    "caught": "OSError",
+    "body": "raise AuthenticationError(\"could not write cookie export\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 106,
+    "scope": "CookieStore.import_file",
+    "caught": "OSError",
+    "body": "raise StorageError(\"could not read cookie import\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 112,
+    "scope": "CookieStore.import_file",
+    "caught": "(ValueError, TypeError, RecursionError, json.JSONDecodeError, InvalidTag)",
+    "body": "raise AuthenticationError(\"cookie import cannot be decrypted\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 140,
+    "scope": "CookieStore._discover_browser",
+    "caught": "ImportError",
+    "body": "raise AuthenticationError(\"browser cookie import requires browser-cookie3\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/cookies.py",
+    "line": 226,
+    "scope": "_normalize_browser_cookies",
+    "caught": "(ValueError, TypeError, AttributeError, OverflowError, RecursionError)",
+    "body": "raise AuthenticationError(\"browser cookie data is invalid\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 167,
+    "scope": "FileSystem._write_bytes_atomic",
+    "caught": "BaseException",
+    "body": "if owns_temporary:\n                try:\n                    _remove_temporary(temporary)\n                except BaseException:\n                    pass\nraise",
+    "flags": [
+      "raise",
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 171,
+    "scope": "FileSystem._write_bytes_atomic",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 195,
+    "scope": "FileSystem.open_text_append",
+    "caught": "Exception",
+    "body": "os.close(descriptor)\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 224,
+    "scope": "FileSystem._assert_safe_ancestors",
+    "caught": "ValueError",
+    "body": "raise StorageSafetyError(\"storage path escapes root\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 253,
+    "scope": "FileSystem._lstat",
+    "caught": "FileNotFoundError",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 281,
+    "scope": "_remove_temporary",
+    "caught": "FileNotFoundError",
+    "body": "removed = True\nbreak",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 284,
+    "scope": "_remove_temporary",
+    "caught": "(OSError, ValueError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 286,
+    "scope": "_remove_temporary",
+    "caught": "BaseException",
+    "body": "interruption = exc",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 305,
+    "scope": "atomic_write",
+    "caught": "Exception",
+    "body": "try:\n            os.unlink(temporary)\n        except (OSError, ValueError):\n            pass\nraise",
+    "flags": [
+      "raise",
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/filesystem.py",
+    "line": 308,
+    "scope": "atomic_write",
+    "caught": "(OSError, ValueError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 36,
+    "scope": "_warn_cleanup_failure",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 70,
+    "scope": "_file_state",
+    "caught": "FileNotFoundError",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 92,
+    "scope": "_windows_crt",
+    "caught": "(OSError, AttributeError)",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 112,
+    "scope": "_open_existing_append",
+    "caught": "OSError",
+    "body": "if error.errno == errno.EACCES and library is not None and _windows_open_error(library) == 32:\n            raise _LockOpenError(error) from error\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 127,
+    "scope": "_remove_owned_temporary",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"temporary\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 159,
+    "scope": "_publish_windows_lock_file",
+    "caught": "FileExistsError",
+    "body": "if _file_state(path) is None:\n                raise FileNotFoundError(errno.ENOENT, \"published lock file disappeared\") from None",
+    "flags": [
+      "raise",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 169,
+    "scope": "_publish_windows_lock_file",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"stream\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 174,
+    "scope": "_publish_windows_lock_file",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"descriptor\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 208,
+    "scope": "_WindowsLockBackend.try_acquire",
+    "caught": "OSError",
+    "body": "if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:\n                return False\nraise",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 227,
+    "scope": "_PosixLockBackend.try_acquire",
+    "caught": "OSError",
+    "body": "if exc.errno in {errno.EACCES, errno.EAGAIN}:\n                return False\nraise",
+    "flags": [
+      "raise",
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 269,
+    "scope": "InterProcessFileLock.acquire",
+    "caught": "BaseException",
+    "body": "if stream is not None:\n                self._abort_acquisition(stream, acquired=acquired)\nif isinstance(exc, OSError):\n                raise InterProcessLockError(f\"cannot acquire inter-process file lock: {self.path}\") from exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 293,
+    "scope": "InterProcessFileLock.acquire_async",
+    "caught": "BaseException",
+    "body": "if stream is not None:\n                self._abort_acquisition(stream, acquired=acquired)\nif isinstance(exc, OSError):\n                raise InterProcessLockError(f\"cannot acquire inter-process file lock: {self.path}\") from exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 307,
+    "scope": "InterProcessFileLock.release",
+    "caught": "BaseException",
+    "body": "try:\n                stream.close()\n            except BaseException:\n                _warn_cleanup_failure(\"stream\")\nif isinstance(exc, OSError):\n                raise InterProcessLockError(f\"cannot release inter-process file lock: {self.path}\") from exc\nraise",
+    "flags": [
+      "raise",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 310,
+    "scope": "InterProcessFileLock.release",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"stream\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 328,
+    "scope": "InterProcessFileLock._open_for_acquisition",
+    "caught": "_LockOpenError",
+    "body": "retry = failure.retry\nprimary = failure.cause",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 336,
+    "scope": "InterProcessFileLock._open_for_acquisition",
+    "caught": "(OSError, _LockOpenError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 344,
+    "scope": "InterProcessFileLock._open_for_acquisition_async",
+    "caught": "_LockOpenError",
+    "body": "retry = failure.retry\nprimary = failure.cause",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 352,
+    "scope": "InterProcessFileLock._open_for_acquisition_async",
+    "caught": "(OSError, _LockOpenError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 378,
+    "scope": "InterProcessFileLock._open_verified_windows_stream",
+    "caught": "_LockOpenError",
+    "body": "retry = partial(self._open_verified_windows_stream, path, parent_state, expected)\nraise _LockOpenError(failure.cause, retry) from failure.cause",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 388,
+    "scope": "InterProcessFileLock._open_verified_windows_stream",
+    "caught": "BaseException",
+    "body": "try:\n                stream.close()\n            except BaseException:\n                _warn_cleanup_failure(\"stream\")\nraise",
+    "flags": [
+      "raise",
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 391,
+    "scope": "InterProcessFileLock._open_verified_windows_stream",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"stream\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 400,
+    "scope": "InterProcessFileLock._abort_acquisition",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"unlock\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/interprocess_lock.py",
+    "line": 404,
+    "scope": "InterProcessFileLock._abort_acquisition",
+    "caught": "BaseException",
+    "body": "_warn_cleanup_failure(\"stream\")",
+    "flags": [
+      "warn_"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 41,
+    "scope": "canonical_path",
+    "caught": "FileNotFoundError",
+    "body": "break",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 43,
+    "scope": "canonical_path",
+    "caught": "OSError",
+    "body": "raise ConfigurationError(f\"could not inspect {label}: {path}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 57,
+    "scope": "existing_regular_file",
+    "caught": "FileNotFoundError",
+    "body": "if required:\n            raise ConfigurationError(f\"{label} not found: {path}\") from None\nreturn None",
+    "flags": [
+      "raise",
+      "return",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 61,
+    "scope": "existing_regular_file",
+    "caught": "OSError",
+    "body": "raise ConfigurationError(f\"could not inspect {label}: {path}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 73,
+    "scope": "existing_directory",
+    "caught": "FileNotFoundError",
+    "body": "if required:\n            raise ConfigurationError(f\"{label} not found: {path}\") from None\nreturn resolved",
+    "flags": [
+      "raise",
+      "return",
+      "from None"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/path_safety.py",
+    "line": 77,
+    "scope": "existing_directory",
+    "caught": "OSError",
+    "body": "raise ConfigurationError(f\"could not inspect {label}: {path}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/reading.py",
+    "line": 41,
+    "scope": "has_missing_ancestor",
+    "caught": "FileNotFoundError",
+    "body": "return True",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/reading.py",
+    "line": 43,
+    "scope": "has_missing_ancestor",
+    "caught": "(OSError, StorageSafetyError)",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/reading.py",
+    "line": 66,
+    "scope": "stable_file",
+    "caught": "FileNotFoundError",
+    "body": "raise VerificationFileChangedError(\"file disappeared during verification\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/state.py",
+    "line": 149,
+    "scope": "UpdateState._read",
+    "caught": "(OSError, UnicodeDecodeError, json.JSONDecodeError)",
+    "body": "raise UpdateStateError(\"update state cannot be read\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/transactions.py",
+    "line": 33,
+    "scope": "capture_result",
+    "caught": "BaseException",
+    "body": "return TaskSettlement(None, error, None)",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/transactions.py",
+    "line": 44,
+    "scope": "settle_task",
+    "caught": "asyncio.CancelledError",
+    "body": "cancellation = exc",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/transactions.py",
+    "line": 46,
+    "scope": "settle_task",
+    "caught": "BaseException",
+    "body": "if task.done() and not task.cancelled() and task.exception() is exc:\n                break\nif interruption is None:\n                interruption = exc",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/transactions.py",
+    "line": 53,
+    "scope": "settle_task",
+    "caught": "BaseException",
+    "body": "return TaskSettlement(None, error, cancellation, interruption)",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow.py",
+    "line": 85,
+    "scope": "WorkflowState.read_feeds",
+    "caught": "(ValueError, OverflowError)",
+    "body": "raise UpdateStateError(\"workflow state has an invalid timestamp\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow.py",
+    "line": 95,
+    "scope": "WorkflowState._read",
+    "caught": "(OSError, UnicodeDecodeError, ValueError, TypeError, KeyError)",
+    "body": "raise UpdateStateError(\"workflow state has an invalid schema or cannot be read\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_history.py",
+    "line": 112,
+    "scope": "_cutoff",
+    "caught": "OverflowError",
+    "body": "return datetime.min.replace(tzinfo=UTC)",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_history.py",
+    "line": 146,
+    "scope": "WorkflowHistoryStore._read",
+    "caught": "(OSError, ValueError, TypeError, KeyError, OverflowError)",
+    "body": "raise UpdateStateError(\"workflow history has an invalid schema or cannot be read\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_history.py",
+    "line": 176,
+    "scope": "WorkflowHistoryStore._write",
+    "caught": "OSError",
+    "body": "raise UpdateStateError(\"workflow history cannot be saved\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_logging.py",
+    "line": 88,
+    "scope": "WorkflowLogWriter.start",
+    "caught": "Exception",
+    "body": "self._failed(kind)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_logging.py",
+    "line": 100,
+    "scope": "WorkflowLogWriter._failed",
+    "caught": "Exception",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_logging.py",
+    "line": 130,
+    "scope": "WorkflowLogWriter.event",
+    "caught": "Exception",
+    "body": "self._failed(kind)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_logging.py",
+    "line": 159,
+    "scope": "WorkflowLogWriter.plan",
+    "caught": "Exception",
+    "body": "raise WorkflowPlanLogError() from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/storage/workflow_targets.py",
+    "line": 33,
+    "scope": "_validate_timestamp",
+    "caught": "(ValueError, OverflowError)",
+    "body": "raise UpdateStateError(\"workflow state has an invalid timestamp\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/auth.py",
+    "line": 301,
+    "scope": "OperationAuthSession._renew",
+    "caught": "CredentialAccessDeniedError",
+    "body": "if action != \"initialize\":\n                    raise\nlease = None",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/auth.py",
+    "line": 355,
+    "scope": "OperationAuthSession._run",
+    "caught": "BaseException",
+    "body": "if not isinstance(exc, asyncio.CancelledError):\n                self._failure = exc\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/endpoint_rules.py",
+    "line": 45,
+    "scope": "expand_connections",
+    "caught": "HostGroupError",
+    "body": "raise host_group_diagnostic(exc, reference_field=\"endpoints.<endpoint>.origin\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/endpoint_rules.py",
+    "line": 47,
+    "scope": "expand_connections",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(f\"endpoints.{name}.origin: {exc}\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/endpoint_rules.py",
+    "line": 52,
+    "scope": "expand_connections",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(\"conflicting expanded endpoint authentication declarations\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 242,
+    "scope": "RequestGateway._transport",
+    "caught": "httpx.TransportError",
+    "body": "last_error = exc\nawait self._log(\n                    \"request_retry\",\n                    module=\"http\",\n                    url=spec.url,\n                    method=spec.method,\n                    attempt=attempt + 1,\n                    error=exc,\n                    plugin_id=plugin_id,\n                )\nif attempt + 1 == attempts:\n                    raise HttpTransportError(\"HTTP transport failed after configured attempts\") from exc",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 290,
+    "scope": "RequestGateway._once",
+    "caught": "RedirectPolicyError",
+    "body": "if exc.request_url is None:\n                            exc.request_url = str(response.url)\n                            exc.response_url = str(response.url)\nif exc.redirect_url is None:\n                            exc.redirect_url = str(next_request.url)\nif exc.http_status is None:\n                            exc.http_status = response.status_code\nraise",
+    "flags": [
+      "raise"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 393,
+    "scope": "RequestGateway._read_response",
+    "caught": "ValueError",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 421,
+    "scope": "RequestGateway._retry_after",
+    "caught": "ValueError",
+    "body": "try:\n                target = parsedate_to_datetime(value)\n                if target.tzinfo is None:\n                    target = target.replace(tzinfo=UTC)\n                return max(0.0, (target - datetime.now(UTC)).total_seconds())\n            except (TypeError, ValueError, OverflowError):\n                return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 427,
+    "scope": "RequestGateway._retry_after",
+    "caught": "(TypeError, ValueError, OverflowError)",
+    "body": "return None",
+    "flags": [
+      "return"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 467,
+    "scope": "RequestGateway.close",
+    "caught": "BaseException",
+    "body": "failures.append(exc)",
+    "flags": []
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 486,
+    "scope": "closing_gateway",
+    "caught": "BaseException",
+    "body": "try:\n            await gateway.close()\n        except BaseException:\n            # Detached sessions must not persist logs or expose exception text.\n            try:\n                print(\"warning: HTTP session cleanup failed; original failure is unchanged\", file=sys.stderr)\n            except BaseException:\n                pass\nraise",
+    "flags": [
+      "raise",
+      "pass",
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 489,
+    "scope": "closing_gateway",
+    "caught": "BaseException",
+    "body": "try:\n                print(\"warning: HTTP session cleanup failed; original failure is unchanged\", file=sys.stderr)\n            except BaseException:\n                pass",
+    "flags": [
+      "pass",
+      "warning"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/gateway.py",
+    "line": 493,
+    "scope": "closing_gateway",
+    "caught": "BaseException",
+    "body": "pass",
+    "flags": [
+      "pass"
+    ]
+  },
+  {
+    "file": "src/image_downloader/transport/metadata.py",
+    "line": 50,
+    "scope": "_request_origin",
+    "caught": "ValueError",
+    "body": "raise ConfigurationError(\"request URL contains an invalid port\") from exc",
+    "flags": [
+      "raise"
+    ]
+  }
+]

@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path, PurePath
 from typing import TextIO
 
+from .._diagnostic import classified
 from ..exceptions import StorageSafetyError
 from ._path_limits import _component_limit, _path_errors
 
@@ -54,7 +55,9 @@ class FileSystem:
 
     def __init__(self, root: Path) -> None:
         if not root.is_absolute():
-            raise ValueError("FileSystem root must be absolute")
+            raise classified(
+                ValueError("FileSystem root must be absolute"), "core_constraint_94c591bb7d84", phase="storage"
+            )
         self.root = root
 
     def ensure_directory(self, relative: str | Path = Path(".")) -> Path:
@@ -117,17 +120,29 @@ class FileSystem:
 
     def read_bytes_bounded(self, relative: str | Path, limit: int) -> bytes:
         if limit < 0:
-            raise ValueError("byte limit must be non-negative")
+            raise classified(
+                ValueError("byte limit must be non-negative"), "core_constraint_3a01c87e6af6", phase="storage"
+            )
         path = self._prepare_file(relative, create_parent=False)
         before = self._require_regular_file(path)
         with path.open("rb") as stream:
             if not self._same_state(os.fstat(stream.fileno()), before):
-                raise StorageSafetyError("storage file changed before read")
+                raise classified(
+                    StorageSafetyError("storage file changed before read"),
+                    "core_storage_file_changed_before_read_eb368fa1",
+                    {},
+                    phase="storage",
+                )
             value = stream.read(limit + 1)
         self._assert_safe_ancestors(path.parent)
         self._assert_same(path, before)
         if len(value) > limit:
-            raise StorageSafetyError("additional file exceeds the configured size limit")
+            raise classified(
+                StorageSafetyError("additional file exceeds the configured size limit"),
+                "core_additional_file_exceeds_the_configured_size_limit_e3c389fd",
+                {},
+                phase="storage",
+            )
         return value
 
     def write_bytes_atomic(self, relative: str | Path, data: bytes) -> Path:
@@ -144,7 +159,12 @@ class FileSystem:
             self._assert_regular(path, existing)
         parent_state = self._lstat(path.parent)
         if parent_state is None:
-            raise StorageSafetyError("storage parent disappeared during write")
+            raise classified(
+                StorageSafetyError("storage parent disappeared during write"),
+                "core_storage_parent_disappeared_during_write_6eb5b499",
+                {},
+                phase="storage",
+            )
         with _path_errors(path.parent / ".id-temporary", creating=True):
             fd, temporary = tempfile.mkstemp(prefix=".id-", dir=path.parent)
         owns_temporary = True
@@ -172,7 +192,12 @@ class FileSystem:
                     pass  # Preserve the write failure even if cleanup is interrupted.
             raise
         if owns_temporary and not _remove_temporary(temporary):
-            raise StorageSafetyError("file was published but its temporary link could not be removed")
+            raise classified(
+                StorageSafetyError("file was published but its temporary link could not be removed"),
+                "core_file_was_published_but_its_temporary_link_could_not_be__c922ae5d",
+                {},
+                phase="storage",
+            )
         return path
 
     def open_text_append(self, relative: str | Path, *, encoding: str = "utf-8", newline: str = "") -> TextIO:
@@ -182,7 +207,12 @@ class FileSystem:
             self._assert_regular(path, existing)
         parent_state = self._lstat(path.parent)
         if parent_state is None:
-            raise StorageSafetyError("storage parent disappeared during append")
+            raise classified(
+                StorageSafetyError("storage parent disappeared during append"),
+                "core_storage_parent_disappeared_during_append_a5b23de2",
+                {},
+                phase="storage",
+            )
         with _path_errors(path, creating=True):
             descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
         try:
@@ -190,7 +220,12 @@ class FileSystem:
             opened = os.fstat(descriptor)
             current = self._lstat(path)
             if current is None or not self._same_state(opened, current) or self._is_unsafe(current):
-                raise StorageSafetyError("storage file changed during append")
+                raise classified(
+                    StorageSafetyError("storage file changed during append"),
+                    "core_storage_file_changed_during_append_284d75a7",
+                    {},
+                    phase="storage",
+                )
             return os.fdopen(descriptor, "a", encoding=encoding, newline=newline)
         except Exception:
             os.close(descriptor)
@@ -209,20 +244,40 @@ class FileSystem:
         candidate = PurePath(relative)
         if candidate.is_absolute() or any(part in {"", ".", ".."} for part in candidate.parts):
             if not (allow_empty and candidate.parts in {(), (".",)}):
-                raise StorageSafetyError("storage path must be a non-empty relative path")
+                raise classified(
+                    StorageSafetyError("storage path must be a non-empty relative path"),
+                    "core_storage_path_must_be_a_non_empty_relative_path_52ddd124",
+                    {},
+                    phase="storage",
+                )
         parts = tuple(part for part in candidate.parts if part != ".")
         if not parts and not allow_empty:
-            raise StorageSafetyError("storage path must be a non-empty relative path")
+            raise classified(
+                StorageSafetyError("storage path must be a non-empty relative path"),
+                "core_storage_path_must_be_a_non_empty_relative_path_52ddd124",
+                {},
+                phase="storage",
+            )
         for part in parts:
             if safe_name(part) != part:
-                raise StorageSafetyError("storage path contains an unsafe component")
+                raise classified(
+                    StorageSafetyError("storage path contains an unsafe component"),
+                    "core_storage_path_contains_an_unsafe_component_b5d7f7e8",
+                    {},
+                    phase="storage",
+                )
         return parts
 
     def _assert_safe_ancestors(self, path: Path) -> None:
         try:
             relative = path.relative_to(self.root)
         except ValueError as exc:
-            raise StorageSafetyError("storage path escapes root") from exc
+            raise classified(
+                StorageSafetyError("storage path escapes root"),
+                "core_storage_path_escapes_root_285ed987",
+                {},
+                phase="storage",
+            ) from exc
         self._assert_directory(self.root)
         current = self.root
         for part in relative.parts:
@@ -239,11 +294,21 @@ class FileSystem:
     def _assert_directory(self, path: Path) -> None:
         state = self._lstat(path)
         if state is None or self._is_unsafe(state) or not stat.S_ISDIR(state.st_mode):
-            raise StorageSafetyError(f"storage directory is unsafe: {path}")
+            raise classified(
+                StorageSafetyError(f"storage directory is unsafe: {path}"),
+                "core_storage_directory_is_unsafe_a120e875",
+                {},
+                phase="storage",
+            )
 
     def _assert_regular(self, path: Path, state: os.stat_result) -> None:
         if self._is_unsafe(state) or not stat.S_ISREG(state.st_mode) or getattr(state, "st_nlink", 1) != 1:
-            raise StorageSafetyError(f"storage file is unsafe: {path}")
+            raise classified(
+                StorageSafetyError(f"storage file is unsafe: {path}"),
+                "core_storage_file_is_unsafe_f24a2976",
+                {},
+                phase="storage",
+            )
 
     @staticmethod
     def _lstat(path: Path) -> os.stat_result | None:
@@ -262,7 +327,12 @@ class FileSystem:
     def _assert_same(self, path: Path, expected: os.stat_result) -> None:
         current = self._lstat(path)
         if current is None or not self._same_state(current, expected) or self._is_unsafe(current):
-            raise StorageSafetyError("storage path changed during operation")
+            raise classified(
+                StorageSafetyError("storage path changed during operation"),
+                "core_storage_path_changed_during_operation_8ca26130",
+                {},
+                phase="storage",
+            )
 
     @staticmethod
     def _same_state(left: os.stat_result, right: os.stat_result) -> bool:

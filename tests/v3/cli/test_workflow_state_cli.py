@@ -91,7 +91,7 @@ def test_corrupt_history_returns_one_and_is_untouched(tmp_path, capsys):
     config_path, config = configuration(tmp_path)
     path = resolve_paths(config)["state"] / "workflow-history.json"
     path.parent.mkdir(parents=True)
-    path.write_text('{"schema_version":2,"runs":[]}', encoding="utf-8")
+    path.write_text('{"schema_version":99,"runs":[]}', encoding="utf-8")
     before = path.read_bytes()
     assert main(["--config", str(config_path), "state", "workflow", "history", "--json"]) == 1
     json.loads(capsys.readouterr().out)["execution"]["result"]

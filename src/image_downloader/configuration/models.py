@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from .._diagnostic import classified
 from .._numeric import _is_finite
 from ..immutable import freeze_json, thaw_json
 from ..output.format_tokens import has_invalid_plugin_token
@@ -30,7 +31,7 @@ from ..privacy.sensitive_values import is_sensitive_field_name
 def _strict_finite_number(value: object) -> float | int:
     """Accept YAML numeric scalars, but never bools, strings, NaN, or infinity."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not _is_finite(value):
-        raise ValueError("must be a finite number")
+        raise classified(ValueError("must be a finite number"), "core_constraint_d6ad2c6acd50", phase="configuration")
     return value
 
 
@@ -52,7 +53,11 @@ class Profile(StrictModel):
     @classmethod
     def safe_name(cls, value: str) -> str:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
-            raise ValueError("must contain only letters, numbers, '_' or '-'")
+            raise classified(
+                ValueError("must contain only letters, numbers, '_' or '-'"),
+                "core_constraint_fa30904c1f1c",
+                phase="configuration",
+            )
         return value
 
 
@@ -77,15 +82,27 @@ class Output(StrictModel):
             None,
         )
         if legacy is not None:
-            raise ValueError(
-                f"output format cannot contain {legacy}; use explicit content, chapter, or image tokens instead"
+            raise classified(
+                ValueError(
+                    f"output format cannot contain {legacy}; use explicit content, chapter, or image tokens instead"
+                ),
+                "core_constraint_db15c1a91552",
+                phase="configuration",
             )
         if has_invalid_plugin_token(self.directory_format) or has_invalid_plugin_token(self.filename_format):
-            raise ValueError("output format contains an invalid %PLUGIN[...]% token")
+            raise classified(
+                ValueError("output format contains an invalid %PLUGIN[...]% token"),
+                "core_constraint_878427cdc11d",
+                phase="configuration",
+            )
         if _IMAGE_INDEX_TOKEN in self.directory_format or any(
             token in self.directory_format for token in _IMAGE_FILENAME_TOKENS
         ):
-            raise ValueError("output.directory_format cannot contain image-only tokens")
+            raise classified(
+                ValueError("output.directory_format cannot contain image-only tokens"),
+                "core_constraint_7df4b82c9956",
+                phase="configuration",
+            )
         return self
 
 
@@ -117,7 +134,11 @@ class Logging(StrictModel):
                 or is_sensitive_field_name(name)
                 or name in names
             ):
-                raise ValueError("safe parameter names are invalid")
+                raise classified(
+                    ValueError("safe parameter names are invalid"),
+                    "core_constraint_b44a5d3a6908",
+                    phase="configuration",
+                )
             names.append(name)
         return tuple(names)
 
@@ -146,13 +167,21 @@ class Network(StrictModel):
     @model_validator(mode="after")
     def coherent_limits(self) -> Network:
         if self.pool_max_idle_connections > self.pool_max_connections:
-            raise ValueError("pool_max_idle_connections must not exceed pool_max_connections")
+            raise classified(
+                ValueError("pool_max_idle_connections must not exceed pool_max_connections"),
+                "core_constraint_e814372c50cb",
+                phase="configuration",
+            )
         for name, value in (
             ("origin_request_concurrency", self.origin_request_concurrency),
             ("registrable_domain_request_concurrency", self.registrable_domain_request_concurrency),
         ):
             if value is not None and value > self.request_concurrency:
-                raise ValueError(f"{name} must not exceed request_concurrency")
+                raise classified(
+                    ValueError(f"{name} must not exceed request_concurrency"),
+                    "core_constraint_59f809cdbe8e",
+                    phase="configuration",
+                )
         return self
 
     def model_post_init(self, __context: Any) -> None:
@@ -173,7 +202,11 @@ class Email(StrictModel):
     @classmethod
     def smtp_reference(cls, value: str | None) -> str | None:
         if value is not None and not re.fullmatch(r"[A-Z0-9_]+", value):
-            raise ValueError("SMTP credential reference must be uppercase")
+            raise classified(
+                ValueError("SMTP credential reference must be uppercase"),
+                "core_constraint_399e7c75d03a",
+                phase="configuration",
+            )
         return value
 
 
@@ -259,7 +292,11 @@ class EndpointSettings(StrictModel):
         if isinstance(value, str):
             return validate_origin(value)
         if not isinstance(value, (list, tuple)) or not value or any(not isinstance(item, str) for item in value):
-            raise ValueError("endpoint origin must be a string or a non-empty string array")
+            raise classified(
+                ValueError("endpoint origin must be a string or a non-empty string array"),
+                "core_constraint_87e50e9423db",
+                phase="configuration",
+            )
         return tuple(dict.fromkeys(validate_origin(item) for item in value))
 
 
@@ -283,7 +320,11 @@ class PluginConnections(StrictModel):
             )
             for origin in (item.origin,) if isinstance(item.origin, str) else item.origin:
                 if origin in seen and seen[origin] != value:
-                    raise ValueError(f"conflicting authentication declarations for {origin}")
+                    raise classified(
+                        ValueError(f"conflicting authentication declarations for {origin}"),
+                        "core_constraint_997448292cef",
+                        phase="configuration",
+                    )
                 seen[origin] = value
         object.__setattr__(self, "endpoints", MappingProxyType(dict(self.endpoints)))
         return self
@@ -309,7 +350,11 @@ class SiteAuthAccess(StrictModel):
         if isinstance(value, str):
             value = (value,)
         if not isinstance(value, (list, tuple)) or not value or any(not isinstance(item, str) for item in value):
-            raise ValueError("site origins must be a string or a non-empty string array")
+            raise classified(
+                ValueError("site origins must be a string or a non-empty string array"),
+                "core_constraint_b11b97302e71",
+                phase="configuration",
+            )
         return tuple(dict.fromkeys(validate_auth_origin(item) for item in value))
 
     @field_validator("secrets")
@@ -317,7 +362,11 @@ class SiteAuthAccess(StrictModel):
     def valid_references(cls, values: Mapping[str, str]) -> Mapping[str, str]:
         for name, reference in values.items():
             if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or not re.fullmatch(r"[A-Z0-9_]+", reference):
-                raise ValueError("site secret names must be lower_snake_case and references uppercase")
+                raise classified(
+                    ValueError("site secret names must be lower_snake_case and references uppercase"),
+                    "core_constraint_a1892d35ebbe",
+                    phase="configuration",
+                )
         return cast(Mapping[str, str], freeze_json(values))
 
     @field_serializer("secrets")
@@ -357,7 +406,11 @@ class PluginAuthAccess(StrictModel):
     def unique_origins(self) -> PluginAuthAccess:
         for name in self.sites:
             if not name or name != name.strip() or not all(char.isprintable() for char in name):
-                raise ValueError("site IDs must be non-empty printable names without surrounding whitespace")
+                raise classified(
+                    ValueError("site IDs must be non-empty printable names without surrounding whitespace"),
+                    "core_constraint_cc52b3b07c66",
+                    phase="configuration",
+                )
         object.__setattr__(self, "sites", MappingProxyType(dict(self.sites)))
         if self.host_groups is not None:
             object.__setattr__(self, "host_groups", freeze_json(self.host_groups))
@@ -377,7 +430,11 @@ class PluginSettings(StrictModel):
 
             raise HostGroupError("legacy")
         if isinstance(value, Mapping) and "secrets" in value:
-            raise ValueError("plugin secrets moved to auth_access.sites.<site>.secrets; migrate the user configuration")
+            raise classified(
+                ValueError("plugin secrets moved to auth_access.sites.<site>.secrets; migrate the user configuration"),
+                "core_constraint_c0a616946427",
+                phase="configuration",
+            )
         return value
 
     enabled: StrictBool = True
@@ -423,7 +480,9 @@ class Storage(StrictModel):
     @classmethod
     def absolute_or_automatic(cls, value: str | None) -> str | None:
         if value is not None and (not value or not Path(value).is_absolute()):
-            raise ValueError("must be null or an absolute path")
+            raise classified(
+                ValueError("must be null or an absolute path"), "core_constraint_0d7a95a656d5", phase="configuration"
+            )
         return value
 
 
@@ -436,7 +495,9 @@ class Plugins(StrictModel):
     @classmethod
     def absolute_or_automatic(cls, value: str | None) -> str | None:
         if value is not None and (not value or not Path(value).is_absolute()):
-            raise ValueError("must be null or an absolute path")
+            raise classified(
+                ValueError("must be null or an absolute path"), "core_constraint_0d7a95a656d5", phase="configuration"
+            )
         return value
 
 
@@ -448,7 +509,11 @@ class ImageProcessors(StrictModel):
     @classmethod
     def unique_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         if len(values) != len(set(values)) or any(not _valid_plugin_id(value) for value in values):
-            raise ValueError("image processor IDs are invalid or duplicated")
+            raise classified(
+                ValueError("image processor IDs are invalid or duplicated"),
+                "core_constraint_651c7d849525",
+                phase="configuration",
+            )
         return tuple(values)
 
     @field_validator("transport_metadata_access")
@@ -456,13 +521,21 @@ class ImageProcessors(StrictModel):
     def valid_transport_metadata_access(cls, values: Mapping[str, tuple[str, ...]]) -> Mapping[str, tuple[str, ...]]:
         for processor_id, site_ids in values.items():
             if not _valid_plugin_id(processor_id) or not isinstance(site_ids, tuple):
-                raise ValueError("transport metadata access IDs are invalid")
+                raise classified(
+                    ValueError("transport metadata access IDs are invalid"),
+                    "core_constraint_e825aa79d4d5",
+                    phase="configuration",
+                )
             if (
                 not site_ids
                 or len(site_ids) != len(set(site_ids))
                 or any(not _valid_plugin_id(site_id) for site_id in site_ids)
             ):
-                raise ValueError("transport metadata access site IDs are invalid or duplicated")
+                raise classified(
+                    ValueError("transport metadata access site IDs are invalid or duplicated"),
+                    "core_constraint_fbc6243a8c48",
+                    phase="configuration",
+                )
         return cast(Mapping[str, tuple[str, ...]], freeze_json(values))
 
 
@@ -511,7 +584,11 @@ class AppConfig(StrictModel):
     @classmethod
     def plugin_ids(cls, values: Mapping[str, PluginSettings]) -> Mapping[str, PluginSettings]:
         if any(not _valid_plugin_id(str(key)) for key in values):
-            raise ValueError("plugin setting IDs must be reverse-DNS identifiers")
+            raise classified(
+                ValueError("plugin setting IDs must be reverse-DNS identifiers"),
+                "core_constraint_82be65b3da74",
+                phase="configuration",
+            )
         return values
 
     @field_serializer("plugin_settings")

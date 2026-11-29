@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from .._diagnostic import classified
 from ..configuration.documents import AccessPatchDocument, BindingDocument
 from ..configuration.merging import deep_merge
 from ..configuration.models import PluginAuthAccess, SiteAuthAccess
@@ -20,23 +21,48 @@ def validate_auth_changes(
 ) -> None:
     for value in (legacy, replacements, patches):
         if value is not None and not isinstance(value, Mapping):
-            raise ConfigurationError("authentication overrides must be mappings")
+            raise classified(
+                ConfigurationError("authentication overrides must be mappings"),
+                "core_authentication_overrides_must_be_mappings_f303dec1",
+                {},
+                phase="credential_access",
+            )
     if set(legacy or {}).intersection(set(replacements or {}) | set(patches or {})):
-        raise ConfigurationError("legacy authentication overrides cannot be combined with replacements or patches")
+        raise classified(
+            ConfigurationError("legacy authentication overrides cannot be combined with replacements or patches"),
+            "core_legacy_authentication_overrides_cannot_be_combined_with_f9070747",
+            {},
+            phase="credential_access",
+        )
     try:
         for bindings in (replacements or {}).values():
             if not isinstance(bindings, Mapping):
-                raise ConfigurationError("binding replacements must be mappings")
+                raise classified(
+                    ConfigurationError("binding replacements must be mappings"),
+                    "core_binding_replacements_must_be_mappings_8149da94",
+                    {},
+                    phase="credential_access",
+                )
             for name, value in bindings.items():
                 if not isinstance(name, str) or not name.strip() or name != name.strip() or not name.isprintable():
-                    raise ConfigurationError("binding names must be non-empty printable names")
+                    raise classified(
+                        ConfigurationError("binding names must be non-empty printable names"),
+                        "core_binding_names_must_be_non_empty_printable_names_58f0d0f4",
+                        {},
+                        phase="credential_access",
+                    )
                 if value is not None:
                     BindingDocument.model_validate(value)
         for value in (patches or {}).values():
             AccessPatchDocument.model_validate(value)
     except ValidationError as exc:
-        raise configuration_error(
-            "invalid authentication change", "configuration_value", field="authentication_override"
+        raise classified(
+            configuration_error(
+                "invalid authentication change", "configuration_value", field="authentication_override"
+            ),
+            "core_invalid_authentication_change_e9fb76f0",
+            {},
+            field="authentication_override",
         ) from exc
 
 
@@ -53,7 +79,12 @@ def operation_access(
     validate_auth_changes(legacy, replacements, patches)
     for changes in (legacy, replacements, patches):
         if changes and set(changes) != {plugin_id}:
-            raise ConfigurationError("authentication change must target the selected site plugin")
+            raise classified(
+                ConfigurationError("authentication change must target the selected site plugin"),
+                "core_authentication_change_must_target_the_selected_site_plu_1a1fdf5d",
+                {},
+                phase="credential_access",
+            )
     data = deep_merge(base, (legacy or {}).get(plugin_id, {}))
     sites = dict(data.get("sites", {}))
     for name, value in (replacements or {}).get(plugin_id, {}).items():

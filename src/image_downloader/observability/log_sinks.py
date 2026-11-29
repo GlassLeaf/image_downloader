@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
+from .._diagnostic import classified
 from ..privacy.log_safety import (
     mask_log_text,
 )
@@ -64,7 +65,11 @@ class ChapterFileSink(LogSink):
             path.parent.mkdir(parents=True, exist_ok=True)
             self._stream = path.open("a", encoding="utf-8", newline="")
         else:
-            raise ValueError("ChapterFileSink requires path or filesystem with relative_path")
+            raise classified(
+                ValueError("ChapterFileSink requires path or filesystem with relative_path"),
+                "core_constraint_3f6b3bbc15d1",
+                phase="observability",
+            )
 
     async def write(self, record: LogRecord) -> None:
         async with self._lock:

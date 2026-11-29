@@ -14,6 +14,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .._diagnostic import has_notice, notice
 from ..exceptions import ErrorInfo, WorkflowPlanLogError, error_reason_for_code
 from ..models import WorkflowItemResult, WorkflowLogResult, WorkflowResult
 from ..privacy.log_safety import safe_exception_name
@@ -85,7 +86,8 @@ class WorkflowLogWriter:
                 self.result = (
                     replace(self.result, jsonl_saved=True) if kind == "jsonl" else replace(self.result, text_saved=True)
                 )
-            except Exception:
+            except Exception as diagnostic_error:
+                notice(diagnostic_error, "workflow_logging", phase=kind)
                 self._failed(kind)
         self.event("run_started", payload)
 
@@ -96,7 +98,8 @@ class WorkflowLogWriter:
         )
         self.result = replace(self.result, warnings=(*self.result.warnings, warning))
         try:
-            print(warning, file=sys.stderr)
+            if not has_notice("workflow_logging"):
+                print(warning, file=sys.stderr)
         except Exception:
             pass
 
@@ -127,7 +130,8 @@ class WorkflowLogWriter:
                     stream.write(body + "\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-            except Exception:
+            except Exception as diagnostic_error:
+                notice(diagnostic_error, "workflow_logging", phase=kind)
                 self._failed(kind)
         if self.result.warnings != previous_warnings:
             # A failure in the final text append must still be visible in the

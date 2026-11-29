@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .._diagnostic import classified
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
 from ..models import (
@@ -95,7 +96,9 @@ class WorkflowStateService:
         self, url: str | None = None, *, plugin_id: str | None = None, limit: int = 20
     ) -> tuple[WorkflowRunRecord, ...]:
         if type(limit) is not int or limit < 1:
-            raise ValueError("limit must be a positive integer")
+            raise classified(
+                ValueError("limit must be a positive integer"), "core_constraint_1ec6e5742f7f", phase="application"
+            )
         key = source_key(url) if url is not None else None
         runs = self._history.visible()
         return tuple(
@@ -109,5 +112,5 @@ class WorkflowStateService:
 
     def prune_history(self, *, dry_run: bool = False) -> WorkflowPruneResult:
         if type(dry_run) is not bool:
-            raise TypeError("dry_run must be bool")
+            raise classified(TypeError("dry_run must be bool"), "core_constraint_d2c26cb67dda", phase="application")
         return self._history.prune(dry_run=dry_run)

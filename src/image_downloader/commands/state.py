@@ -6,15 +6,23 @@ import asyncio
 import sys
 from dataclasses import asdict
 
+from .._diagnostic import classified
 from ..application.workflow_recording import SIZE_WARNING
 from ..application.workflow_state import WorkflowStateService
+from ..diagnostic_rendering import history_display
 from ..exceptions import ConfigurationError
 from ..models import WorkflowStateView
-from ..storage.workflow_history import run_payload
+from ..storage.workflow_history import run_payload as stored_run_payload
 from .outcome import CommandOutcome
 from .prepared import PreparedCommand, StateArguments
 from .setup import _config_for
 from .state_formatting import print_state
+
+
+def run_payload(record) -> dict[str, object]:
+    from typing import cast
+
+    return cast(dict[str, object], history_display(stored_run_payload(record)))
 
 
 def state_payload(view: WorkflowStateView) -> dict[str, object]:
@@ -42,7 +50,12 @@ class StateCommandHandler:
         assert isinstance(args, StateArguments)
         tokens = args.command_args
         if not tokens or tokens[0] != "workflow":
-            raise ConfigurationError("state requires workflow list|show|history|run|prune|targets|set|reset")
+            raise classified(
+                ConfigurationError("state requires workflow list|show|history|run|prune|targets|set|reset"),
+                "core_state_requires_workflow_list_show_history_run_prune_tar_3ed5e89b",
+                {},
+                phase="command_initialization",
+            )
         action = tokens[1] if len(tokens) > 1 else "list"
         if action in {"targets", "set", "reset"}:
             from .workflow_targets import workflow_targets_command
@@ -50,20 +63,45 @@ class StateCommandHandler:
             return await workflow_targets_command(args, outcome)
         values = tokens[2:]
         if action not in {"list", "show", "history", "run", "prune"}:
-            raise ConfigurationError("unknown workflow state action")
+            raise classified(
+                ConfigurationError("unknown workflow state action"),
+                "core_unknown_workflow_state_action_c96b3743",
+                {},
+                phase="command_initialization",
+            )
         if (
             (action in {"show", "run"} and len(values) != 1)
             or (action == "history" and len(values) > 1)
             or (action in {"list", "prune"} and values)
         ):
-            raise ConfigurationError("invalid workflow state arguments")
+            raise classified(
+                ConfigurationError("invalid workflow state arguments"),
+                "core_invalid_workflow_state_arguments_14d65ffd",
+                {},
+                phase="command_initialization",
+            )
         if args.dry_run and action != "prune":
-            raise ConfigurationError("--dry-run is only valid for workflow or state workflow prune")
+            raise classified(
+                ConfigurationError("--dry-run is only valid for workflow or state workflow prune"),
+                "core_dry_run_is_only_valid_for_workflow_or_state_workflow_pr_a37c6467",
+                {},
+                phase="command_initialization",
+            )
         limit = args.limit
         if limit is not None and (action != "history" or limit < 1):
-            raise ConfigurationError("--limit requires history and a positive integer")
+            raise classified(
+                ConfigurationError("--limit requires history and a positive integer"),
+                "core_limit_requires_history_and_a_positive_integer_bb1bf282",
+                {},
+                phase="command_initialization",
+            )
         if action in {"run", "prune"} and args.plugin_id is not None:
-            raise ConfigurationError("--plugin is not valid for run or prune")
+            raise classified(
+                ConfigurationError("--plugin is not valid for run or prune"),
+                "core_plugin_is_not_valid_for_run_or_prune_bfbc25a6",
+                {},
+                phase="command_initialization",
+            )
         config, _, _, _ = _config_for(args, None, rewrite_user_layers=False)
         service = WorkflowStateService(config)
         payload: dict[str, object] = {"operation": "state", "resource": "workflow", "action": action}

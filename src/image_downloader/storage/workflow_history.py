@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from .._diagnostic import classified
 from ..configuration.models import WorkflowHistory as HistoryPolicy
 from ..exceptions import UpdateStateError
 from ..immutable import thaw_json
@@ -40,7 +41,7 @@ def _encode_record(record: WorkflowRunRecord) -> bytes:
 
 
 def _assemble(records: list[bytes]) -> bytes:
-    return b'{"schema_version":1,"runs":[' + b",".join(records) + b"]}"
+    return b'{"schema_version":2,"runs":[' + b",".join(records) + b"]}"
 
 
 def encode_records(records: list[WorkflowRunRecord]) -> bytes:
@@ -55,10 +56,13 @@ class _EncodedRun:
 
 def parse_time(value: Any) -> datetime:
     if not isinstance(value, str):
-        raise ValueError("invalid timestamp")
-    parsed = datetime.fromisoformat(value)
+        raise classified(ValueError("invalid timestamp"), "state_38e47d919748", phase="state_read")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise classified(ValueError("invalid timestamp"), "state_38e47d919748", phase="state_read") from error
     if parsed.tzinfo is None:
-        raise ValueError("timestamp needs a timezone")
+        raise classified(ValueError("timestamp needs a timezone"), "state_cd8940cb2673", phase="state_read")
     return parsed.astimezone(UTC)
 
 
@@ -73,21 +77,21 @@ def _record(value: Any) -> WorkflowRunRecord:
         "exit_code",
         "details",
     }:
-        raise ValueError("invalid run")
+        raise classified(ValueError("invalid run"), "state_8bed1da4f563", phase="state_read")
     if not isinstance(value["run_id"], str) or str(UUID(value["run_id"])) != value["run_id"]:
-        raise ValueError("invalid run ID")
+        raise classified(ValueError("invalid run ID"), "state_f2fc3baf4700", phase="state_read")
     if value["plugin_id"] is not None and (not isinstance(value["plugin_id"], str) or not value["plugin_id"]):
-        raise ValueError("invalid plugin ID")
+        raise classified(ValueError("invalid plugin ID"), "state_1ae8d4345c6f", phase="state_read")
     key = value["feed_key"]
     if not isinstance(key, str) or len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
-        raise ValueError("invalid feed key")
+        raise classified(ValueError("invalid feed key"), "state_404544115c3c", phase="state_read")
     if not isinstance(value["source_url"], str) or not value["source_url"]:
-        raise ValueError("invalid source URL")
+        raise classified(ValueError("invalid source URL"), "state_f94adec9f223", phase="state_read")
     if type(value["exit_code"]) is not int or value["exit_code"] not in {0, 1, 2, 3, 4, 5, 130}:
-        raise ValueError("invalid exit code")
+        raise classified(ValueError("invalid exit code"), "state_abd1f28367d5", phase="state_read")
     details = _details(value["details"])
     if parse_time(value["ended_at"]) < parse_time(value["started_at"]):
-        raise ValueError("end precedes start")
+        raise classified(ValueError("end precedes start"), "state_977450131338", phase="state_read")
     return WorkflowRunRecord(
         value["run_id"],
         value["plugin_id"],
@@ -132,19 +136,24 @@ class WorkflowHistoryStore:
             text = self.filesystem.read_text(self.relative)
             value = json.loads(text, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid number")))
             if not isinstance(value, dict) or set(value) != {"schema_version", "runs"}:
-                raise ValueError("invalid document")
-            if type(value["schema_version"]) is not int or value["schema_version"] != 1:
-                raise ValueError("unsupported schema")
+                raise classified(ValueError("invalid document"), "state_df2ee7b049a6", phase="state_read")
+            if type(value["schema_version"]) is not int or value["schema_version"] not in {1, 2}:
+                raise classified(ValueError("unsupported schema"), "state_cc544b47698c", phase="state_read")
             if not isinstance(value["runs"], list):
-                raise ValueError("invalid runs")
+                raise classified(ValueError("invalid runs"), "state_7c6a851908d8", phase="state_read")
             records = [_record(r) for r in value["runs"]]
             if len({r.run_id for r in records}) != len(records):
-                raise ValueError("duplicate run IDs")
+                raise classified(ValueError("duplicate run IDs"), "state_6468c2fdd423", phase="state_read")
             records.sort(key=lambda r: (r.ended_at, r.run_id))
             # read_text normalizes CRLF; retention measures the actual stored UTF-8 bytes.
             return records, self.filesystem.path(self.relative).stat().st_size
         except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
-            raise UpdateStateError("workflow history has an invalid schema or cannot be read") from exc
+            raise classified(
+                UpdateStateError("workflow history has an invalid schema or cannot be read"),
+                "core_workflow_history_has_an_invalid_schema_or_cannot_be_rea_1cd791c4",
+                {},
+                phase="state_read",
+            ) from exc
 
     def visible(self, now: datetime | None = None) -> list[WorkflowRunRecord]:
         with self.lock():
@@ -174,7 +183,12 @@ class WorkflowHistoryStore:
         try:
             self.filesystem.write_bytes_atomic(self.relative, payload)
         except OSError as exc:
-            raise UpdateStateError("workflow history cannot be saved") from exc
+            raise classified(
+                UpdateStateError("workflow history cannot be saved"),
+                "core_workflow_history_cannot_be_saved_d2c9db91",
+                {},
+                phase="state_read",
+            ) from exc
 
     def _save_records(self, records: list[WorkflowRunRecord], incoming: WorkflowRunRecord, now: datetime) -> bool:
         encoded = [_EncodedRun(record, _encode_record(record)) for record in records]
@@ -197,7 +211,12 @@ class WorkflowHistoryStore:
             records, _ = self._read()
             old = next((r for r in records if r.run_id == run_id), None)
             if old is None:
-                raise UpdateStateError("workflow run is no longer stored")
+                raise classified(
+                    UpdateStateError("workflow run is no longer stored"),
+                    "core_workflow_run_is_no_longer_stored_69b3b750",
+                    {},
+                    phase="state_read",
+                )
             record = replace(old, details=details, exit_code=exit_code, ended_at=max(old.started_at, datetime.now(UTC)))
             records = [r for r in records if r.run_id != run_id] + [record]
             records.sort(key=lambda r: (r.ended_at, r.run_id))

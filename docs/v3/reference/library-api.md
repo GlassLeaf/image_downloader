@@ -263,6 +263,12 @@ service snapshot 後の plugin filesystem 変更は既存 service に再発見�
 
 `continue_on_image_error=true` の通常 fetch/process/save failure は `ImageOutcome.failure` に残る。authentication、configuration、plugin、storage safety、inter-process lock、fail-fast は result を返さず operation を中断する。`check_updates()` は complete `UpdateResult` または exception のいずれかで partial result を返さない。caller は具体例外を扱い、機械利用には stable `code`/`reason` を使い、raw exception message を契約として扱わない。
 
+`ErrorInfo`、`ImageFailure`、`ImageRequestResolutionFailure`は末尾に任意の`diagnostic`を持つ。既存の位置引数は維持するが、dataclassのfields/asdictには項目が増える。共有`ErrorInfo.message`は従来の分類文または既存のパス長説明を保ち、CLI向けの具体文とは分ける。
+
+`image_downloader.diagnostics.DiagnosticSnapshot`は、コアの文面を識別するkind、検証済みの引数、処理の文脈、関連診断、省略件数からなる不変の読取り用データである。pickleとJSON用の転送形式に対応する。外部プラグインが自由な文面を公開するためのAPIではない。 `PluginDiagnostic`の既存フィールドは維持し、コアが作る`detail`も検証済み文面から生成する。通常の診断収集で例外の`__str__`は呼ばない。開発ツールの独立したraw保存契約は維持する。任意の例外本文・traceback・入力値・絶対パスを格納しない。診断のない失敗、未知のkind、不正な引数は安全な既存分類へ戻す。
+
+並列処理と終了処理では、既存の代表エラー・キャンセル・fatalの優先順位を維持する。通常のcleanup失敗は主エラーを置換せず、安全な関連診断として保持する。関連情報はcause、peer、cleanup、recoveryを区別し、深さ4・合計32ノード・転送時32KiBまでに制限する。
+
 <a id="api-logging"></a>
 
 ログの契約は[ログリファレンス](logging.md)を正本とします。
@@ -273,6 +279,8 @@ service snapshot 後の plugin filesystem 変更は既存 service に再発見�
 `DownloadResult.additional_files` は既定値が空 tuple の追加ファイル結果である。`AdditionalFileOutcome` はファイル ID、段階、operation／invocation／試行 ID、章番号・画像 index、処理 phase、status、相対パス、安全な error を保持する。取得・保存・読み込み・callback の結果を別々の項目として記録する。追加ファイルは `saved_files`、`skipped_files`、画像 `failures` に含めず、元の画像処理結果に影響しない。raw bytes と HTTP response は選択 site の callback 専用 DTO にだけ渡す。任意の `AdditionalFileProvider`、`AdditionalFileReceiver`、`AdditionalFileSaveObserver` と DTO は package root から import できる。契約とサンプルは [plugin hooks](plugin-hooks.md) を参照する。
 
 workflow 履歴は URL 別最終結果と各試行に安全な `additional_files` を記録する。旧履歴でこの項目がない場合は空一覧として読む。
+
+`workflow-history.json`はschema_version 2で診断と補助処理のnoticeを保存する。新readerは1と2を読み、読取りではファイルを変更せず、次回保存時に2へ移行する。旧バージョンで新形式を読む互換性は保証しない。過去の自由文messageを信頼済み診断として表示せず、検証済み診断または既知のcodeから再生成する。`workflow.json`の状態形式はこの変更の対象ではない。
 
 <a id="offline-workflow状態履歴api"></a>
 

@@ -8,9 +8,10 @@ from urllib.parse import urlparse
 from ..application.composer import RuntimeComposer
 from ..application.requests import DownloadRequest, UpdateCheckRequest
 from ..configuration.paths import resolve_paths
+from ..diagnostic_rendering import print_errors
 from ..models import UpdateChangeKind
 from .constants import EXIT_FAILURE, EXIT_PARTIAL, EXIT_SUCCESS
-from .download_payload import download_payload
+from .download_payload import download_errors, download_payload
 from .inspect import inspect_command
 from .outcome import CommandOutcome
 from .prepared import DownloadArguments, PreparedCommand
@@ -105,6 +106,8 @@ class DownloadCommandHandler:
                     else EXIT_FAILURE
                 )
                 outcome.set_result(
-                    download_payload(download_result, output_root) if outcome.json_output else {}, status
+                    download_payload(download_result, output_root) if outcome.json_output else {},
+                    status,
+                    text=lambda: print_errors(download_errors(download_result)),
                 )
         return status

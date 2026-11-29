@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from .._diagnostic import notice, relate
 from ..observability.logging import DownloadLogger
 from ..storage import FileSystem
 from ..storage.interprocess_lock import InterProcessFileLock
@@ -35,10 +36,12 @@ class OutputDirectoryLocks:
         await lock.acquire_async()
         try:
             yield
-        except BaseException:
+        except BaseException as primary:
             try:
                 lock.release()
             except Exception as exc:
+                relate(primary, exc)
+                notice(exc, "output_lock")
                 try:
                     await self.logger.core(
                         "operation_failed",
@@ -47,7 +50,8 @@ class OutputDirectoryLocks:
                         error=exc,
                         debug=True,
                     )
-                except Exception:
+                except Exception as diagnostic_error:
+                    notice(diagnostic_error, "output_lock")
                     pass
             raise
         else:

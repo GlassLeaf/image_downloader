@@ -6,14 +6,19 @@ import asyncio
 import sys
 import threading
 from collections.abc import Awaitable, Callable
+from contextvars import copy_context
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Literal, cast
+
+from .._diagnostic import has_notice, notice, relate
 
 _Resource = Literal["plugins", "logging", "http", "image"]
 
 
 def _warn_cleanup_failure(resource: _Resource) -> None:
+    if has_notice("construction"):
+        return
     # Construction errors can contain credentials. Never render either error.
     try:
         sys.stderr.write(f"warning: runtime initialization cleanup failed ({resource})\n")
@@ -28,20 +33,23 @@ class _Cleanup:
     asynchronous: bool
 
 
-async def _close_async(callbacks: list[_Cleanup]) -> None:
+async def _close_async(callbacks: list[_Cleanup], primary: BaseException | None = None) -> None:
     for callback in callbacks:
         try:
             await cast(Awaitable[object], callback.close())
-        except BaseException:
+        except BaseException as error:
+            if primary is not None:
+                relate(primary, error)
+            notice(error, "construction", phase=callback.resource)
             _warn_cleanup_failure(callback.resource)
 
 
-def _run_async_cleanup(callbacks: list[_Cleanup]) -> None:
+def _run_async_cleanup(callbacks: list[_Cleanup], primary: BaseException | None = None) -> None:
     """Finish unused resources without running the caller's active event loop."""
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        asyncio.run(_close_async(callbacks))
+        asyncio.run(_close_async(callbacks, primary))
         return
 
     failures: list[BaseException] = []
@@ -49,13 +57,14 @@ def _run_async_cleanup(callbacks: list[_Cleanup]) -> None:
 
     def run() -> None:
         try:
-            asyncio.run(_close_async(callbacks))
+            asyncio.run(_close_async(callbacks, primary))
         except BaseException as error:
             failures.append(error)
         finally:
             finished.set()
 
-    worker = threading.Thread(target=run, name="image-downloader-initialization-cleanup")
+    context = copy_context()
+    worker = threading.Thread(target=lambda: context.run(run), name="image-downloader-initialization-cleanup")
     worker.start()
     while not finished.is_set():
         try:
@@ -90,15 +99,21 @@ class _ConstructionGuard:
             if not callback.asynchronous:
                 try:
                     callback.close()
-                except BaseException:
+                except BaseException as error:
+                    if exc_value is not None:
+                        relate(exc_value, error)
+                    notice(error, "construction", phase=callback.resource)
                     _warn_cleanup_failure(callback.resource)
                 continue
             batch = [callback]
             while self._callbacks and self._callbacks[-1].asynchronous:
                 batch.append(self._callbacks.pop())
             try:
-                _run_async_cleanup(batch)
-            except BaseException:
+                _run_async_cleanup(batch, exc_value)
+            except BaseException as error:
+                if exc_value is not None:
+                    relate(exc_value, error)
+                notice(error, "construction")
                 for item in batch:
                     _warn_cleanup_failure(item.resource)
 

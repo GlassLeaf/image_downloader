@@ -10,13 +10,37 @@ from importlib.metadata import version as distribution_version
 from pathlib import Path
 from typing import Any, cast
 
+from .._diagnostic import from_wire, to_wire
 from ..configuration.auth_origins import OriginMatcher
 from ..configuration.endpoint_origins import expand_origins, referenced_host_groups
 from ..configuration.models import AppConfig, PluginConnections, PluginSettings
 from ..credentials.access import compile_auth_access, resolve_auth_access
+from ..plugins.lifecycle import PluginDiagnostic
 from ..plugins.runtime import PluginRuntime
 from ..privacy.sensitive_values import REDACTED, redact_sensitive_values
 from ..transport.endpoint_rules import expand_connections
+
+
+def _plugin_diagnostic_payload(item: PluginDiagnostic) -> dict[str, object]:
+    safe = from_wire(to_wire(getattr(item, "_snapshot", None)))
+    fixed = {
+        "",
+        "unknown plugin-root entry",
+        "plugin kind directory is invalid",
+        "plugin unit must be a non-link directory",
+        "trusted catalog entry is not installed",
+        "disabled processor skipped",
+    }
+    result: dict[str, object] = {
+        "name": item.name,
+        "source": item.source,
+        "loaded": item.loaded,
+        "warning": item.warning,
+        "detail": safe.message if safe else item.detail if item.detail in fixed else "plugin could not be used",
+    }
+    if safe is not None:
+        result["details"] = safe.details
+    return result
 
 
 def _application_version() -> str:

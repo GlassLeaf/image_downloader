@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
+from .._diagnostic import classified
 from ..exceptions import CredentialAccessDeniedError, SecretNotFoundError
 from ..ports import SecretProvider
 from .profile_store import ProfileCredentialStore
@@ -31,5 +32,10 @@ class RuntimeSecrets(SecretProvider):
             self._guard()
         reference = self._references.get(name)
         if not reference:
-            raise SecretNotFoundError("required plugin secret is not configured")
+            raise classified(
+                SecretNotFoundError("required plugin secret is not configured"),
+                "core_required_plugin_secret_is_not_configured_32c9ac3a",
+                {},
+                phase="credential_access",
+            )
         return self._store.get_plugin(self._plugin_id, reference)

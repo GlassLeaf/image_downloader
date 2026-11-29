@@ -27,6 +27,8 @@ from image_downloader.plugins.plugin_manifest import (
 )
 from image_downloader.plugins.plugin_verification import _verified_plugin_tree, _verify_manifest_with_tree
 
+from .._diagnostic import DiagnosticSnapshot, classified, snapshot_for
+from .._diagnostic_catalog import PUBLIC_EXCEPTION_NAMES
 from ..exceptions import ConfigurationError, PluginError
 from ..immutable import freeze_json
 from ..ports import ImageProcessor, SitePlugin, is_image_processor, is_site_plugin
@@ -37,13 +39,35 @@ _PLUGIN_MODULE_ROOT = "_image_downloader_plugins"
 _MODULES_LOCK = RLock()
 
 
+class _DiagnosticBinding:
+    __slots__ = ("_snapshot", "_plugin_id")
+    _snapshot: DiagnosticSnapshot | None
+    _plugin_id: str | None
+
+
 @dataclass(frozen=True, slots=True)
-class PluginDiagnostic:
+class PluginDiagnostic(_DiagnosticBinding):
     name: str
     source: str
     loaded: bool
     detail: str = ""
     warning: bool = False
+
+
+def bind_plugin_diagnostic(
+    item: PluginDiagnostic, error: BaseException, plugin_id: str | None = None
+) -> PluginDiagnostic:
+    """Keep verified identity separate from an untrusted filename or exception body."""
+    value = snapshot_for(error)
+    try:
+        detail = value.message if value is not None else "plugin operation failed"
+    except Exception:
+        value, detail = None, "plugin operation failed"
+    name = type(error).__name__
+    object.__setattr__(item, "detail", (name if name in PUBLIC_EXCEPTION_NAMES else "UnknownError") + ": " + detail)
+    object.__setattr__(item, "_snapshot", value)
+    object.__setattr__(item, "_plugin_id", plugin_id)
+    return item
 
 
 class _RecordSourceBinding:
@@ -140,15 +164,27 @@ class PluginDiscovery:
             try:
                 manifest = read_manifest(directory, mode=self.mode)
                 if manifest.kind != kind:
-                    raise PluginError("manifest kind does not match containing directory")
+                    raise classified(
+                        PluginError("manifest kind does not match containing directory"),
+                        "core_manifest_kind_does_not_match_containing_directory_25d42a32",
+                        {},
+                        phase="plugin_discovery",
+                    )
                 candidates.append(DiscoveredPlugin(kind, directory, manifest))
             except Exception as exc:
                 diagnostics.append(
-                    PluginDiagnostic(directory.name, str(directory), False, f"{type(exc).__name__}: {exc}")
+                    bind_plugin_diagnostic(PluginDiagnostic(directory.name, str(directory), False, ""), exc)
                 )
         ids = [candidate.manifest.id for candidate in candidates]
         if len(ids) != len(set(ids)):
-            raise ConfigurationError("duplicate plugin manifest ID")
+            duplicate = min(plugin_id for plugin_id in ids if ids.count(plugin_id) > 1)
+            raise classified(
+                ConfigurationError("duplicate plugin manifest ID"),
+                "plugin_id_duplicate",
+                {"plugin_id": duplicate, "count": ids.count(duplicate)},
+                plugin_id=duplicate,
+                phase="plugin_discovery",
+            )
         return PluginDiscoveryResult(
             tuple(sorted(candidates, key=lambda item: item.manifest.id)),
             tuple(diagnostics),
@@ -211,13 +247,21 @@ class PluginManifestVerifier:
                         hashes = _verified_plugin_tree(manifest)
                         records.append(_bind_record_sources(_record_with_settings(manifest, None), hashes))
                         diagnostics.append(
-                            PluginDiagnostic(manifest.id, str(candidate.directory), True, str(exc), True)
+                            bind_plugin_diagnostic(
+                                PluginDiagnostic(manifest.id, str(candidate.directory), True, "", True),
+                                exc,
+                                manifest.id,
+                            )
                         )
                         continue
                     except Exception as nested:
                         exc = nested
                 diagnostics.append(
-                    PluginDiagnostic(manifest.id, str(candidate.directory), False, f"{type(exc).__name__}: {exc}")
+                    bind_plugin_diagnostic(
+                        PluginDiagnostic(manifest.id, str(candidate.directory), False, ""),
+                        exc,
+                        manifest.id,
+                    )
                 )
         if catalog:
             present = {record.id for record in records}
@@ -245,7 +289,7 @@ class PluginManifestVerifier:
         except ConfigurationError as exc:
             if self.mode == "strict":
                 raise
-            diagnostics.append(PluginDiagnostic("catalog", str(path), True, str(exc), True))
+            diagnostics.append(bind_plugin_diagnostic(PluginDiagnostic("catalog", str(path), True, "", True), exc))
             return None
 
 
@@ -293,7 +337,12 @@ class PluginClassLoader:
     def register_class(self, record: PluginRecord, plugin_class: type[object]) -> None:
         """Register an in-process class, used by the built-in plugin and tests."""
         if not isinstance(plugin_class, type):
-            raise PluginError("plugin entry class is invalid")
+            raise classified(
+                PluginError("plugin entry class is invalid"),
+                "core_plugin_entry_class_is_invalid_a32f2fc5",
+                {},
+                phase="plugin_discovery",
+            )
         with self._lock:
             self._ensure_open()
             self.unload(record)
@@ -326,20 +375,35 @@ class PluginClassLoader:
                 loader = _SourceLoader(module_name, str(source), context)
                 spec = importlib.util.spec_from_loader(module_name, loader)
                 if spec is None:
-                    raise PluginError("plugin entry source cannot be loaded")
+                    raise classified(
+                        PluginError("plugin entry source cannot be loaded"),
+                        "core_plugin_entry_source_cannot_be_loaded_2a5796c6",
+                        {},
+                        phase="plugin_discovery",
+                    )
                 module = importlib.util.module_from_spec(spec)
                 module.__package__ = namespace
                 sys.modules[module_name] = module
                 loader.exec_module(module)
                 value = getattr(module, str(entry["class"]))
                 if not isinstance(value, type):
-                    raise PluginError("plugin entry class is invalid")
+                    raise classified(
+                        PluginError("plugin entry class is invalid"),
+                        "core_plugin_entry_class_is_invalid_a32f2fc5",
+                        {},
+                        phase="plugin_discovery",
+                    )
             except PluginError:
                 self._remove_namespace(namespace)
                 raise
             except Exception as exc:
                 self._remove_namespace(namespace)
-                raise PluginError("plugin entry import failed") from exc
+                raise classified(
+                    PluginError("plugin entry import failed"),
+                    "core_plugin_entry_import_failed_292d9d28",
+                    {},
+                    phase="plugin_discovery",
+                ) from exc
             except BaseException:
                 self._remove_namespace(namespace)
                 raise
@@ -396,7 +460,12 @@ class PluginClassLoader:
 
     def _ensure_open(self) -> None:
         if self._closed:
-            raise PluginError("plugin class loader is closed")
+            raise classified(
+                PluginError("plugin class loader is closed"),
+                "core_plugin_class_loader_is_closed_13c5c4f6",
+                {},
+                phase="plugin_discovery",
+            )
 
     def construct(self, record: PluginRecord) -> object:
         try:
@@ -404,24 +473,49 @@ class PluginClassLoader:
         except PluginError:
             raise
         except Exception as exc:
-            raise PluginError("plugin construction failed") from exc
+            raise classified(
+                PluginError("plugin construction failed"),
+                "core_plugin_construction_failed_d58c6f5b",
+                {},
+                phase="plugin_import",
+            ) from exc
 
     def site_instance(self, record: PluginRecord) -> SitePlugin:
         if record.kind != "site_plugin":
-            raise PluginError("plugin record is not a site plugin")
+            raise classified(
+                PluginError("plugin record is not a site plugin"),
+                "core_plugin_record_is_not_a_site_plugin_0a98b987",
+                {},
+                phase="plugin_import",
+            )
         value = self.construct(record)
         if not is_site_plugin(value):
-            raise PluginError("plugin class does not implement the v3 contract")
+            raise classified(
+                PluginError("plugin class does not implement the v3 contract"),
+                "core_plugin_class_does_not_implement_the_v3_contract_e4f448ac",
+                {},
+                phase="plugin_import",
+            )
         self._require_sync_transform(value, "transform_image")
         self._require_save_options(value)
         return value
 
     def processor_instance(self, record: PluginRecord) -> ImageProcessor:
         if record.kind != "image_processor_plugin":
-            raise PluginError("plugin record is not an image processor")
+            raise classified(
+                PluginError("plugin record is not an image processor"),
+                "core_plugin_record_is_not_an_image_processor_9f22b879",
+                {},
+                phase="plugin_import",
+            )
         value = self.construct(record)
         if not is_image_processor(value):
-            raise PluginError("plugin class does not implement the v3 contract")
+            raise classified(
+                PluginError("plugin class does not implement the v3 contract"),
+                "core_plugin_class_does_not_implement_the_v3_contract_e4f448ac",
+                {},
+                phase="plugin_import",
+            )
         self._require_sync_transform(value, "transform")
         self._require_save_options(value)
         return value
@@ -431,7 +525,12 @@ class PluginClassLoader:
         callback = getattr(value, "image_save_options", None)
         if callback is not None:
             if not callable(callback):
-                raise PluginError("image_save_options must be callable")
+                raise classified(
+                    PluginError("image_save_options must be callable"),
+                    "core_image_save_options_must_be_callable_68a9d688",
+                    {},
+                    phase="plugin_discovery",
+                )
             cls._require_sync_transform(value, "image_save_options")
 
     @staticmethod
@@ -439,7 +538,12 @@ class PluginClassLoader:
         callback = getattr(value, hook)
         call = inspect.getattr_static(callback, "__call__", None)
         if any(inspect.iscoroutinefunction(item) or inspect.isasyncgenfunction(item) for item in (callback, call)):
-            raise PluginError(f"{hook} must be synchronous in revised v3; replace async def with def")
+            raise classified(
+                PluginError(f"{hook} must be synchronous in revised v3; replace async def with def"),
+                "core_must_be_synchronous_in_revised_v3_replace_async_def_wit_e5876d0d",
+                {"hook": hook},
+                phase="plugin_discovery",
+            )
 
     def typed_instance(self, record: PluginRecord) -> SitePlugin | ImageProcessor:
         if record.kind == "site_plugin":

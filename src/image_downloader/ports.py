@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol, TypeGuard, cast, overload, runtime_checkable
 from urllib.parse import urlsplit
 
+from ._diagnostic import classified
 from .configuration.endpoint_origins import OriginPattern
 from .exceptions import AuthenticationError, UnsupportedSiteFeatureError
 from .immutable import freeze_json
@@ -58,25 +59,41 @@ class Endpoint:
     def __init__(self, origin: str | tuple[str, ...]) -> None:
         values = (origin,) if isinstance(origin, str) else origin
         if not values:
-            raise ValueError("endpoint requires at least one origin")
+            raise classified(
+                ValueError("endpoint requires at least one origin"),
+                "core_constraint_53e7fddf90de",
+                phase="contract_validation",
+            )
         object.__setattr__(self, "origins", tuple(dict.fromkeys(OriginPattern.parse(item).origin for item in values)))
 
     @property
     def origin(self) -> str:
         if len(self.origins) != 1 or "*" in self.origins[0]:
-            raise ValueError("endpoint has multiple or wildcard origins; select a concrete origin with for_origin()")
+            raise classified(
+                ValueError("endpoint has multiple or wildcard origins; select a concrete origin with for_origin()"),
+                "core_constraint_a9c2f1a7338b",
+                phase="contract_validation",
+            )
         return self.origins[0]
 
     def for_origin(self, origin: str) -> Endpoint:
         target = OriginPattern.parse(origin, allow_wildcard=False)
         if not any(OriginPattern.parse(item).matches(target) for item in self.origins):
-            raise ValueError("origin does not match this endpoint")
+            raise classified(
+                ValueError("origin does not match this endpoint"),
+                "core_constraint_d10a062c76e8",
+                phase="contract_validation",
+            )
         return Endpoint(target.origin)
 
     def request(self, path: str, **kwargs: Any) -> RequestSpec:
         parsed = urlsplit(path)
         if parsed.scheme or parsed.netloc or not path.startswith("/") or path.startswith("//") or "\\" in path:
-            raise ValueError("endpoint request path must start with a single slash and stay on the declared origin")
+            raise classified(
+                ValueError("endpoint request path must start with a single slash and stay on the declared origin"),
+                "core_constraint_dde6af351562",
+                phase="contract_validation",
+            )
         return RequestSpec(self.origin + path, **kwargs)
 
 
@@ -141,7 +158,11 @@ class PluginExecutionContext:
         self._auth = auth
         self._endpoints = freeze_mapping(endpoints)
         if plugin_data is not None and not isinstance(plugin_data, PluginDataView):
-            raise TypeError("plugin_data must be PluginDataView or None")
+            raise classified(
+                TypeError("plugin_data must be PluginDataView or None"),
+                "core_constraint_edf5800e54b1",
+                phase="contract_validation",
+            )
         self._plugin_data = plugin_data if plugin_data is not None else PluginDataView()
 
     def _with_plugin_data(self, view: PluginDataView) -> PluginExecutionContext:
@@ -184,11 +205,22 @@ class PluginExecutionContext:
         dictionaries. No network request or persistence is performed.
         """
         if domain is not None and not isinstance(domain, str):
-            raise TypeError("domain must be a string or None")
+            raise classified(
+                TypeError("domain must be a string or None"),
+                "core_constraint_b3cdee2c1317",
+                phase="contract_validation",
+            )
         if path is not None and not isinstance(path, str):
-            raise TypeError("path must be a string or None")
+            raise classified(
+                TypeError("path must be a string or None"), "core_constraint_f3d472620a8f", phase="contract_validation"
+            )
         if self._cookie_provider is None:
-            raise UnsupportedSiteFeatureError("cookie access is unavailable in this context")
+            raise classified(
+                UnsupportedSiteFeatureError("cookie access is unavailable in this context"),
+                "core_cookie_access_is_unavailable_in_this_context_8ef74fa3",
+                {},
+                phase="validation",
+            )
         snapshot = self._cookie_provider.get_cookie_snapshot()
         if domain is not None:
             paths = snapshot.get(domain, {})
@@ -222,7 +254,12 @@ class PluginExecutionContext:
     @property
     def auth(self) -> AuthPort:
         if self._auth is None:
-            raise UnsupportedSiteFeatureError("authentication control is unavailable in this context")
+            raise classified(
+                UnsupportedSiteFeatureError("authentication control is unavailable in this context"),
+                "core_authentication_control_is_unavailable_in_this_context_3a04a0da",
+                {},
+                phase="validation",
+            )
         return self._auth
 
     @property
@@ -255,7 +292,11 @@ class PluginFormatContext:
         catalog: Mapping[str, object] | None,
     ) -> None:
         if not all(isinstance(value, str) for value in (plugin_id, plugin_kind, operation_url)):
-            raise TypeError("plugin_id, plugin_kind, and operation_url must be strings")
+            raise classified(
+                TypeError("plugin_id, plugin_kind, and operation_url must be strings"),
+                "core_constraint_370bb5c267f8",
+                phase="contract_validation",
+            )
         self._plugin_id = plugin_id
         self._plugin_kind = plugin_kind
         self._operation_url = operation_url
@@ -337,7 +378,11 @@ class TransformContext:
         self._index = image.index
         self._image_metadata = _readonly_mapping(image.metadata if image_metadata is None else image_metadata)
         if transport_metadata is not None and not isinstance(transport_metadata, ImageTransportMetadata):
-            raise TypeError("transport_metadata must be ImageTransportMetadata or None")
+            raise classified(
+                TypeError("transport_metadata must be ImageTransportMetadata or None"),
+                "core_constraint_ae289bce1b32",
+                phase="contract_validation",
+            )
         self._transport_metadata = transport_metadata
         self._config = _readonly_mapping(config)
         self._app_settings = _readonly_mapping(app_settings)
@@ -425,7 +470,12 @@ class BaseAuthFlow:
         return None
 
     async def login(self, auth_context: AuthContext) -> AuthLease:
-        raise AuthenticationError("login is not supported")
+        raise classified(
+            AuthenticationError("login is not supported"),
+            "core_login_is_not_supported_a78e8cc6",
+            {},
+            phase="validation",
+        )
 
     def apply(self, request: RequestSpec) -> RequestSpec:
         return request

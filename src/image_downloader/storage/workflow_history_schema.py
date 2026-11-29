@@ -1,8 +1,10 @@
 """Strict schemas for summaries and minimal file-presence verification evidence."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .._diagnostic import from_wire, to_wire
 
 Count = Annotated[int, Field(ge=0)]
 Status = Literal["success", "partial", "failed", "unprocessed"]
@@ -10,6 +12,11 @@ Status = Literal["success", "partial", "failed", "unprocessed"]
 
 class SummaryModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    @field_validator("diagnostic", mode="before", check_fields=False)
+    @classmethod
+    def validated_diagnostic(cls, value: object) -> dict[str, object] | None:
+        return to_wire(from_wire(value))
 
 
 class ErrorSummary(SummaryModel):
@@ -20,6 +27,7 @@ class ErrorSummary(SummaryModel):
     response_url: str | None
     http_status: int | None
     output_path: str | None
+    diagnostic: dict[str, Any] | None = None
 
 
 class FailureGroup(SummaryModel):
@@ -28,6 +36,7 @@ class FailureGroup(SummaryModel):
     http_status: int | None
     response_url: str | None
     output_path: str | None
+    diagnostic: dict[str, Any] | None = None
     count: Count
 
 
@@ -137,7 +146,15 @@ class VerificationEvidence(SummaryModel):
     items: list[VerificationItem]
 
 
+class DiagnosticNotice(SummaryModel):
+    diagnostic: dict[str, Any] | None
+    message: str
+    count: Count
+
+
 class HistoryDetails(SummaryModel):
+    notices: list[DiagnosticNotice] = Field(default_factory=list)
+    notices_omitted_count: Count = 0
     verification: VerificationEvidence | None = None
     download_scope: Literal["all", "updated"]
     workflow_retries: Count

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .._diagnostic import classified
 from ..configuration.hosts import normalize_host
 from ..configuration.inventory import validate_tree
 from ..configuration.layers import resolve_application_config
@@ -64,7 +65,12 @@ def _explain_site(value: str | None) -> str | None:
     parsed = urlparse(value)
     if parsed.scheme:
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            raise ConfigurationError("config explain --host must be a bare host or absolute HTTP(S) URL")
+            raise classified(
+                ConfigurationError("config explain --host must be a bare host or absolute HTTP(S) URL"),
+                "core_config_explain_host_must_be_a_bare_host_or_absolute_htt_7a320656",
+                {},
+                phase="command_initialization",
+            )
         return parsed.hostname
     return normalize_host(value)[0]
 
@@ -138,15 +144,30 @@ def _init_destination(words: list[str]) -> Path:
     if len(words) == 2:
         candidate = Path(words[1])
         if not candidate.is_absolute():
-            raise ConfigurationError("config init path must be absolute")
+            raise classified(
+                ConfigurationError("config init path must be absolute"),
+                "core_config_init_path_must_be_absolute_db13736a",
+                {},
+                phase="command_initialization",
+            )
         return canonical_path(candidate, "configuration path")
-    raise ConfigurationError("config init is 'config init [ABSOLUTE_PATH]'")
+    raise classified(
+        ConfigurationError("config init is 'config init [ABSOLUTE_PATH]'"),
+        "core_config_init_is_config_init_absolute_path_047ed6e6",
+        {},
+        phase="command_initialization",
+    )
 
 
 def _config_init(args: ConfigArguments, words: list[str], outcome: CommandOutcome) -> int:
     destination = _init_destination(words)
     if existing_regular_file(destination, "configuration file", required=False) is not None:
-        raise ConfigurationError(f"configuration file already exists: {destination}")
+        raise classified(
+            ConfigurationError(f"configuration file already exists: {destination}"),
+            "core_configuration_file_already_exists_b760eab4",
+            {},
+            phase="command_initialization",
+        )
     bootstrap = _bootstrap_override(args)
     storage = bootstrap.get("storage", {})
     plugins = bootstrap.get("plugins", {})
@@ -162,13 +183,28 @@ def _config_init(args: ConfigArguments, words: list[str], outcome: CommandOutcom
 
 def _profile_init(args: ConfigArguments, words: list[str], outcome: CommandOutcome) -> int:
     if len(words) != 3 or words[:2] != ["profile", "init"]:
-        raise ConfigurationError("config profile init is 'config profile init NAME'")
+        raise classified(
+            ConfigurationError("config profile init is 'config profile init NAME'"),
+            "core_config_profile_init_is_config_profile_init_name_f799e20d",
+            {},
+            phase="command_initialization",
+        )
     name = words[2]
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-        raise ConfigurationError("profile name must contain only letters, numbers, '_' or '-'")
+        raise classified(
+            ConfigurationError("profile name must contain only letters, numbers, '_' or '-'"),
+            "core_profile_name_must_contain_only_letters_numbers_or_ce03fa5a",
+            {},
+            phase="command_initialization",
+        )
     if args.config is not None:
         if not args.config.is_absolute():
-            raise ConfigurationError("--config must be an absolute path")
+            raise classified(
+                ConfigurationError("--config must be an absolute path"),
+                "core_config_must_be_an_absolute_path_05eea549",
+                {},
+                phase="command_initialization",
+            )
         main = canonical_path(args.config, "configuration path")
     else:
         main = cli_setup._user_config_path()
@@ -180,14 +216,24 @@ def _profile_init(args: ConfigArguments, words: list[str], outcome: CommandOutco
     config_root = existing_directory(main.parent, "configuration root", required=True)
     destination = canonical_path(config_root / "profiles" / name / "app.yaml", "profile configuration path")
     if existing_regular_file(destination, "profile configuration file", required=False) is not None:
-        raise ConfigurationError(f"profile configuration already exists: {destination}")
+        raise classified(
+            ConfigurationError(f"profile configuration already exists: {destination}"),
+            "core_profile_configuration_already_exists_c985ec78",
+            {},
+            phase="command_initialization",
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     existing_directory(destination.parent, "profile configuration directory", required=True)
     try:
         with destination.open("x", encoding="utf-8") as stream:
             stream.write("# Profile-specific overrides. profile/storage/plugins are not allowed here.\n{}\n")
     except FileExistsError as exc:
-        raise ConfigurationError(f"profile configuration already exists: {destination}") from exc
+        raise classified(
+            ConfigurationError(f"profile configuration already exists: {destination}"),
+            "core_profile_configuration_already_exists_c985ec78",
+            {},
+            phase="command_initialization",
+        ) from exc
     payload = {
         "main_config": str(main),
         "created_main_config": created_main_config,
@@ -224,7 +270,12 @@ def _config_command(command: PreparedCommand, outcome: CommandOutcome) -> int:
         return outcome.set_result(payload, EXIT_SUCCESS, text=lambda: print("configuration: valid (user layers)"))
     if words == ["migrate"]:
         if args.config is None or args.destination is None:
-            raise ConfigurationError("config migrate requires --config and --destination absolute paths")
+            raise classified(
+                ConfigurationError("config migrate requires --config and --destination absolute paths"),
+                "core_config_migrate_requires_config_and_destination_absolute_af4d388a",
+                {},
+                phase="command_initialization",
+            )
         plan = plan_migration(args.config, args.destination)
         if args.apply:
             apply_migration(plan)
@@ -236,7 +287,12 @@ def _config_command(command: PreparedCommand, outcome: CommandOutcome) -> int:
         return _config_init(args, words, outcome)
     if words[:2] == ["profile", "init"]:
         return _profile_init(args, words, outcome)
-    raise ConfigurationError(
-        "config command is 'config path', 'config explain [--host HOST]', 'config init [ABSOLUTE_PATH]', "
-        "or 'config profile init NAME'"
+    raise classified(
+        ConfigurationError(
+            "config command is 'config path', 'config explain [--host HOST]', 'config init [ABSOLUTE_PATH]', "
+            "or 'config profile init NAME'"
+        ),
+        "core_config_command_is_config_path_config_explain_host_host__d581c861",
+        {},
+        phase="command_initialization",
     )

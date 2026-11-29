@@ -15,6 +15,7 @@ from types import CodeType, ModuleType
 
 from image_downloader.plugins.plugin_files import _is_link, _require_regular, _sha256
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError, PluginError
 from ..storage.path_safety import existing_directory
 
@@ -29,7 +30,12 @@ class _SourceContext:
             directory.relative_to(self.directory)
             existing_directory(directory, "plugin import directory", required=True)
         except (ValueError, ConfigurationError) as exc:
-            raise PluginError("plugin import directory is unsafe") from exc
+            raise classified(
+                PluginError("plugin import directory is unsafe"),
+                "core_plugin_import_directory_is_unsafe_1840e9d1",
+                {},
+                phase="plugin_discovery",
+            ) from exc
 
     def read_source(self, path: Path) -> bytes:
         try:
@@ -44,7 +50,12 @@ class _SourceContext:
                     or getattr(opened, "st_nlink", 1) != 1
                     or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)
                 ):
-                    raise PluginError("plugin source changed before read")
+                    raise classified(
+                        PluginError("plugin source changed before read"),
+                        "core_plugin_source_changed_before_read_2b8a745f",
+                        {},
+                        phase="plugin_discovery",
+                    )
                 source = stream.read()
                 after = os.fstat(stream.fileno())
             self.check_directory(path.parent)
@@ -54,15 +65,35 @@ class _SourceContext:
                 or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)
                 or (after.st_size, after.st_mtime_ns) != (opened.st_size, opened.st_mtime_ns)
             ):
-                raise PluginError("plugin source changed during read")
+                raise classified(
+                    PluginError("plugin source changed during read"),
+                    "core_plugin_source_changed_during_read_a09a3eba",
+                    {},
+                    phase="plugin_discovery",
+                )
         except (OSError, ValueError) as exc:
-            raise PluginError("plugin source cannot be read safely") from exc
+            raise classified(
+                PluginError("plugin source cannot be read safely"),
+                "core_plugin_source_cannot_be_read_safely_a6e5b67e",
+                {},
+                phase="plugin_discovery",
+            ) from exc
         if self.hashes is not None:
             expected = self.hashes.get(relative)
             if expected is None:
-                raise PluginError("plugin source is not in the verified file tree")
+                raise classified(
+                    PluginError("plugin source is not in the verified file tree"),
+                    "core_plugin_source_is_not_in_the_verified_file_tree_55904401",
+                    {},
+                    phase="plugin_discovery",
+                )
             if _sha256(source) != expected:
-                raise PluginError("plugin source hash does not match the verified file tree")
+                raise classified(
+                    PluginError("plugin source hash does not match the verified file tree"),
+                    "core_plugin_source_hash_does_not_match_the_verified_file_tre_5f41e8d2",
+                    {},
+                    phase="plugin_discovery",
+                )
         return source
 
 
@@ -112,7 +143,12 @@ class _NamespaceFinder(importlib.abc.MetaPathFinder):
         if context is None:
             return None
         if path is None:
-            raise PluginError("plugin import package path is unavailable")
+            raise classified(
+                PluginError("plugin import package path is unavailable"),
+                "core_plugin_import_package_path_is_unavailable_43ede655",
+                {},
+                phase="plugin_discovery",
+            )
         for directory in path:
             context.check_directory(Path(directory))
         spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
@@ -125,7 +161,12 @@ class _NamespaceFinder(importlib.abc.MetaPathFinder):
             for directory in spec.submodule_search_locations:
                 context.check_directory(Path(directory))
         else:
-            raise PluginError("plugin modules must use Python source; bytecode and native extensions are unsupported")
+            raise classified(
+                PluginError("plugin modules must use Python source; bytecode and native extensions are unsupported"),
+                "core_plugin_modules_must_use_python_source_bytecode_and_nati_f41ba3ac",
+                {},
+                phase="plugin_discovery",
+            )
         return spec
 
 

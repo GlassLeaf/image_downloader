@@ -10,12 +10,15 @@ from typing import cast
 from image_downloader.plugins.plugin_catalog import PluginCatalog
 from image_downloader.plugins.plugin_manifest import PluginVerificationMode, effective_verification_mode, read_manifest
 
-from ..exceptions import ConfigurationError
+from .._diagnostic import classified
+from ..diagnostic_rendering import concrete
+from ..exceptions import ConfigurationError, error_info_for
 from ..plugins.management import install_plugin, revoke_plugin, trust_plugin, uninstall_plugin
 from ..plugins.runtime import PluginRuntime
 from .constants import EXIT_SUCCESS
 from .outcome import CommandOutcome
 from .prepared import PluginArguments, PreparedCommand
+from .reporting import _plugin_diagnostic_payload
 from .setup import (
     _config_for,
     _persist_initial_user_config,
@@ -33,7 +36,12 @@ def _confirm(args: PluginArguments, description: str) -> None:
     if args.yes:
         return
     if not sys.stdin.isatty() or input(f"{description}. Continue? [y/N] ").strip().lower() not in {"y", "yes"}:
-        raise ConfigurationError("plugin change was not confirmed (pass --yes for non-interactive use)")
+        raise classified(
+            ConfigurationError("plugin change was not confirmed (pass --yes for non-interactive use)"),
+            "core_plugin_change_was_not_confirmed_pass_yes_for_non_intera_b5245036",
+            {},
+            phase="command_initialization",
+        )
 
 
 def _plugin_root_for_mutation(args: PluginArguments) -> Path:
@@ -49,7 +57,12 @@ def _plugin_root_for_mutation(args: PluginArguments) -> Path:
 
 def _plugin_list(args: PluginArguments, words: list[str], outcome: CommandOutcome) -> int:
     if words:
-        raise ConfigurationError("plugin list takes no arguments")
+        raise classified(
+            ConfigurationError("plugin list takes no arguments"),
+            "core_plugin_list_takes_no_arguments_ecacfdb8",
+            {},
+            phase="command_initialization",
+        )
     outcome.expect_shutdown()
     config, _, _, _ = _config_for(args, None)
     root = _plugin_root(args, config)
@@ -57,23 +70,15 @@ def _plugin_list(args: PluginArguments, words: list[str], outcome: CommandOutcom
         catalog = PluginCatalog.load(root / "catalog.json") if (root / "catalog.json").exists() else PluginCatalog(())
         catalog_warning = None
     except ConfigurationError as exc:
-        catalog, catalog_warning = PluginCatalog(()), str(exc)
+        info = error_info_for(exc)
+        catalog, catalog_warning = PluginCatalog(()), concrete(info.code, info.diagnostic)["message"]
     mode = effective_verification_mode(config.security.plugin_verification, args.plugin_verification_override)
     registry = PluginRuntime(config, root, mode=mode)
     with outcome.closing_sync(registry.close):
         payload = {
             "plugin_root": str(root),
             "plugins": [entry.as_json() for entry in catalog.entries],
-            "diagnostics": [
-                {
-                    "name": item.name,
-                    "source": item.source,
-                    "loaded": item.loaded,
-                    "detail": item.detail,
-                    "warning": item.warning,
-                }
-                for item in registry.diagnostics
-            ],
+            "diagnostics": [_plugin_diagnostic_payload(item) for item in registry.diagnostics],
             "catalog_warning": catalog_warning,
         }
         outcome.set_result(
@@ -91,10 +96,20 @@ def _plugin_list(args: PluginArguments, words: list[str], outcome: CommandOutcom
 
 def _plugin_source_mutation(args: PluginArguments, command: str, words: list[str], outcome: CommandOutcome) -> int:
     if len(words) != 1:
-        raise ConfigurationError(f"plugin {command} requires one absolute plugin directory")
+        raise classified(
+            ConfigurationError(f"plugin {command} requires one absolute plugin directory"),
+            "core_plugin_requires_one_absolute_plugin_directory_c767a54e",
+            {"value0": command},
+            phase="command_initialization",
+        )
     plugin_source = Path(words[0])
     if not plugin_source.is_absolute():
-        raise ConfigurationError(f"plugin {command} source must be an absolute directory")
+        raise classified(
+            ConfigurationError(f"plugin {command} source must be an absolute directory"),
+            "core_plugin_source_must_be_an_absolute_directory_29a2cf75",
+            {"value0": command},
+            phase="command_initialization",
+        )
     management_mode = cast(PluginVerificationMode, args.plugin_verification_override or "strict")
     manifest = (
         read_manifest(plugin_source, mode=management_mode)
@@ -125,7 +140,12 @@ def _plugin_source_mutation(args: PluginArguments, command: str, words: list[str
 
 def _plugin_id_mutation(args: PluginArguments, command: str, words: list[str], outcome: CommandOutcome) -> int:
     if len(words) != 1:
-        raise ConfigurationError(f"plugin {command} requires an ID")
+        raise classified(
+            ConfigurationError(f"plugin {command} requires an ID"),
+            "core_plugin_requires_an_id_c31093d4",
+            {"value0": command},
+            phase="command_initialization",
+        )
     plugin_id = words[0]
     if not args.yes:
         _confirm(args, f"{command} plugin {plugin_id}")
@@ -151,7 +171,12 @@ def _plugin_command(command: PreparedCommand, outcome: CommandOutcome) -> int:
     assert isinstance(args, PluginArguments)
     words = list(args.command_args)
     if not words:
-        raise ConfigurationError("plugin command is required: install, trust, revoke, uninstall, or list")
+        raise classified(
+            ConfigurationError("plugin command is required: install, trust, revoke, uninstall, or list"),
+            "core_plugin_command_is_required_install_trust_revoke_uninsta_d4c6ae2a",
+            {},
+            phase="command_initialization",
+        )
     action = words.pop(0)
     if action == "list":
         return _plugin_list(args, words, outcome)
@@ -159,4 +184,9 @@ def _plugin_command(command: PreparedCommand, outcome: CommandOutcome) -> int:
         return _plugin_source_mutation(args, action, words, outcome)
     if action in {"revoke", "uninstall"}:
         return _plugin_id_mutation(args, action, words, outcome)
-    raise ConfigurationError("unknown plugin command")
+    raise classified(
+        ConfigurationError("unknown plugin command"),
+        "core_unknown_plugin_command_ca9de6aa",
+        {},
+        phase="command_initialization",
+    )

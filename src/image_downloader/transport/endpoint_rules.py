@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from .._diagnostic import classified
 from ..configuration.endpoint_origins import OriginPattern, expand_origins
 from ..configuration.host_groups import HostGroupError
 from ..configuration.models import AuthenticationPolicy, EndpointSettings, PluginConnections
@@ -45,12 +46,22 @@ def expand_connections(
         except HostGroupError as exc:
             raise host_group_diagnostic(exc, reference_field="endpoints.<endpoint>.origin") from exc
         except ValueError as exc:
-            raise ConfigurationError(f"endpoints.{name}.origin: {exc}") from exc
+            raise classified(
+                ConfigurationError(f"endpoints.{name}.origin: {exc}"),
+                "core_endpoints_origin_3bcc0e21",
+                {},
+                phase="http_request",
+            ) from exc
         expanded[name] = item.model_copy(update={"origin": origins})
     try:
         return PluginConnections.model_validate({"authentication": connections.authentication, "endpoints": expanded})
     except ValueError as exc:
-        raise ConfigurationError("conflicting expanded endpoint authentication declarations") from exc
+        raise classified(
+            ConfigurationError("conflicting expanded endpoint authentication declarations"),
+            "core_conflicting_expanded_endpoint_authentication_declaratio_92321db5",
+            {},
+            phase="http_request",
+        ) from exc
 
 
 class EndpointRules:

@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
+from .._diagnostic import classified
 from ..configuration.models import AppConfig, ImageFormat
 from ..exceptions import ImageContentTypeError, ImageDecodeError, ImageMimeMismatchError
 from ..media.image_processor import ImageEncodingOptions, ImageProcessor
@@ -294,19 +295,34 @@ class ArtifactPipeline:
 
     def _validate_input(self, artifact: ImageArtifact) -> None:
         if not artifact.data:
-            raise ImageDecodeError("image data is empty")
+            raise classified(
+                ImageDecodeError("image data is empty"),
+                "core_image_data_is_empty_1d4754cc",
+                {},
+                phase="image_processing",
+            )
         declared = artifact.content_type.lower().split(";", 1)[0].strip()
         unspecified = declared in {"", "application/octet-stream"}
         if self.binding.input_validation in {"content_type", "both"} and (
             not unspecified and declared not in _CONTENT_TYPE_EXTENSIONS
         ):
-            raise ImageContentTypeError("image request returned a non-image content type")
+            raise classified(
+                ImageContentTypeError("image request returned a non-image content type"),
+                "core_image_request_returned_a_non_image_content_type_24e20bbb",
+                {},
+                phase="image_processing",
+            )
         if self.binding.input_validation in {"decode", "both"} or (
             declared.startswith("image/") and self.binding.content_type_mismatch == "error"
         ):
             detected = self.core.inspect(artifact.data, max_pixels=self.binding.max_image_pixels)
             if declared.startswith("image/") and declared != detected and self.binding.content_type_mismatch == "error":
-                raise ImageMimeMismatchError("declared image MIME does not match image data")
+                raise classified(
+                    ImageMimeMismatchError("declared image MIME does not match image data"),
+                    "core_declared_image_mime_does_not_match_image_data_e84e1bd1",
+                    {},
+                    phase="image_processing",
+                )
 
     async def _normalize(
         self,

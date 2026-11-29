@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Protocol
 
+from .._diagnostic import classified, notice, relate, snapshot, snapshot_for
 from ..media.image_processor import ImageProcessor
 from ..media.transform_executor import TransformExecutor
 from ..observability.diagnostic_safety import warn_diagnostic_failure
@@ -31,9 +32,10 @@ async def close_service(service: _Closable, *, primary: BaseException | None = N
     """Preserve the exception already leaving a library or CLI operation."""
     try:
         await service.close()
-    except BaseException:
+    except BaseException as secondary:
         if primary is None:
             raise
+        relate(primary, secondary)
         warn_shutdown_failure()
 
 
@@ -41,7 +43,8 @@ async def _close_logger(logger: DownloadLogger) -> None:
     """Ordinary diagnostic failures never enter shutdown failure precedence."""
     try:
         await logger.close()
-    except Exception:
+    except Exception as error:
+        notice(error, "logging")
         # Cancellation and fatal exceptions belong to the resource owner.
         warn_diagnostic_failure()
 
@@ -75,10 +78,20 @@ async def shutdown_resources(
         partial(_close_logger, logger),
     ]
     failures: list[BaseException] = []
-    for close in callbacks:
+    resources = (["cookies"] if persist_cookies is not None else []) + [
+        "image_transform",
+        "http",
+        "image_worker",
+        "plugins",
+        "logging",
+    ]
+    for resource, close in zip(resources, callbacks, strict=True):
         try:
             await close()
         except BaseException as exc:
+            diagnostic = snapshot_for(exc) or snapshot("operation_failed")
+            if diagnostic is not None:
+                classified(exc, diagnostic.kind, dict(diagnostic.parameters), resource=resource, phase="shutdown")
             failures.append(exc)
     if not failures:
         return None
@@ -87,5 +100,6 @@ async def shutdown_resources(
     primary = next((error for error in failures if not isinstance(error, Exception)), failures[0])
     for error in failures:
         if error is not primary:
+            relate(primary, error)
             warn_shutdown_failure()
     return primary

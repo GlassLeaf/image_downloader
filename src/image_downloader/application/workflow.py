@@ -9,6 +9,7 @@ from functools import partial
 from typing import Literal
 from uuid import uuid4
 
+from .._diagnostic import classified
 from ..configuration.paths import resolve_paths
 from ..exceptions import (
     AuthenticationError,
@@ -288,7 +289,12 @@ class _WorkflowExecution:
                     self.url, self.overrides, self.fallback, self.plugin_id, self.force_plugin
                 ) as fresh:
                     if fresh.record.id != selected_plugin.record.id:
-                        raise ConfigurationError("workflow feed plugin changed while its lock was held")
+                        raise classified(
+                            ConfigurationError("workflow feed plugin changed while its lock was held"),
+                            "core_workflow_feed_plugin_changed_while_its_lock_was_held_03018890",
+                            {},
+                            phase="workflow",
+                        )
                     await best_effort_diagnostic(
                         self.runtime.logger.core,
                         "workflow_retry_started",

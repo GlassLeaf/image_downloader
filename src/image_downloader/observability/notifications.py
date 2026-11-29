@@ -12,6 +12,7 @@ from image_downloader.observability.notification_delivery import (
     _smtp_refusal_diagnostic,
 )
 
+from .._diagnostic import classified, notice
 from ..configuration.models import Notification, NotificationCategory, NotificationMethod
 from ..models import WorkflowItemResult
 from .events import EventBus, EventName, EventPayload
@@ -208,11 +209,16 @@ class NotificationService:
         smtp_host = "unknown"
         try:
             if sender is None:
-                raise RuntimeError(f"notification sender is not configured: {channel}")
+                raise classified(
+                    RuntimeError(f"notification sender is not configured: {channel}"),
+                    "core_constraint_3c29b0eaa254",
+                    phase="observability",
+                )
             if isinstance(sender, EmailNotificationSender):
                 smtp_host = sender.config.smtp_host
             result = await sender.send(title, message)
         except Exception as exc:
+            notice(exc, "notifications", channel=channel, phase="notification_delivery")
             diagnostic = _smtp_refusal_diagnostic(exc)
             error_code = None
             if diagnostic is None:
@@ -246,6 +252,7 @@ class NotificationService:
                 )
             return True
         await self.logger.core("notification_failed", module="notification")
+        notice(RuntimeError(), "notifications", channel=channel, phase="notification_delivery")
         if self.events is not None:
             await self.events.emit(EventName.NOTIFICATION_FAILED, EventPayload(channel=channel))
         return False

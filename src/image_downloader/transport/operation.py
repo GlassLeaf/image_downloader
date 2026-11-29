@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from typing import TYPE_CHECKING, Unpack, cast
 
+from .._diagnostic import classified
 from ..configuration.models import PluginConnections, PluginSettings
 from ..credentials.access import CommandAuthAccess, ResolvedAuthAccess
 from ..exceptions import (
@@ -110,7 +111,12 @@ class OperationRequestGateway:
     @asynccontextmanager
     async def _track_request(self) -> AsyncIterator[None]:
         if self.auth._closed:
-            raise AuthScopeError("authentication operation is closed")
+            raise classified(
+                AuthScopeError("authentication operation is closed"),
+                "core_authentication_operation_is_closed_a8e7c6e2",
+                {},
+                phase="http_request",
+            )
         task = asyncio.current_task()
         if task is not None:
             self._active_requests.add(task)
@@ -183,13 +189,24 @@ class OperationRequestGateway:
                 response = replace(response, auth_receipt=receipt)
                 if receipt is not None and await self.auth.response_failed(current, response):
                     if auth_attempts >= self._shared.config.network.auth_refresh_attempts:
-                        raise AuthenticationError("authentication failed after configured refresh attempts")
+                        raise classified(
+                            AuthenticationError("authentication failed after configured refresh attempts"),
+                            "core_authentication_failed_after_configured_refresh_attempts_b81823f8",
+                            {},
+                            phase="http_request",
+                            attempt=auth_attempts + 1,
+                        )
                     if (
                         current.method.upper() not in {"GET", "HEAD", "OPTIONS", "TRACE"}
                         and not current.retry_non_idempotent
                     ):
-                        raise AuthenticationError(
-                            "authentication retry requires retry_non_idempotent=True for this method"
+                        raise classified(
+                            AuthenticationError(
+                                "authentication retry requires retry_non_idempotent=True for this method"
+                            ),
+                            "core_authentication_retry_requires_retry_non_idempotent_true_085e4e5d",
+                            {},
+                            phase="http_request",
                         )
                     auth_attempts += 1
                     continue
@@ -243,7 +260,12 @@ class OperationRequestGateway:
 
 class _UnavailableSecrets:
     def get(self, name: str) -> str:
-        raise SecretNotFoundError("no secret provider is bound to this operation")
+        raise classified(
+            SecretNotFoundError("no secret provider is bound to this operation"),
+            "core_no_secret_provider_is_bound_to_this_operation_67d5d791",
+            {},
+            phase="http_request",
+        )
 
 
 class _AuthenticationRequests:
@@ -256,7 +278,12 @@ class _AuthenticationRequests:
         gateway = self._gateway
         gateway.auth.check_auth_request()
         if gateway.auth._closed:
-            raise AuthScopeError("authentication operation is closed")
+            raise classified(
+                AuthScopeError("authentication operation is closed"),
+                "core_authentication_operation_is_closed_a8e7c6e2",
+                {},
+                phase="http_request",
+            )
         gateway._shared._validate_protocol(spec)
         gateway.auth.require_declared_origin(_request_origin(spec.url))
         async with gateway._track_request():

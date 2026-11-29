@@ -7,6 +7,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Literal, TypeVar, cast
 
+from .._diagnostic import classified
 from ..exceptions import ImageDownloaderError, PluginError
 from ..media.transform_executor import TransformExecutor
 from ..models import (
@@ -55,6 +56,13 @@ class PluginInvoker:
     def _error(self, hook: str, message: str) -> PluginError:
         return validation.plugin_error(self.plugin_id, hook, message)
 
+    def _context(self, error: ImageDownloaderError, hook: str) -> None:
+        from .._diagnostic import snapshot_for
+
+        value = snapshot_for(error)
+        if value is not None:
+            classified(error, value.kind, dict(value.parameters), plugin_id=self.plugin_id, hook=hook)
+
     async def _start(
         self,
         hook: str,
@@ -102,24 +110,35 @@ class PluginInvoker:
     async def _invoke_async(self, hook: str, callback: Callable[[], Awaitable[_T]]) -> _T:
         try:
             return await callback()
-        except ImageDownloaderError:
+        except ImageDownloaderError as error:
+            self._context(error, hook)
             raise
         except Exception as exc:
-            raise self._error(hook, "plugin hook failed") from exc
+            raise classified(
+                self._error(hook, "plugin hook failed"), "plugin_plugin_hook_failed_bb876a08", {}, phase="plugin_hook"
+            ) from exc
 
     def _invoke_sync(self, hook: str, callback: Callable[[], _T]) -> _T:
         try:
             return callback()
-        except ImageDownloaderError:
+        except ImageDownloaderError as error:
+            self._context(error, hook)
             raise
         except Exception as exc:
-            raise self._error(hook, "plugin hook failed") from exc
+            raise classified(
+                self._error(hook, "plugin hook failed"), "plugin_plugin_hook_failed_bb876a08", {}, phase="plugin_hook"
+            ) from exc
 
     async def _required_async(self, hook: str, callback: Callable[[], object]) -> object:
         async def invoke() -> object:
             value = callback()
             if not inspect.isawaitable(value):
-                raise self._error(hook, "additional file hook must be async")
+                raise classified(
+                    self._error(hook, "additional file hook must be async"),
+                    "plugin_additional_file_hook_must_be_async_53126cc6",
+                    {},
+                    phase="plugin_hook",
+                )
             result: object = await value
             return result
 
@@ -139,16 +158,36 @@ class PluginInvoker:
         if declaration is None and provider is None:
             return ()
         if not callable(declaration) or not callable(provider):
-            raise self._error(hook, "additional file methods must be paired callables")
+            raise classified(
+                self._error(hook, "additional file methods must be paired callables"),
+                "plugin_additional_file_methods_must_be_paired_callables_61d19d96",
+                {},
+                phase="plugin_hook",
+            )
         points = self._invoke_sync(hook, lambda: declaration(context))
         if inspect.isawaitable(points):
             if inspect.iscoroutine(points):
                 points.close()
-            raise self._error(hook, "additional file declaration must be synchronous")
+            raise classified(
+                self._error(hook, "additional file declaration must be synchronous"),
+                "plugin_additional_file_declaration_must_be_synchronous_2cb07fac",
+                {},
+                phase="plugin_hook",
+            )
         if not isinstance(points, tuple) or any(not isinstance(p, AdditionalFileHookPoint) for p in points):
-            raise self._error(hook, "invalid additional file hook points")
+            raise classified(
+                self._error(hook, "invalid additional file hook points"),
+                "plugin_invalid_additional_file_hook_points_37df2705",
+                {},
+                phase="plugin_hook",
+            )
         if len(set(points)) != len(points):
-            raise self._error(hook, "duplicate additional file hook points")
+            raise classified(
+                self._error(hook, "duplicate additional file hook points"),
+                "plugin_duplicate_additional_file_hook_points_6f5f3b48",
+                {},
+                phase="plugin_hook",
+            )
         return cast(tuple[AdditionalFileHookPoint, ...], points)
 
     async def additional_files(
@@ -160,7 +199,12 @@ class PluginInvoker:
         name = "additional_files"
         value = await self._required_async(name, lambda: getattr(plugin, name)(hook, context))
         if not isinstance(value, tuple):
-            raise self._error("additional_files", "additional file hook must return a tuple")
+            raise classified(
+                self._error("additional_files", "additional file hook must return a tuple"),
+                "plugin_additional_file_hook_must_return_a_tuple_bc57db5d",
+                {},
+                phase="plugin_hook",
+            )
         return value
 
     async def additional_file_callback(
@@ -174,10 +218,20 @@ class PluginInvoker:
         if callback is None:
             return False
         if not callable(callback):
-            raise self._error(name, "additional file callback must be callable")
+            raise classified(
+                self._error(name, "additional file callback must be callable"),
+                "plugin_additional_file_callback_must_be_callable_dfbe717d",
+                {},
+                phase="plugin_hook",
+            )
         value = await self._required_async(name, lambda: callback(result, context))
         if value is not None:
-            raise self._error(name, "additional file callback must return None")
+            raise classified(
+                self._error(name, "additional file callback must return None"),
+                "plugin_additional_file_callback_must_return_none_671c74f9",
+                {},
+                phase="plugin_hook",
+            )
         return True
 
     def validate_config(
@@ -188,7 +242,12 @@ class PluginInvoker:
     ) -> None:
         result = self._invoke_sync("validate_config", lambda: plugin.validate_config(config, app_settings))
         if result is not None:
-            raise self._error("validate_config", "validate_config must return None")
+            raise classified(
+                self._error("validate_config", "validate_config must return None"),
+                "plugin_validate_config_must_return_none_554d19bf",
+                {},
+                phase="plugin_hook",
+            )
 
     def output_format_values(self, plugin: object, context: PluginFormatContext) -> Mapping[str, str]:
         """Invoke an optional stable output-format hook, returning an empty mapping when absent."""
@@ -197,16 +256,36 @@ class PluginInvoker:
         if callback is None:
             return {}
         if not callable(callback):
-            raise self._error(hook, "output_format_values must be callable")
+            raise classified(
+                self._error(hook, "output_format_values must be callable"),
+                "plugin_output_format_values_must_be_callable_5de77428",
+                {},
+                phase="plugin_hook",
+            )
         value = self._invoke_sync(hook, lambda: callback(context))
         if not isinstance(value, Mapping):
-            raise self._error(hook, "output_format_values must return Mapping[str, str]")
+            raise classified(
+                self._error(hook, "output_format_values must return Mapping[str, str]"),
+                "plugin_output_format_values_must_return_mapping_str_str_9bc1b38a",
+                {},
+                phase="plugin_hook",
+            )
         result: dict[str, str] = {}
         for key, item in value.items():
             if not isinstance(key, str) or _OUTPUT_FORMAT_KEY.fullmatch(key) is None:
-                raise self._error(hook, "output_format_values returned an invalid key")
+                raise classified(
+                    self._error(hook, "output_format_values returned an invalid key"),
+                    "plugin_output_format_values_returned_an_invalid_key_e63f742a",
+                    {},
+                    phase="plugin_hook",
+                )
             if not isinstance(item, str):
-                raise self._error(hook, "output_format_values returned a non-string value")
+                raise classified(
+                    self._error(hook, "output_format_values returned a non-string value"),
+                    "plugin_output_format_values_returned_a_non_string_value_5416fcf7",
+                    {},
+                    phase="plugin_hook",
+                )
             result[key] = item
         return result
 
@@ -227,7 +306,12 @@ class PluginInvoker:
             matched = self._invoke_sync(hook, lambda: plugin.matches(url))
             matcher = "matches"
         if not isinstance(matched, bool):
-            raise self._error(hook, "plugin match hook must return bool")
+            raise classified(
+                self._error(hook, "plugin match hook must return bool"),
+                "plugin_plugin_match_hook_must_return_bool_336b77d2",
+                {},
+                phase="plugin_hook",
+            )
         return matched, matcher
 
     async def inspect(
@@ -260,9 +344,15 @@ class PluginInvoker:
         hook = "auth_flow"
         value = self._invoke_sync(hook, lambda: plugin.auth_flow(context))
         if value is not None and not is_auth_flow(value):
-            raise self._error(
-                hook,
-                "auth_flow must return new AuthFlow or None; migrate initialize/apply/classify_response/verify/refresh",
+            raise classified(
+                self._error(
+                    hook,
+                    "auth_flow must return new AuthFlow or None; "
+                    "migrate initialize/apply/classify_response/verify/refresh",
+                ),
+                "plugin_auth_flow_must_return_new_authflow_or_none_migra_12350baa",
+                {},
+                phase="plugin_hook",
             )
         return value
 
@@ -367,7 +457,12 @@ class PluginInvoker:
         if callback is None:
             return None
         if not callable(callback):
-            raise self._error(hook, "image_save_options must be callable")
+            raise classified(
+                self._error(hook, "image_save_options must be callable"),
+                "plugin_image_save_options_must_be_callable_cae5e3c2",
+                {},
+                phase="plugin_hook",
+            )
         await self._start(hook, url=artifact.source_url, chapter_id=chapter_id, url_is_locator=True)
         value = await executor.run(lambda: self._invoke_transform(hook, lambda: callback(artifact, context)))
         validation.validate_save_options(self.plugin_id, hook, value)
@@ -379,7 +474,12 @@ class PluginInvoker:
         if inspect.isawaitable(value):
             if inspect.iscoroutine(value):
                 value.close()
-            raise self._error(hook, "image transforms must be synchronous; replace async def with def")
+            raise classified(
+                self._error(hook, "image transforms must be synchronous; replace async def with def"),
+                "plugin_image_transforms_must_be_synchronous_replace_asy_dddc5a0d",
+                {},
+                phase="plugin_hook",
+            )
         return value
 
     async def cleanup_after_use(self, plugin: object) -> None:
@@ -389,17 +489,31 @@ class PluginInvoker:
         if callback is None:
             return
         if not callable(callback):
-            raise self._error(hook, "cleanup hook must be callable")
+            raise classified(
+                self._error(hook, "cleanup hook must be callable"),
+                "plugin_cleanup_hook_must_be_callable_3f7d9617",
+                {},
+                phase="plugin_hook",
+            )
         try:
             result = callback()
             if inspect.isawaitable(result):
                 result = await result
         except ImageDownloaderError as exc:
-            raise self._error(hook, "plugin hook failed") from exc
+            raise classified(
+                self._error(hook, "plugin hook failed"), "plugin_plugin_hook_failed_bb876a08", {}, phase="plugin_hook"
+            ) from exc
         except Exception as exc:
-            raise self._error(hook, "plugin hook failed") from exc
+            raise classified(
+                self._error(hook, "plugin hook failed"), "plugin_plugin_hook_failed_bb876a08", {}, phase="plugin_hook"
+            ) from exc
         if result is not None:
-            raise self._error(hook, "cleanup hook must return None")
+            raise classified(
+                self._error(hook, "cleanup hook must return None"),
+                "plugin_cleanup_hook_must_return_none_da7bf831",
+                {},
+                phase="plugin_hook",
+            )
 
     def apply_auth(self, flow: AuthFlow, request: RequestSpec) -> RequestSpec:
         hook = "auth_apply"
@@ -413,36 +527,66 @@ class PluginInvoker:
         if value is None:
             return None
         if not isinstance(value, AuthLease):
-            raise self._error("auth_initialize", "initialize must return AuthLease")
+            raise classified(
+                self._error("auth_initialize", "initialize must return AuthLease"),
+                "plugin_initialize_must_return_authlease_b9a2daf8",
+                {},
+                phase="plugin_hook",
+            )
         validation.validate_auth_data(self.plugin_id, "auth_initialize", value)
         return value
 
     async def login_auth(self, flow: AuthFlow, context: AuthContext) -> AuthLease:
         value = await self._invoke_async("auth_login", lambda: flow.login(context))
         if not isinstance(value, AuthLease):
-            raise self._error("auth_login", "login must return AuthLease")
+            raise classified(
+                self._error("auth_login", "login must return AuthLease"),
+                "plugin_login_must_return_authlease_ea24a95d",
+                {},
+                phase="plugin_hook",
+            )
         validation.validate_auth_data(self.plugin_id, "auth_login", value)
         return value
 
     async def refresh_auth(self, flow: AuthFlow, context: AuthContext) -> AuthLease:
         value = await self._invoke_async("auth_refresh", lambda: flow.refresh(context))
         if not isinstance(value, AuthLease):
-            raise self._error("auth_refresh", "refresh must return AuthLease; refresh(failed, response) was removed")
+            raise classified(
+                self._error("auth_refresh", "refresh must return AuthLease; refresh(failed, response) was removed"),
+                "plugin_refresh_must_return_authlease_refresh_failed_res_6ef92a63",
+                {},
+                phase="plugin_hook",
+            )
         validation.validate_auth_data(self.plugin_id, "auth_refresh", value)
         return value
 
     async def verify_auth(self, flow: AuthFlow, context: AuthContext) -> AuthVerification:
         value = await self._invoke_async("auth_verify", lambda: flow.verify(context))
         if not isinstance(value, AuthVerification):
-            raise self._error("auth_verify", "verify must return AuthVerification")
+            raise classified(
+                self._error("auth_verify", "verify must return AuthVerification"),
+                "plugin_verify_must_return_authverification_cbe523cc",
+                {},
+                phase="plugin_hook",
+            )
         if value.lease is not None:
             if not isinstance(value.lease, AuthLease):
-                raise self._error("auth_verify", "verification lease must be AuthLease")
+                raise classified(
+                    self._error("auth_verify", "verification lease must be AuthLease"),
+                    "plugin_verification_lease_must_be_authlease_7a4d52c2",
+                    {},
+                    phase="plugin_hook",
+                )
             validation.validate_auth_data(self.plugin_id, "auth_verify", value.lease)
         return value
 
     def classify_auth(self, flow: AuthFlow, request: RequestSpec, response: RequestResponse) -> AuthDecision:
         value = self._invoke_sync("auth_classify_response", lambda: flow.classify_response(request, response))
         if not isinstance(value, AuthDecision):
-            raise self._error("auth_classify_response", "classify_response must return AuthDecision")
+            raise classified(
+                self._error("auth_classify_response", "classify_response must return AuthDecision"),
+                "plugin_classify_response_must_return_authdecision_b0f14c95",
+                {},
+                phase="plugin_hook",
+            )
         return value

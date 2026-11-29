@@ -30,9 +30,9 @@ class VerifyCommandHandler:
             try:
                 run = await asyncio.to_thread(WorkflowStateService(config).get_run, args.target)
                 workflow = await asyncio.to_thread(verify_workflow, run, target)
-            except (OSError, UpdateStateError):
+            except (OSError, UpdateStateError) as error:
                 workflow = verify_workflow(None, target)
-                workflow["indeterminate"] = [issue("workflow_history_unreadable")]
+                workflow["indeterminate"] = [issue("workflow_history_unreadable", error=error)]
             payload.update(run_id=args.target, workflow=workflow)
             states.append(workflow["status"])
         status = "indeterminate" if "indeterminate" in states else "failed" if "failed" in states else "passed"

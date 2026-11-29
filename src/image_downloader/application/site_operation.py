@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 
 from pydantic import ValidationError
 
+from .._diagnostic import classified, relate
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy
 from ..credentials.access import CommandAuthAccess, LoginApprover, ResolvedAuthAccess
 from ..credentials.plugin_secrets import RuntimeSecrets
@@ -112,7 +113,11 @@ class SiteSelection:
 
     def claim(self) -> tuple[PluginRecord, SitePlugin]:
         if not self.owned:
-            raise RuntimeError("site selection has already been claimed")
+            raise classified(
+                RuntimeError("site selection has already been claimed"),
+                "core_constraint_4bd248fb1138",
+                phase="application",
+            )
         self.owned = False
         return self.record, self.plugin
 
@@ -164,7 +169,12 @@ class SiteOperationFactory:
             issue["loc"] = ("plugin_settings", plugin_id, "auth_access", *issue["loc"])
             raise validation_diagnostic(issue) from exc
         except ValueError as exc:
-            raise ConfigurationError("invalid plugin auth_access configuration") from exc
+            raise classified(
+                ConfigurationError("invalid plugin auth_access configuration"),
+                "core_invalid_plugin_auth_access_configuration_56f456ed",
+                {},
+                phase="download",
+            ) from exc
 
     def session(self, access: ResolvedAuthAccess, *, detached: bool = False) -> RequestGateway:
         if access.site.mode == "anonymous":
@@ -193,7 +203,12 @@ class SiteOperationFactory:
         force_plugin: bool,
     ) -> tuple[PluginRecord, SitePlugin]:
         if plugin_id is not None and fallback_override is not None:
-            raise ConfigurationError("explicit plugin selection cannot be combined with fallback_override")
+            raise classified(
+                ConfigurationError("explicit plugin selection cannot be combined with fallback_override"),
+                "core_explicit_plugin_selection_cannot_be_combined_with_fallb_3960de1b",
+                {},
+                phase="download",
+            )
         fallback_enabled = self.config.fallback.generic_html.enabled if fallback_override is None else fallback_override
         return self.registry.resolve(
             url,
@@ -315,7 +330,11 @@ class SiteOperationFactory:
             else {},
         )
         if context is None:
-            raise RuntimeError("operation context was not initialized")
+            raise classified(
+                RuntimeError("operation context was not initialized"),
+                "core_constraint_dbb697513ed8",
+                phase="application",
+            )
         return context, operation_gateway, policy
 
     @asynccontextmanager
@@ -374,15 +393,26 @@ class SiteOperationFactory:
             except BaseException as primary:
                 await self.cleanup_after_failure(invoker, plugin, primary, logger)
                 raise
+            primary_error: BaseException | None = None
             try:
                 yield SiteOperation(record, plugin, context, operation_gateway, policy, invoker)
             except BaseException as primary:
+                primary_error = primary
                 await self.cleanup_after_failure(invoker, plugin, primary, logger)
                 raise
             else:
-                await invoker.cleanup_after_use(plugin)
+                try:
+                    await invoker.cleanup_after_use(plugin)
+                except BaseException as cleanup_error:
+                    primary_error = cleanup_error
+                    raise
             finally:
-                await operation_gateway.close()
+                try:
+                    await operation_gateway.close()
+                except Exception as close_error:
+                    if primary_error is None:
+                        raise
+                    relate(primary_error, close_error, phase="http_gateway_close")
 
     async def cleanup_after_failure(
         self,
@@ -394,6 +424,7 @@ class SiteOperationFactory:
         try:
             await invoker.cleanup_after_use(plugin)
         except BaseException as cleanup_error:
+            relate(_primary, cleanup_error)
             if logger is not None and isinstance(cleanup_error, Exception):
                 await best_effort_diagnostic(
                     logger.core,

@@ -119,7 +119,9 @@ def test_each_phase_survives_success_and_failure(tmp_path, monkeypatch, capsys, 
     assert dispatch.main(arguments) == expected
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
-    assert set(payload) == {"operation", "exit_code", "execution", "shutdown"}
+    assert set(payload) == {"operation", "exit_code", "execution", "shutdown", "notices", "notices_omitted_count"}
+    assert isinstance(payload["notices"], list)
+    assert payload["notices_omitted_count"] == 0
     assert payload["exit_code"] == expected
     execution, shutdown = payload["execution"], payload["shutdown"]
     assert execution["status"] == ("failed" if body_failed else "success")
@@ -205,15 +207,23 @@ def test_workflow_wrapper_keeps_partial_result_and_cause(tmp_path, monkeypatch, 
 
 
 def test_output_write_failure_does_not_write_an_error_document(monkeypatch):
+    from image_downloader.commands.outcome import CommandOutcome
+
     writes = []
+
+    async def execute(_args):
+        outcome = CommandOutcome("config", json_output=True)
+        outcome.set_result({"success": True})
+        outcome.no_shutdown()
+        return outcome
 
     def broken_write(_value):
         writes.append(True)
         raise BrokenPipeError()
 
     monkeypatch.setattr(sys, "stdout", SimpleNamespace(write=broken_write))
-    with pytest.raises(BrokenPipeError):
-        dispatch.main(["config", "path", "--json"])
+    monkeypatch.setattr(dispatch, "_execute", execute)
+    assert dispatch.main(["config", "path", "--json"]) == 1
     assert writes == [True]
 
 

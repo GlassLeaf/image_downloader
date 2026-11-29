@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from .._diagnostic import classified
 from ..configuration.hosts import normalize_host
 from ..exceptions import (
     ConfigurationError,
@@ -42,13 +43,23 @@ class _GatewayLogFields(TypedDict, total=False):
 def _request_origin(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ConfigurationError("request URL must be absolute HTTP(S)")
+        raise classified(
+            ConfigurationError("request URL must be absolute HTTP(S)"),
+            "core_request_url_must_be_absolute_http_s_e56f66ec",
+            {},
+            phase="http_request",
+        )
     host, _ = normalize_host(parsed.hostname)
     host = f"[{host}]" if ":" in host else host
     try:
         port = parsed.port
     except ValueError as exc:
-        raise ConfigurationError("request URL contains an invalid port") from exc
+        raise classified(
+            ConfigurationError("request URL contains an invalid port"),
+            "core_request_url_contains_an_invalid_port_4cc0d276",
+            {},
+            phase="http_request",
+        ) from exc
     default_port = 443 if parsed.scheme == "https" else 80
     return f"{parsed.scheme}://{host}:{default_port if port is None else port}"
 

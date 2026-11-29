@@ -226,7 +226,7 @@ def test_image_format_options_support_original_and_force_is_download_only(monkey
                     "image_quality": request.image_quality,
                 }
             )
-            return SimpleNamespace(saved_files=(), skipped_files=(), failures=())
+            return SimpleNamespace(saved_files=(), skipped_files=(), failures=(), additional_files=())
 
         async def close(self) -> None:
             return None
@@ -539,8 +539,13 @@ def test_config_and_plugin_syntax_is_validated_by_nested_parsers() -> None:
     ("saved", "skipped", "failures", "expected"),
     (
         (("saved.jpg",), (), (), cli.EXIT_SUCCESS),
-        (("saved.jpg",), (), (object(),), cli.EXIT_PARTIAL),
-        ((), (), (object(),), cli.EXIT_FAILURE),
+        (
+            ("saved.jpg",),
+            (),
+            (ImageFailure(FailureKind.PROCESS, "ImageDecodeError", "", "image_decode_error"),),
+            cli.EXIT_PARTIAL,
+        ),
+        ((), (), (ImageFailure(FailureKind.PROCESS, "ImageDecodeError", "", "image_decode_error"),), cli.EXIT_FAILURE),
     ),
 )
 def test_download_handler_preserves_result_exit_codes(
@@ -555,7 +560,7 @@ def test_download_handler_preserves_result_exit_codes(
 
     class Service:
         async def download(self, *_args: object, **_kwargs: object) -> object:
-            return SimpleNamespace(saved_files=saved, skipped_files=skipped, failures=failures)
+            return SimpleNamespace(saved_files=saved, skipped_files=skipped, failures=failures, additional_files=())
 
         async def close(self) -> None:
             nonlocal closed

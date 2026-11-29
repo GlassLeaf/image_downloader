@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from .._diagnostic import classified
 from ..credentials.access import compile_auth_access
 from ..exceptions import ConfigurationError
 from ..immutable import thaw_json
@@ -173,8 +174,13 @@ def _check_legacy_smtp(config: AppConfig) -> None:
         "email" in notification.routes.get(category, notification.methods) for category in notification.notify_on
     )
     if uses_email and notification.email.username and not notification.email.credential_reference:
-        raise ConfigurationError(
-            "active legacy SMTP username requires an explicit credential_reference before migration"
+        raise classified(
+            ConfigurationError(
+                "active legacy SMTP username requires an explicit credential_reference before migration"
+            ),
+            "core_active_legacy_smtp_username_requires_an_explicit_creden_0996f773",
+            {},
+            phase="configuration_migration",
         )
 
 
@@ -224,14 +230,29 @@ def plan_migration(source: Path, destination: Path) -> MigrationPlan:
     source = checked_source
     destination = canonical_path(destination, "migration destination")
     if destination.is_relative_to(source.parent) or source.parent.is_relative_to(destination):
-        raise ConfigurationError("migration source and destination must be disjoint configuration directories")
+        raise classified(
+            ConfigurationError("migration source and destination must be disjoint configuration directories"),
+            "core_migration_source_and_destination_must_be_disjoint_confi_a833f6fa",
+            {},
+            phase="configuration_migration",
+        )
     if destination.exists():
-        raise ConfigurationError("migration destination must not exist")
+        raise classified(
+            ConfigurationError("migration destination must not exist"),
+            "core_migration_destination_must_not_exist_4242ca35",
+            {},
+            phase="configuration_migration",
+        )
     files, profiles, hosts = inventory(source, legacy=True)
     snapshots = {path: path.read_bytes() for path in files}
     raw_main = legacy_layers.load_yaml(source, required=True)
     if "config_version" in raw_main:
-        raise ConfigurationError("migration requires an unversioned current-v3 configuration")
+        raise classified(
+            ConfigurationError("migration requires an unversioned current-v3 configuration"),
+            "core_migration_requires_an_unversioned_current_v3_configurat_d679bbce",
+            {},
+            phase="configuration_migration",
+        )
     raw_documents: dict[Path, dict[str, Any]] = {}
     documents: dict[Path, dict[str, Any]] = {}
     removed: list[dict[str, str]] = []
@@ -288,8 +309,14 @@ def plan_migration(source: Path, destination: Path) -> MigrationPlan:
             previous = legacy_layers.resolve_application_config(source, profile=profile, site=host, require_config=True)
             _check_legacy_smtp(previous.config)
             if _permission_signature(previous.config) != _permission_signature(old.config):
-                raise ConfigurationError(
-                    f"host-dependent authentication permissions cannot be migrated automatically (profile {profile})"
+                raise classified(
+                    ConfigurationError(
+                        "host-dependent authentication permissions cannot be migrated automatically "
+                        f"(profile {profile})"
+                    ),
+                    "core_host_dependent_authentication_permissions_cannot_be_mig_09fbdd2e",
+                    {},
+                    phase="configuration_migration",
                 )
             migrated = resolve_documents(
                 destination / "app.yaml",
@@ -301,7 +328,12 @@ def plan_migration(source: Path, destination: Path) -> MigrationPlan:
                 documents=documents,
             )
             if _signature(previous.config) != _signature(migrated.config):
-                raise ConfigurationError(f"static configuration equivalence failed (profile {profile})")
+                raise classified(
+                    ConfigurationError(f"static configuration equivalence failed (profile {profile})"),
+                    "core_static_configuration_equivalence_failed_profile_c61b6681",
+                    {},
+                    phase="configuration_migration",
+                )
             cases += 1
     plan = MigrationPlan(source, destination, documents, snapshots, selected_profiles, cases, tuple(removed))
     _verify_sources(plan)
@@ -311,7 +343,12 @@ def plan_migration(source: Path, destination: Path) -> MigrationPlan:
 def _verify_sources(plan: MigrationPlan) -> None:
     files, _, _ = inventory(plan.source, legacy=True)
     if set(files) != set(plan.sources) or any(path.read_bytes() != data for path, data in plan.sources.items()):
-        raise ConfigurationError("migration source changed during conversion")
+        raise classified(
+            ConfigurationError("migration source changed during conversion"),
+            "core_migration_source_changed_during_conversion_a6827499",
+            {},
+            phase="configuration_migration",
+        )
 
 
 def apply_migration(plan: MigrationPlan) -> None:
@@ -325,7 +362,12 @@ def apply_migration(plan: MigrationPlan) -> None:
     try:
         destination.mkdir(exist_ok=False)
     except FileExistsError as exc:
-        raise ConfigurationError("migration destination must not exist") from exc
+        raise classified(
+            ConfigurationError("migration destination must not exist"),
+            "core_migration_destination_must_not_exist_4242ca35",
+            {},
+            phase="configuration_migration",
+        ) from exc
     marker = destination / INCOMPLETE_MARKER
     with marker.open("x", encoding="utf-8") as stream:
         stream.write("Migration incomplete. Use a new destination to retry.\n")
@@ -338,7 +380,12 @@ def apply_migration(plan: MigrationPlan) -> None:
     # prevents ordinary readers from observing partial publication.
     written = {path: load_yaml(path, required=True, config_root=destination) for path in plan.documents}
     if written != {path: thaw_json(value) for path, value in plan.documents.items()}:
-        raise ConfigurationError("migration output changed during conversion")
+        raise classified(
+            ConfigurationError("migration output changed during conversion"),
+            "core_migration_output_changed_during_conversion_c956ab75",
+            {},
+            phase="configuration_migration",
+        )
     _, _, hosts = inventory(destination / "app.yaml")
     for profile in plan.profiles:
         for host in (None, *hosts):

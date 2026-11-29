@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Literal
 
+from .._diagnostic import relate
 from ..storage.transactions import finish_task
 from .output_allocator import OutputAllocation, OutputAllocator, OutputFormatContext
 from .output_lock import OutputDirectoryLocks
@@ -63,8 +64,11 @@ class OutputWriter:
                 return receipt
             try:
                 self.allocator.filesystem.write_bytes_atomic(allocation.relative_path, data)
-            except BaseException:
-                await finish_task(allocation.abort())
+            except BaseException as primary:
+                try:
+                    await finish_task(allocation.abort())
+                except Exception as abort_error:
+                    relate(primary, abort_error, phase="allocation_abort")
                 raise
 
             async def commit() -> None:

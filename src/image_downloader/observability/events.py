@@ -9,6 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from .._diagnostic import notice
 from ..exceptions import error_reason_for_code
 from .logging import DownloadLogger, safe_exception_name, safe_locator, safe_relative_path, safe_url
 
@@ -119,12 +120,13 @@ class EventBus:
 
     async def emit(self, event: EventName, payload: EventPayload | None = None) -> None:
         safe = self._sanitize(payload or EventPayload(), url_is_locator=event in _IMAGE_LOCATOR_EVENTS)
-        for handler in tuple(self._handlers.get(event, ())):
+        for observer_index, handler in enumerate(tuple(self._handlers.get(event, ())), start=1):
             try:
                 result = handler(safe)
                 if inspect.isawaitable(result):
                     await result
             except Exception as exc:
+                notice(exc, "events", phase=event.value, observer_index=observer_index)
                 await self._log_observer_failure(event, exc)
 
     def _sanitize(self, payload: EventPayload, *, url_is_locator: bool = False) -> EventPayload:
@@ -186,6 +188,7 @@ class EventBus:
                 error=error,
                 debug=True,
             )
-        except Exception:
+        except Exception as diagnostic_error:
+            notice(diagnostic_error, "events")
             # Diagnostics must preserve the observer isolation guarantee.
             return

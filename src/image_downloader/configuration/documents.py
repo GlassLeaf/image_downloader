@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from pydantic import Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
+from .._diagnostic import classified
 from ..diagnostics import configuration_error, validation_diagnostic
 from ..exceptions import ConfigurationError
 from ..immutable import thaw_json
@@ -44,7 +45,11 @@ class BindingDocument(StrictModel):
     @classmethod
     def no_null_session(cls, value: object) -> object:
         if value is None:
-            raise ValueError("omit session to inherit the default persistence")
+            raise classified(
+                ValueError("omit session to inherit the default persistence"),
+                "core_constraint_e7d746f347ee",
+                phase="configuration",
+            )
         return value
 
     @field_validator("origins", mode="before")
@@ -78,7 +83,11 @@ class AccessPatchDocument(StrictModel):
     @classmethod
     def no_explicit_null(cls, value: object) -> object:
         if value is None:
-            raise ValueError("explicit null is not an authentication policy")
+            raise classified(
+                ValueError("explicit null is not an authentication policy"),
+                "core_constraint_f06c3411f796",
+                phase="configuration",
+            )
         return value
 
 
@@ -114,7 +123,11 @@ class PluginAuthDocument(StrictModel):
     @classmethod
     def valid_names(cls, value: Mapping[str, BindingDocument | None]) -> Mapping[str, BindingDocument | None]:
         if any(not name or name != name.strip() or not name.isprintable() for name in value):
-            raise ValueError("binding names must be non-empty printable names without surrounding whitespace")
+            raise classified(
+                ValueError("binding names must be non-empty printable names without surrounding whitespace"),
+                "core_constraint_176da4ca8b1f",
+                phase="configuration",
+            )
         return value
 
 
@@ -142,7 +155,11 @@ class AuthDocument(StrictModel):
     @classmethod
     def valid_ids(cls, value: Mapping[str, PluginAuthDocument]) -> Mapping[str, PluginAuthDocument]:
         if any(not _valid_plugin_id(key) for key in value):
-            raise ValueError("plugin IDs must be reverse-DNS identifiers")
+            raise classified(
+                ValueError("plugin IDs must be reverse-DNS identifiers"),
+                "core_constraint_2b0fc3cecd2d",
+                phase="configuration",
+            )
         return value
 
 

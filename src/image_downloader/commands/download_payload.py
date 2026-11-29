@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 from ..application.additional_files import additional_file_payload
-from ..exceptions import error_reason_for_code
+from ..diagnostic_rendering import concrete
+from ..exceptions import ErrorInfo, error_reason_for_code
 from ..models import DownloadResult
 from ..privacy.log_safety import safe_exception_name, safe_relative_path, safe_url
+
+
+def download_errors(result: DownloadResult | None) -> Iterator[ErrorInfo]:
+    if result is not None:
+        for failure in result.failures:
+            reason = error_reason_for_code(failure.code) or "unexpected image failure"
+            yield ErrorInfo(failure.code, reason, failure.exception_type, reason, diagnostic=failure.diagnostic)
+        for item in result.additional_files:
+            if item.error is not None:
+                yield item.error
 
 
 def download_payload(result: DownloadResult, output_root: Path) -> dict[str, object]:
@@ -28,6 +40,7 @@ def download_payload(result: DownloadResult, output_root: Path) -> dict[str, obj
                 "response_url": safe_url(item.response_url) if item.response_url is not None else None,
                 "http_status": item.http_status,
                 "transport": item.transport,
+                **concrete(item.code, item.diagnostic, item.message),
             }
             for item in result.failures
         ],

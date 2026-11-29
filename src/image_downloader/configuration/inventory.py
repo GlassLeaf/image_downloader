@@ -6,6 +6,7 @@ import ipaddress
 import re
 from pathlib import Path
 
+from .._diagnostic import classified
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import existing_directory, existing_regular_file
 from .hosts import normalize_host, site_file_name
@@ -27,11 +28,21 @@ def host_from_name(name: str) -> str:
         try:
             normalized = str(ipaddress.IPv6Address(int(name[5:], 16)))
         except ValueError as exc:
-            raise ConfigurationError("invalid IPv6 site filename") from exc
+            raise classified(
+                ConfigurationError("invalid IPv6 site filename"),
+                "core_invalid_ipv6_site_filename_7e869b8f",
+                {},
+                phase="configuration",
+            ) from exc
     else:
         normalized, _ = normalize_host(name)
     if site_file_name(normalized)[:-5] != name:
-        raise ConfigurationError("site directory must use its normalized host name")
+        raise classified(
+            ConfigurationError("site directory must use its normalized host name"),
+            "core_site_directory_must_use_its_normalized_host_name_e4ec1fdd",
+            {},
+            phase="configuration",
+        )
     return normalized
 
 
@@ -73,7 +84,12 @@ def inventory(main: Path, *, legacy: bool = False) -> tuple[tuple[Path, ...], tu
                 files.add(child)
             else:
                 if child.suffix == ".yaml":
-                    raise ConfigurationError("legacy site layout requires 'config migrate'")
+                    raise classified(
+                        ConfigurationError("legacy site layout requires 'config migrate'"),
+                        "core_legacy_site_layout_requires_config_migrate_7166c649",
+                        {},
+                        phase="configuration",
+                    )
                 existing_directory(child, "site configuration directory", required=True)
                 name = child.name
                 files.update(_scope_files(child, main_scope=False, legacy=legacy))
@@ -85,7 +101,12 @@ def inventory(main: Path, *, legacy: bool = False) -> tuple[tuple[Path, ...], tu
     sites(root)
     for directory in directory_children(root / "profiles"):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", directory.name):
-            raise ConfigurationError("invalid configuration profile directory")
+            raise classified(
+                ConfigurationError("invalid configuration profile directory"),
+                "core_invalid_configuration_profile_directory_060fcba0",
+                {},
+                phase="configuration",
+            )
         profiles.add(directory.name)
         files.update(_scope_files(directory, main_scope=False, legacy=legacy))
         sites(directory)

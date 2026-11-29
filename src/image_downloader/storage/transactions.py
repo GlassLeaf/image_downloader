@@ -7,6 +7,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Generic, TypeVar, cast
 
+from .._diagnostic import notice, relate
+
 _T = TypeVar("_T")
 
 
@@ -19,6 +21,10 @@ class TaskSettlement(Generic[_T]):
 
     def raise_interruption(self, error: BaseException | None = None) -> None:
         if self.interruption is not None:
+            secondary = error if error is not None else self.error
+            if secondary is not None:
+                relate(self.interruption, secondary, "peer")
+                notice(secondary, "transaction")
             raise self.interruption from (error if error is not None else self.error)
 
 
@@ -69,6 +75,8 @@ async def finish_task(operation: Awaitable[_T]) -> _T:
     settled = await settle_operation(operation)
     settled.raise_interruption()
     if settled.error is not None:
+        if settled.cancellation is not None:
+            relate(settled.error, settled.cancellation, "peer")
         raise settled.error
     if settled.cancellation is not None:
         raise settled.cancellation

@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from .._diagnostic import classified
 from ..exceptions import PluginError, UpdateStateError, WorkflowStateFormatError
 from ..models import (
     UpdateCandidate,
@@ -83,7 +84,12 @@ class WorkflowState:
                     for key, feed in sources.items()
                 )
             except (ValueError, OverflowError) as exc:
-                raise UpdateStateError("workflow state has an invalid timestamp") from exc
+                raise classified(
+                    UpdateStateError("workflow state has an invalid timestamp"),
+                    "core_workflow_state_has_an_invalid_timestamp_8ab5a444",
+                    {},
+                    phase="state_read",
+                ) from exc
             yield feeds
 
     def _read(self) -> dict[str, Any]:
@@ -93,35 +99,40 @@ class WorkflowState:
             value = json.loads(self.filesystem.read_text(self.relative))
             self._validate(value)
         except (OSError, UnicodeDecodeError, ValueError, TypeError, KeyError) as exc:
-            raise UpdateStateError("workflow state has an invalid schema or cannot be read") from exc
+            raise classified(
+                UpdateStateError("workflow state has an invalid schema or cannot be read"),
+                "core_workflow_state_has_an_invalid_schema_or_cannot_be_read_44ba76d0",
+                {},
+                phase="state_read",
+            ) from exc
         return value  # type: ignore[no-any-return]
 
     @staticmethod
     def _validate(value: Any) -> None:
         if not isinstance(value, dict) or type(value.get("schema_version")) is not int or value["schema_version"] != 1:
-            raise ValueError("unsupported workflow state")
+            raise classified(ValueError("unsupported workflow state"), "state_b97e54d1ad37", phase="state_read")
         sources = value.get("sources")
         if not isinstance(sources, dict):
-            raise ValueError("invalid sources")
+            raise classified(ValueError("invalid sources"), "state_55635615ee78", phase="state_read")
         for plugin_id, feeds in sources.items():
             if not isinstance(plugin_id, str) or not isinstance(feeds, dict):
-                raise ValueError("invalid plugin")
+                raise classified(ValueError("invalid plugin"), "state_4e0cab2c277f", phase="state_read")
             for key, feed in feeds.items():
                 if (
                     not isinstance(key, str)
                     or not isinstance(feed, dict)
                     or not isinstance(feed.get("checked_at"), str)
                 ):
-                    raise ValueError("invalid feed")
+                    raise classified(ValueError("invalid feed"), "state_85c9986038cc", phase="state_read")
                 if not isinstance(feed.get("records"), dict):
-                    raise ValueError("invalid records")
+                    raise classified(ValueError("invalid records"), "state_d3f2d1561bb2", phase="state_read")
                 for identity, record in feed["records"].items():
                     WorkflowState._validate_record(identity, record)
 
     @staticmethod
     def _validate_record(identity: Any, record: Any) -> None:
         if not isinstance(identity, str) or not isinstance(record, dict):
-            raise ValueError("invalid record")
+            raise classified(ValueError("invalid record"), "state_d853e338a361", phase="state_read")
         if "completed" in record:
             raise WorkflowStateFormatError()
         if (
@@ -129,10 +140,10 @@ class WorkflowState:
             or not record["url"]
             or record.get("status") not in ("completed", "pending", "cancelled")
         ):
-            raise ValueError("invalid record fields")
+            raise classified(ValueError("invalid record fields"), "state_d1e669f698d0", phase="state_read")
         for field in ("content_id", "revision"):
             if field not in record or record[field] is not None and not isinstance(record[field], str):
-                raise ValueError("invalid candidate")
+                raise classified(ValueError("invalid candidate"), "state_2bfcebb23751", phase="state_read")
 
     def prepare(
         self, plugin_id: str, url: str, snapshot: UpdateSnapshot, scope: str
@@ -182,12 +193,17 @@ class WorkflowState:
         only_unfinished: bool = False,
     ) -> None:
         if status not in ("completed", "pending", "cancelled"):
-            raise ValueError("invalid workflow target status")
+            raise classified(ValueError("invalid workflow target status"), "state_eeb00ba961cd", phase="state_read")
         with self.lock(Path("workflow.lock")):
             document = self._read()
             feed = document["sources"].get(plugin_id, {}).get(source_key(source_url))
             if feed is None:
-                raise UpdateStateError("workflow target source not found")
+                raise classified(
+                    UpdateStateError("workflow target source not found"),
+                    "core_workflow_target_source_not_found_22aa34ec",
+                    {},
+                    phase="state_read",
+                )
             records = feed["records"]
             for record in records.values():
                 if record["url"] == target_url and (not only_unfinished or record["status"] != "completed"):
@@ -208,7 +224,12 @@ def select_candidates(
     for candidate in snapshot.candidates:
         identity = UpdateState._identity(candidate)
         if identity in current:
-            raise PluginError("check_updates returned duplicate candidate identities")
+            raise classified(
+                PluginError("check_updates returned duplicate candidate identities"),
+                "core_check_updates_returned_duplicate_candidate_identities_2eae857c",
+                {},
+                phase="state_read",
+            )
         old = previous.get(identity)
         changed = old is None or old["url"] != candidate.url or old["revision"] != candidate.revision
         reason = "added" if old is None else "changed" if changed else "unfinished"
