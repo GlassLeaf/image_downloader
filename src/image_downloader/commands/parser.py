@@ -88,6 +88,20 @@ class _CliArgumentParser(argparse.ArgumentParser):
             return arg_string
 
     def _check_value(self, action, value):
+        if isinstance(action, argparse._SubParsersAction) and value not in action.choices:
+            # Use core-owned grammar, independent of argparse's version and
+            # locale-specific rendering of the rejected value and choices.
+            choices = list(action.choices)
+            raise classified(
+                argument_error(
+                    "unknown command or subcommand; choose from: " + ", ".join(choices),
+                    "unknown_command",
+                    argument="command",
+                    choices=choices,
+                ),
+                "argument_unknown_command",
+                {"choices": ", ".join(choices)},
+            )
         if self._defer_value_errors and action.choices is not None and value not in action.choices:
             self._value_errors.append(self._invalid_option_value(action))
             return
@@ -218,14 +232,6 @@ class _CliArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # argparse embeds raw invalid values in its messages. Retain grammar
         # labels and registry choices, never those values.
-        if "invalid choice:" in message and not message.startswith("argument --"):
-            choices = re.findall(r"'([A-Za-z][A-Za-z0-9-]*)'", message.split("choose from", 1)[-1])
-            raise argument_error(
-                "unknown command or subcommand; choose from: " + ", ".join(choices),
-                "unknown_command",
-                argument="command",
-                choices=choices,
-            )
         if message.startswith("the following arguments are required:"):
             argument = message.split(":", 1)[1].strip()
             raise classified(

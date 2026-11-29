@@ -188,6 +188,10 @@
 
 CI定義は`.github/workflows/quality.yml`のWindows/Linux/macOS × Python 3.11/3.12/3.13/3.14、および3 OSの配布物smokeを維持する。この作業環境で実行可能なのはWindows/Python 3.11であり、他の行列の実行済みを意味しない。
 
+### CIで検出したPython 3.12互換性の修正
+
+[初回CI](https://github.com/GlassLeaf/image_downloader/actions/runs/46280177507)では、Python 3.12.16の`argparse`が候補一覧を引用符なしで出力するため、不明なコマンドの候補を文面から抽出する既存処理が空の候補を作り、安全な分類文へ戻っていた。候補は`_SubParsersAction.choices`から直接取得し、外部の文面解析を廃止した。通常表示・JSONと3階層のコマンドに対して、引用符なしの文面を模擬する6ケースを追加した。修正前の失敗と修正後の関連176テスト成功、およびruff・mypy成功をローカルで確認した。
+
 ## 公開境界の確認
 
 - `ErrorInfo.message`とcode/reason、終了コードの既存分類を維持し、CLIの具体文はsnapshotから描画する。

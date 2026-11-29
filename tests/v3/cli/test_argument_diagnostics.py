@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import asyncio
 import itertools
 import json
@@ -65,6 +66,42 @@ def test_specific_single_json_diagnostic(words, kind, operation, fragment, capsy
     assert payload["details"]["kind"] == kind
     assert fragment in payload["message"]
     assert "private-value" not in captured.out
+
+
+@pytest.mark.parametrize("json_mode", [False, True])
+@pytest.mark.parametrize(
+    "words,expected_choice",
+    [
+        (["private-value"], "download"),
+        (["plugin", "private-value"], "install"),
+        (["config", "profile", "private-value"], "init"),
+    ],
+)
+def test_unknown_commands_do_not_depend_on_argparse_choice_wording(
+    words, expected_choice, json_mode, monkeypatch, capsys, no_execution
+):
+    original = argparse.ArgumentParser._check_value
+
+    def unquoted_choices(parser, action, value):
+        if isinstance(action, argparse._SubParsersAction) and value not in action.choices:
+            choices = ", ".join(map(str, action.choices))
+            raise argparse.ArgumentError(action, f"invalid choice: {value!r} (choose from {choices})")
+        return original(parser, action, value)
+
+    monkeypatch.setattr(argparse.ArgumentParser, "_check_value", unquoted_choices)
+    assert dispatch.main([*words, *(["--json"] if json_mode else [])]) == 2
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "unknown command or subcommand; choose from:" in text
+    assert expected_choice in text
+    assert "private-value" not in text
+    if json_mode:
+        assert captured.err == ""
+        details = json.loads(captured.out)["execution"]["error"]["details"]
+        assert details["kind"] == "unknown_command"
+        assert expected_choice in details["choices"]
+    else:
+        assert captured.out == ""
 
 
 @pytest.mark.parametrize("json_mode", [False, True])
