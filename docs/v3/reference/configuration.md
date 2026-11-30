@@ -169,7 +169,7 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | --- | --- | --- |
 | メイン設定 | 明示的な`--config`、省略時はOS標準の利用者設定`conf/app.yaml` | 設定解決を行う全コマンド。状態変更コマンドは初回に作成できる |
 | プロファイルのデータルート | `<storage.data_root or platform data root>/profiles/<profile>` | 全実行操作で解決 |
-| 取得画像と章レポート | `<profile data root>/downloads` | 通常の`download`が書き込み、`--list-updated-urls`は画像出力を割り当てない |
+| 取得画像と章レポート | `<profile data root>/downloads` | 通常の`download`が書き込み、`--refresh-update-snapshot`は画像出力を割り当てない |
 | 暗号化Cookie jarとlock | `<profile data root>/cookie/cookies.v2.enc`、`cookie/cookies.v2.lock` | Cookie操作と構築済みダウンロードサービス |
 | 更新スナップショットとlock | `<profile data root>/state/updates.json`、`state/updates.lock` | 更新一覧と`DownloadService.check_updates()` |
 | ワークフローの対象状態 | `<profile data root>/state/workflow.json`、`state/workflow.lock` | 通常workflowと`state workflow set/reset`が保存。状態表示とdry-runは読み取りのみ |

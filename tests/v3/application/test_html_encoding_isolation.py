@@ -169,8 +169,8 @@ def test_independent_plugin_cli_operations_do_not_call_core_decoder(independent_
         "bare": [URL],
         "inspect": ["inspect", URL],
         "inspect_alias": ["download", URL, "--inspect-only"],
-        "workflow_all": ["workflow", URL, "--download-scope", "all"],
-        "workflow_updated": ["workflow", URL, "--download-scope", "updated"],
+        "workflow_all": ["workflow", URL, "--candidate-scope", "all"],
+        "workflow_updated": ["workflow", URL, "--candidate-scope", "updated"],
         "workflow_plan": ["workflow", URL, "--dry-run"],
     }
     selection_args = (

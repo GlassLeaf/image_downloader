@@ -24,15 +24,15 @@ def test_auth_access_option_is_a_separate_immutable_user_override(command):
             [
                 command,
                 "https://example.test/work",
-                "--plugin-auth-access",
-                'com.example.gallery={"mode":"anonymous"}',
+                "--auth-policy-patch",
+                'com.example.gallery={"login":"deny"}',
             ]
         )
     )
-    assert prepared.auth_access == {"com.example.gallery": {"mode": "anonymous"}}
+    assert prepared.auth_patches == {"com.example.gallery": {"login": "deny"}}
     assert prepared.plugin_config == {}
     with pytest.raises(TypeError):
-        prepared.auth_access["com.example.gallery"]["mode"] = "standard"
+        prepared.auth_patches["com.example.gallery"]["login"] = "allow"
 
 
 @pytest.mark.parametrize("value", ["no-equals", "com.example.gallery=[]", "com.example.gallery={bad", "={}"])
@@ -43,7 +43,7 @@ def test_auth_access_option_rejects_invalid_input_before_execution(value):
                 [
                     "download",
                     "https://example.test/work",
-                    "--plugin-auth-access",
+                    "--auth-policy-patch",
                     value,
                 ]
             )
@@ -86,11 +86,11 @@ def test_replacement_files_precede_inline_and_same_binding_is_atomic(tmp_path):
             [
                 "inspect",
                 "https://other.com",
-                "--plugin-auth-access-replace",
+                "--auth-binding-replace",
                 plugin + "=" + json.dumps(replacement),
-                "--plugin-auth-access-replace-file",
+                "--auth-binding-replace-file",
                 str(file),
-                "--plugin-auth-access-patch",
+                "--auth-policy-patch",
                 plugin + '={"session":{"persistence":"ephemeral"}}',
             ]
         )

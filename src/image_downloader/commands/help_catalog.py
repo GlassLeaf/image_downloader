@@ -55,9 +55,9 @@ COMMANDS = {
         "--manifest-only",
         ("inspect",),
     ),
-    "download --list-updated-urls": command(
+    "download --refresh-update-snapshot": command(
         "List added or changed download URLs and save the independent update snapshot; do not download images.",
-        f"download {FEED} --list-updated-urls",
+        f"download {FEED} --refresh-update-snapshot",
         URL,
         ("This operation updates its saved snapshot. Its history is independent of workflow completion state.",),
         related=("workflow",),
@@ -224,10 +224,10 @@ COMMANDS = {
         ("This checks recorded evidence, not image decoding or content integrity. No downloads are performed.",),
     ),
     "verify workflow": command(
-        "Check a saved run's selected URLs, expected files, and chapter logs under an output directory.",
-        f'verify workflow {RUN} --output-dir "C:\\Downloads"',
+        "Check a saved run's selected URLs, expected files, and chapter logs under a source directory.",
+        f'verify workflow {RUN} --source-dir "C:\\Downloads"',
         (("RUN_ID", "Canonical UUID of a saved workflow run."),),
-        ("--output-dir is required. File existence and size are checked; image contents are not decoded.",),
+        ("--source-dir is required. File existence and size are checked; image contents are not decoded.",),
     ),
     "credential": command(
         "Manage plugin and SMTP credentials without displaying secret values.", "credential plugin list"

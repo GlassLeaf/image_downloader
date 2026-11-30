@@ -42,8 +42,7 @@ Help:
   Use help COMMAND [SUBCOMMAND ...] or COMMAND --help for options, conditions,
   and examples. Options are specific to each operation; their position does
   not make them global.
-  A bare HTTP(S) URL is a compatibility form of download URL. See help cookie
-  for legacy forms.
+  A bare HTTP(S) URL is a compatibility form of download URL.
 
 Examples:
   image-downloader download https://example.test/gallery

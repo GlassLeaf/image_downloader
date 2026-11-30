@@ -64,7 +64,7 @@ def test_verification_choices_match_runtime_contract():
 
 
 def test_workflow_scope_choices_match_runtime_result_contract():
-    assert set(choices("download-scope")) <= set(get_args(get_type_hints(WorkflowPlanResult)["download_scope"]))
+    assert set(choices("candidate-scope")) <= set(get_args(get_type_hints(WorkflowPlanResult)["download_scope"]))
 
 
 @pytest.mark.parametrize(

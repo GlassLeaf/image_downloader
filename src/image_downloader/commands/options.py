@@ -68,7 +68,7 @@ _VERIFY_WORKFLOW = frozenset({"verify workflow"})
 _ALL = _RUNTIME | _STATE | _CONFIG | _VERIFY_WORKFLOW | {"verify logs"} | _MANAGED
 _OVERRIDES = _DOWNLOAD | _INSPECT | {"doctor"}
 _FORMAT = _DOWNLOAD | {"doctor", "config explain"}
-_OUTPUT_NOOP = frozenset({"download --inspect-only", "download --list-updated-urls"})
+_OUTPUT_NOOP = frozenset({"download --inspect-only", "download --refresh-update-snapshot"})
 _IMAGE_FORMATS = ("ORIGINAL", "JPEG", "PNG", "WEBP")
 
 OPTIONS: tuple[OptionDefinition, ...] = (
@@ -110,29 +110,31 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     ),
     OptionDefinition("passphrase-stdin", frozenset({"vault backup", "vault restore"}), default=False, flag=True),
     OptionDefinition("resume", frozenset({"vault rotate-key"}), default=False, flag=True),
-    OptionDefinition("plugin-auth-access", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
-    OptionDefinition("plugin-auth-access-replace", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
-    OptionDefinition("plugin-auth-access-replace-file", _DOWNLOAD | _INSPECT, Path, repeat=True),
-    OptionDefinition("plugin-auth-access-patch", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
-    OptionDefinition("plugin-auth-access-patch-file", _DOWNLOAD | _INSPECT, Path, repeat=True),
+    OptionDefinition("auth-binding-replace", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
+    OptionDefinition("auth-binding-replace-file", _DOWNLOAD | _INSPECT, Path, repeat=True),
+    OptionDefinition("auth-policy-patch", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
+    OptionDefinition("auth-policy-patch-file", _DOWNLOAD | _INSPECT, Path, repeat=True),
     OptionDefinition("destination", frozenset({"config migrate"}), Path, help="New absolute configuration directory"),
     OptionDefinition("apply", frozenset({"config migrate"}), default=False, flag=True, help="Write the migration"),
     OptionDefinition("plugin-config", _OVERRIDES, repeat=True, metavar="ID=JSON"),
     OptionDefinition("plugin-config-file", _OVERRIDES, Path, repeat=True, metavar="ABSOLUTE_PATH"),
     OptionDefinition("fallback-generic", _OVERRIDES, default="auto", choices=("auto", "enabled", "disabled")),
     OptionDefinition("no-console-log", _FORMAT, default=False, flag=True),
-    OptionDefinition("list-updated-urls", frozenset({"download", "download --inspect-only"}), default=False, flag=True),
+    OptionDefinition(
+        "refresh-update-snapshot", frozenset({"download", "download --inspect-only"}), default=False, flag=True
+    ),
     OptionDefinition("inspect-only", frozenset({"download", "download --inspect-only"}), default=False, flag=True),
     OptionDefinition("existing-file", _FORMAT, choices=("overwrite", "skip", "rename", "error")),
     OptionDefinition("image-format", _DOWNLOAD, choices=_IMAGE_FORMATS, no_effect=_OUTPUT_NOOP),
     OptionDefinition("image-quality", _DOWNLOAD, int, no_effect=_OUTPUT_NOOP),
     OptionDefinition(
         "output-dir",
-        _DOWNLOAD | _VERIFY_WORKFLOW | {"download --inspect-only"},
+        _DOWNLOAD | {"download --inspect-only"},
         Path,
         metavar="ABSOLUTE_PATH",
         no_effect=_OUTPUT_NOOP,
     ),
+    OptionDefinition("source-dir", _VERIFY_WORKFLOW, Path, metavar="ABSOLUTE_PATH"),
     OptionDefinition(
         "directory-format", _DOWNLOAD | {"download --inspect-only"}, metavar="FORMAT", no_effect=_OUTPUT_NOOP
     ),
@@ -157,17 +159,12 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         help="plugin install/trust priority (default: 0)",
     ),
     OptionDefinition("host", frozenset({"doctor", "config explain"}), help="bare host or absolute HTTP(S) URL"),
-    OptionDefinition("export-cookies", frozenset({"cookie"}), Path, help="legacy Cookie export"),
-    OptionDefinition("import-cookies", frozenset({"cookie"}), Path, help="legacy Cookie import"),
     OptionDefinition(
         "chrome-user-data-dir",
         frozenset({"cookie"}),
         Path,
         metavar="ABSOLUTE_PATH",
         help="explicit Chrome Default profile source; cookie browser-import only",
-    ),
-    OptionDefinition(
-        "import-browser-cookies", frozenset({"cookie"}), metavar="DOMAIN", help="legacy browser Cookie import"
     ),
     OptionDefinition("limit", frozenset({"state workflow history"}), int, help="history limit (default: 20)"),
     OptionDefinition(
@@ -177,7 +174,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         flag=True,
         help="preview workflow URL selection, state changes or history pruning",
     ),
-    OptionDefinition("download-scope", frozenset({"workflow"}) | _TARGETS, choices=("all", "updated")),
+    OptionDefinition("candidate-scope", frozenset({"workflow"}) | _TARGETS, choices=("all", "updated")),
     OptionDefinition(
         "url-regex",
         _TARGETS,
@@ -185,7 +182,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         help="case-sensitive regex for download target URLs returned by a plugin",
     ),
     OptionDefinition(
-        "all",
+        "all-matching-targets",
         _TARGETS,
         default=False,
         dest="all_targets",
@@ -231,12 +228,10 @@ OPTIONS = tuple(
     for option in OPTIONS
 )
 
-# Conditional exclusions (fallback mode and explicit/legacy Cookie command) are
-# evaluated by common validation using the same canonical option names.
+# Conditional fallback exclusions are evaluated by common validation using the
+# same canonical option names.
 CONFLICT_GROUPS = (
     ("plugin", "force-plugin"),
-    ("inspect-only", "list-updated-urls"),
+    ("inspect-only", "refresh-update-snapshot"),
     ("filter-workflow-url", "query-targets-from-workflow-url"),
-    ("export-cookies", "import-cookies", "import-browser-cookies"),
 )
-LEGACY_COOKIE_OPTIONS = frozenset(CONFLICT_GROUPS[-1])

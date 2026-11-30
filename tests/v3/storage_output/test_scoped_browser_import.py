@@ -224,10 +224,17 @@ def test_cli_forwards_explicit_source(source, tmp_path, monkeypatch):
     assert seen == [("example.test", {"chrome_user_data_dir": source})]
 
 
-@pytest.mark.parametrize(
-    "prefix", [["cookie", "export", "unused"], ["doctor"], ["--import-browser-cookies", "example.test"]]
-)
+@pytest.mark.parametrize("prefix", [["cookie", "export", "unused"], ["doctor"]])
 def test_cli_rejects_source_outside_explicit_browser_import(source, prefix):
     args = build_parser().parse_args([*prefix, "--chrome-user-data-dir", str(source)])
     with pytest.raises(ArgumentError):
         validate_arguments(args)
+
+
+def test_removed_browser_cookie_option_with_source_fails_at_parse_time(source, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        build_parser().parse_args(["--import-browser-cookies", "example.test", "--chrome-user-data-dir", str(source)])
+    assert stopped.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "unrecognized option: --import-browser-cookies" in output.err

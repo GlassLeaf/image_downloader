@@ -1,0 +1,42 @@
+usage: image-downloader verify workflow RUN_ID [options]
+
+Check a saved run's selected URLs, expected files, and chapter logs under a
+source directory.
+
+Arguments:
+  RUN_ID
+    Canonical UUID of a saved workflow run.
+
+Configuration and profile:
+  --config PATH
+    Read application settings from this absolute file path. Omitted: uses the
+    fixed user configuration, or bundled settings if absent.
+  --profile PROFILE
+    Select the configuration and data profile by name. Omitted: Uses
+    configuration.
+  --data-root PATH
+    Use this absolute directory as the data root for this invocation. Omitted:
+    Uses configuration.
+
+Inspection:
+  --source-dir ABSOLUTE_PATH
+    Inspect recorded output files and chapter logs under this absolute source
+    directory. Use the recorded run's output root; files are not changed.
+    Omitted: required for verify workflow.
+
+Display and limits:
+  --json
+    Write one structured JSON result; help remains plain text. Omitted:
+    disabled.
+
+Help:
+  -h, --help
+    Show this help and exit.
+
+Requirements and conflicts:
+  --source-dir is required. File existence and size are checked; image
+  contents are not decoded.
+
+Examples:
+  image-downloader verify workflow 12345678-1234-4234-8234-123456789abc --source-dir "C:\Downloads"
+  image-downloader verify workflow 12345678-1234-4234-8234-123456789abc --source-dir "C:\Downloads" --json

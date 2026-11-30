@@ -46,7 +46,7 @@ class DownloadOutputArguments(SiteArguments):
 class DownloadArguments(DownloadOutputArguments):
     url: str
     inspect_only: bool = False
-    list_updated_urls: bool = False
+    refresh_update_snapshot: bool = False
     manifest_only: bool = False
     inspection_data: Literal["url", "http", "all"] = "url"
 
@@ -62,7 +62,7 @@ class InspectArguments(SiteArguments):
 class WorkflowArguments(DownloadOutputArguments):
     url: str
     dry_run: bool = False
-    download_scope: Literal["all", "updated"] | None = None
+    candidate_scope: Literal["all", "updated"] | None = None
     workflow_retries: int | None = None
     workflow_retry_delay: float | None = None
     workflow_retry_timeout: float | None = None
@@ -115,14 +115,14 @@ class StateArguments(ConfigurationArguments):
     query_targets_from_workflow_url: str | None = None
     from_status: Literal["completed", "pending", "cancelled"] | None = None
     status: Literal["completed", "pending", "cancelled"] | None = None
-    download_scope: Literal["all", "updated"] | None = None
+    candidate_scope: Literal["all", "updated"] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VerifyArguments(ConfigurationArguments):
     verify_resource: Literal["logs", "workflow"]
     target: str
-    output_dir: Path | None = None
+    source_dir: Path | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -180,15 +180,6 @@ def command_arguments(name: str, namespace: argparse.Namespace) -> CommandArgume
     }
     if "command_args" in values:
         values["command_args"] = tuple(values["command_args"])
-    if name == "cookie" and values.get("cookie_action") is None:
-        for action, attribute in (
-            ("export", "export_cookies"),
-            ("import", "import_cookies"),
-            ("browser-import", "import_browser_cookies"),
-        ):
-            if (value := getattr(namespace, attribute, None)) is not None:
-                values.update(cookie_action=action, cookie_value=value)
-                break
     return cast(CommandArguments, argument_type(**values))
 
 
@@ -198,12 +189,10 @@ class PreparedCommand:
     arguments: CommandArguments
     plugin_config: PluginConfigOverrides
     download_policy: PluginDownloadPolicyOverrides
-    auth_access: PluginConfigOverrides = field(default_factory=dict)
     auth_replacements: PluginConfigOverrides = field(default_factory=dict)
     auth_patches: PluginConfigOverrides = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "auth_access", cast(PluginConfigOverrides, freeze_json(self.auth_access)))
         object.__setattr__(self, "auth_replacements", cast(PluginConfigOverrides, freeze_json(self.auth_replacements)))
         object.__setattr__(self, "auth_patches", cast(PluginConfigOverrides, freeze_json(self.auth_patches)))
         object.__setattr__(self, "plugin_config", cast(PluginConfigOverrides, freeze_json(self.plugin_config)))

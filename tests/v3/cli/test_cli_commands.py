@@ -172,7 +172,7 @@ def test_output_options_are_ignored_for_non_saving_download_modes(monkeypatch, t
         [
             "download",
             "https://example.test/gallery",
-            "--list-updated-urls",
+            "--refresh-update-snapshot",
             "--output-dir",
             "relative-output-is-ignored",
             "--directory-format",
@@ -457,7 +457,9 @@ def test_inspection_alias_rejects_download_only_options(words: tuple[str, ...]) 
 
 def test_inspection_alias_is_exclusive_with_update_listing() -> None:
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["download", "https://example.test/gallery", "--inspect-only", "--list-updated-urls"])
+        build_parser().parse_args(
+            ["download", "https://example.test/gallery", "--inspect-only", "--refresh-update-snapshot"]
+        )
 
 
 def test_inspection_data_option_defaults_to_url_and_is_rejected_for_download() -> None:
@@ -508,7 +510,7 @@ def test_command_specific_options_are_rejected_outside_their_command() -> None:
             asyncio.run(cli.run(args))
 
 
-def test_run_dispatches_explicit_and_legacy_cookie_commands(monkeypatch, tmp_path: Path) -> None:
+def test_run_dispatches_explicit_cookie_command(monkeypatch, tmp_path: Path) -> None:
     handled: list[tuple[str, str]] = []
 
     class Handler:
@@ -519,11 +521,9 @@ def test_run_dispatches_explicit_and_legacy_cookie_commands(monkeypatch, tmp_pat
     monkeypatch.setitem(cli_dispatch._COMMAND_HANDLERS, "cookie", Handler())
     parser = build_parser()
     explicit = parser.parse_args(["cookie", "export", str(tmp_path / "cookies.export")])
-    legacy = parser.parse_args(["--export-cookies", str(tmp_path / "cookies.export")])
 
     assert asyncio.run(cli.run(explicit)) == 37
-    assert asyncio.run(cli.run(legacy)) == 37
-    assert handled == [("export", str(tmp_path / "cookies.export"))] * 2
+    assert handled == [("export", str(tmp_path / "cookies.export"))]
 
 
 def test_config_and_plugin_syntax_is_validated_by_nested_parsers() -> None:
@@ -636,7 +636,7 @@ def test_download_json_keeps_stdout_machine_readable(monkeypatch, tmp_path: Path
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     arguments = ["download", "https://example.test/item", "--json"]
     if list_updates:
-        arguments.append("--list-updated-urls")
+        arguments.append("--refresh-update-snapshot")
 
     assert asyncio.run(cli.run(build_parser().parse_args(arguments))) == cli.EXIT_SUCCESS
     output = capsys.readouterr()

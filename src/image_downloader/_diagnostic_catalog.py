@@ -1088,6 +1088,18 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
         (),
         None,
     ),
+    # Current CLI conditions; retain the historical definitions for saved diagnostics.
+    "cli_verify_workflow_requires_source_dir": ("verify workflow requires --source-dir", (), "missing_value"),
+    "cli_choose_workflow_target_selector": (
+        "choose TARGET_URL, --url-regex or --all-matching-targets",
+        (),
+        "option_conflict",
+    ),
+    "cli_workflow_target_selector_required": (
+        "state changes require TARGET_URL, --url-regex or --all-matching-targets",
+        (),
+        "missing_value",
+    ),
     "core_verify_workflow_requires_output_dir_4dec9460": ("verify workflow requires --output-dir", (), "missing_value"),
     "core_workflow_feed_plugin_changed_while_its_lock_was_held_03018890": (
         "workflow feed plugin changed while its lock was held",

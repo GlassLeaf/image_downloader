@@ -42,7 +42,7 @@ class DownloadCommandHandler:
             rewrite_user_layers=True,
         )
         _persist_initial_user_config(source)
-        custom_output_root = None if args.list_updated_urls else _output_root(args)
+        custom_output_root = None if args.refresh_update_snapshot else _output_root(args)
         output_root = custom_output_root or resolve_paths(config)["downloads"]
         service = RuntimeComposer(
             config,
@@ -53,13 +53,12 @@ class DownloadCommandHandler:
         ).compose()
         status = EXIT_FAILURE
         async with outcome.closing(service.close):
-            if args.list_updated_urls:
+            if args.refresh_update_snapshot:
                 with outcome.diagnostics():
                     update_result = await service.check_updates(
                         UpdateCheckRequest(
                             url=args.url,
                             plugin_overrides=overrides,
-                            plugin_auth_access_overrides=command.auth_access,
                             plugin_auth_access_replacements=command.auth_replacements,
                             plugin_auth_access_patches=command.auth_patches,
                             fallback_override=_fallback(args),
@@ -87,7 +86,6 @@ class DownloadCommandHandler:
                         DownloadRequest(
                             url=args.url,
                             plugin_overrides=overrides,
-                            plugin_auth_access_overrides=command.auth_access,
                             plugin_auth_access_replacements=command.auth_replacements,
                             plugin_auth_access_patches=command.auth_patches,
                             fallback_override=_fallback(args),

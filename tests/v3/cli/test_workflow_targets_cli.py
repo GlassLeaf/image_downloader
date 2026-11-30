@@ -57,7 +57,7 @@ def run(config, *args):
 def test_confirmation_choices_and_json_output(tmp_path, monkeypatch, capsys, answers, completed, prompts):
     path, config, _ = setup_cli(tmp_path, A, B, C)
     monkeypatch.setattr(sys, "stdin", io.StringIO(answers))
-    assert run(path, "set", "--all", "--status", "completed") == 0
+    assert run(path, "set", "--all-matching-targets", "--status", "completed") == 0
     captured = capsys.readouterr()
     payload = json.loads(captured.out)["execution"]["result"]
     assert captured.err.count("Apply?") == prompts
@@ -81,7 +81,7 @@ def test_input_interruption_discards_earlier_approvals(tmp_path, monkeypatch, ca
         raise EOFError() if interruption == "eof" else KeyboardInterrupt()
 
     monkeypatch.setattr("builtins.input", answer)
-    assert run(path, "set", "--all", "--status", "completed") == 130
+    assert run(path, "set", "--all-matching-targets", "--status", "completed") == 130
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["execution"]["result"]["summary"]["changed_records"] == 0
     assert envelope["execution"]["status"] == "cancelled"
@@ -100,7 +100,7 @@ def test_duplicate_urls_prompt_once_and_unchanged_dry_run_never_prompt(tmp_path,
     assert run(path, "set", A.url, "--status", "completed") == 0
     capsys.readouterr()
     before = state.filesystem.read_text("workflow.json")
-    assert run(path, "reset", "--all", "--dry-run") == 0
+    assert run(path, "reset", "--all-matching-targets", "--dry-run") == 0
     payload = json.loads(capsys.readouterr().out)["execution"]["result"]
     assert payload["summary"]["dry_run"] and payload["summary"]["planned_records"] == 2
     assert state.filesystem.read_text("workflow.json") == before
@@ -135,14 +135,14 @@ def test_regex_matches_raw_urls_but_output_and_prompts_mask_secrets(tmp_path, mo
     "args",
     [
         ["set", "--status", "completed"],
-        ["set", "--all"],
-        ["reset", A.url, "--all"],
+        ["set", "--all-matching-targets"],
+        ["reset", A.url, "--all-matching-targets"],
         ["reset", "--url-regex", "["],
-        ["reset", "--all", "--query-targets-from-workflow-url"],
-        ["targets", "--download-scope", "all"],
+        ["reset", "--all-matching-targets", "--query-targets-from-workflow-url"],
+        ["targets", "--candidate-scope", "all"],
         ["targets", "--filter-workflow-url", "invalid"],
-        ["set", "--all", "--status", "completed", "--yes"],
-        ["reset", "--all", "--status", "pending"],
+        ["set", "--all-matching-targets", "--status", "completed", "--yes"],
+        ["reset", "--all-matching-targets", "--status", "pending"],
         ["targets", "--dry-run"],
         ["targets", "not-a-url"],
     ],
@@ -197,7 +197,7 @@ def test_query_cli_without_image_downloads_and_only_approved_writes(tmp_path, mo
 
     monkeypatch.setattr(command, "RuntimeComposer", composer)
     monkeypatch.setattr(sys, "stdin", io.StringIO("yes\nno\n"))
-    args = ["targets"] if mode == "list" else ["set", "--all", "--status", "completed"]
+    args = ["targets"] if mode == "list" else ["set", "--all-matching-targets", "--status", "completed"]
     args += ["--query-targets-from-workflow-url", FEED]
     if mode == "dry-run":
         args += ["--dry-run"]
@@ -248,7 +248,7 @@ def test_cancellation_after_save_starts_waits_and_reports_committed_changes(tmp_
                 "state",
                 "workflow",
                 "set",
-                "--all",
+                "--all-matching-targets",
                 "--status",
                 "completed",
             ]
@@ -293,7 +293,13 @@ def no_target_execution(monkeypatch):
     ],
 )
 def test_removed_options_are_normal_unknown_options(no_target_execution, capsys, action, placement, old_options):
-    words = ["state", "workflow", action, "--all", *(["--status", "completed"] if action == "set" else [])]
+    words = [
+        "state",
+        "workflow",
+        action,
+        "--all-matching-targets",
+        *(["--status", "completed"] if action == "set" else []),
+    ]
     split = len(words) if placement == -1 else placement
     assert main([*words[:split], *old_options, *words[split:], "--json"]) == 2
     output = capsys.readouterr()
@@ -313,7 +319,7 @@ def test_workflow_url_modes_are_mutually_exclusive(no_target_execution, capsys, 
                 "state",
                 "workflow",
                 action,
-                "--all",
+                "--all-matching-targets",
                 *(["--status", "completed"] if action == "set" else []),
                 "--filter-workflow-url",
                 FEED,

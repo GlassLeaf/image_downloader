@@ -196,7 +196,6 @@ class WorkflowCommandHandler:
                 command.plugin_config,
                 command.download_policy,
                 outcome,
-                command.auth_access,
                 command.auth_replacements,
                 command.auth_patches,
             )
@@ -222,7 +221,7 @@ class WorkflowCommandHandler:
                 result = await service.workflow(
                     WorkflowRequest(
                         url=args.url,
-                        download_scope=args.download_scope or "updated",
+                        download_scope=args.candidate_scope or "updated",
                         workflow_retries=args.workflow_retries if args.workflow_retries is not None else 1,
                         workflow_retry_delay=args.workflow_retry_delay
                         if args.workflow_retry_delay is not None
@@ -232,7 +231,6 @@ class WorkflowCommandHandler:
                         if args.workflow_progress_log is None
                         else args.workflow_progress_log == "enabled",
                         plugin_overrides=command.plugin_config,
-                        plugin_auth_access_overrides=command.auth_access,
                         plugin_auth_access_replacements=command.auth_replacements,
                         plugin_auth_access_patches=command.auth_patches,
                         fallback_override=_fallback(args),
@@ -355,11 +353,10 @@ async def _plan_command(
     overrides,
     policies,
     outcome: CommandOutcome,
-    auth_access=None,
     auth_replacements=None,
     auth_patches=None,
 ) -> int:
-    result = WorkflowPlanResult(args.url, args.download_scope or "updated")
+    result = WorkflowPlanResult(args.url, args.candidate_scope or "updated")
     root = Path.cwd()
     try:
         root = _output_root(args) or root
@@ -381,9 +378,8 @@ async def _plan_command(
             result = await service.plan_workflow(
                 WorkflowPlanRequest(
                     url=args.url,
-                    download_scope=args.download_scope or "updated",
+                    download_scope=args.candidate_scope or "updated",
                     plugin_overrides=overrides,
-                    plugin_auth_access_overrides=auth_access,
                     plugin_auth_access_replacements=auth_replacements,
                     plugin_auth_access_patches=auth_patches,
                     fallback_override=_fallback(args),

@@ -63,8 +63,9 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
     os.environ["PYTHONIOENCODING"] = "utf-8"
     os.environ["PYTHONPATH"] = str(REPO / "src")
 
-    from image_downloader.commands import cookie, dispatch, parser, setup, workflow
+    from image_downloader.commands import cookie, dispatch, parser, setup
     from image_downloader.commands.config import _explain_site
+    from image_downloader.commands.outcome import CommandOutcome
     from image_downloader.configuration.paths import default_user_config_path
 
     user_config = default_user_config_path()
@@ -92,6 +93,8 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         "wrong-config-schema.json": '{"config": {}}',
         "plugin-config.json": '{"plugin_id": "core.generic-html", "config": {}}',
         "plugin-policy.json": '{"plugin_id": "core.generic-html", "download_policy": {"request_concurrency": 1}}',
+        "bindings.json": '{"plugin_id":"core.generic-html","bindings":{}}',
+        "auth-policy.json": '{"plugin_id":"core.generic-html","patch":{"login":"deny"}}',
         "non-mapping.json": "[]",
     }
     for name, content in files.items():
@@ -120,7 +123,25 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         "--plugin-config-file": ["@plugin-config.json@"],
         "--fallback-generic": ["auto"],
         "--no-console-log": [],
-        "--list-updated-urls": [],
+        "--refresh-update-snapshot": [],
+        "--auth-binding-replace": ["core.generic-html={}"],
+        "--auth-binding-replace-file": ["@bindings.json@"],
+        "--auth-policy-patch": ['core.generic-html={"login":"deny"}'],
+        "--auth-policy-patch-file": ["@auth-policy.json@"],
+        "--all-matching-targets": [],
+        "--source-dir": ["@OUTPUT@"],
+        "--from-status": ["pending"],
+        "--status": ["pending"],
+        "--url-regex": ["example"],
+        "--filter-workflow-url": ["https://example.test/feed"],
+        "--query-targets-from-workflow-url": ["https://example.test/feed"],
+        "--chrome-user-data-dir": ["@PLUGINS@"],
+        "--destination": ["@MISSING@"],
+        "--workflow-progress-log": ["disabled"],
+        "--stdin": [],
+        "--passphrase-stdin": [],
+        "--resume": [],
+        "--apply": [],
         "--inspect-only": [],
         "--existing-file": ["skip"],
         "--image-format": ["PNG"],
@@ -135,10 +156,7 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         "--manifest-only": [],
         "--selection-priority": ["1"],
         "--host": ["example.test"],
-        "--export-cookies": ["@MISSING@"],
-        "--import-cookies": ["@MISSING@"],
-        "--import-browser-cookies": ["example.test"],
-        "--download-scope": ["all"],
+        "--candidate-scope": ["all"],
         "--workflow-retries": ["0"],
         "--workflow-retry-delay": ["0"],
         "--workflow-retry-timeout": ["1"],
@@ -219,7 +237,20 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
             add([*option_words, *base], "option-before-command")
             add([*base, *option_words], "option-after-operands")
             add([base[0], *option_words, *base[1:]], "option-between-command-and-operands")
-        for unknown in ["--unknown-option", "--list", "--version", "--JSON", "-x"]:
+        for unknown in [
+            "--unknown-option",
+            "--list",
+            "--version",
+            "--JSON",
+            "-x",
+            "--all",
+            "--download-scope",
+            "--list-updated-urls",
+            "--export-cookies",
+            "--import-cookies",
+            "--import-browser-cookies",
+            "--plugin-auth-access",
+        ]:
             add([unknown, *base], "unknown-option-before")
             add([*base, unknown], "unknown-option-after")
         for position in range(len(base) + 1):
@@ -245,7 +276,7 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         "--inspection-data": ["private", "URL"],
         "--fallback-generic": ["true", "invalid"],
         "--plugin-verification-override": ["strict", "warn", "off", "invalid"],
-        "--download-scope": ["invalid", "ALL"],
+        "--candidate-scope": ["invalid", "ALL"],
         "--workflow-retries": ["abc", "1.5", "-1"],
         "--workflow-retry-delay": ["abc", "-1", "nan", "inf"],
         "--workflow-retry-timeout": ["abc", "-1", "0", "nan", "inf"],
@@ -280,7 +311,7 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
     for flag, vals in invalid.items():
         base = (
             commands["workflow"]
-            if flag.startswith("--workflow-") or flag == "--download-scope"
+            if flag.startswith("--workflow-") or flag == "--candidate-scope"
             else commands["download"]
         )
         if flag == "--host":
@@ -300,11 +331,9 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
     conflicts = [
         (["--image-format", "ORIGINAL"], ["--image-quality", "80"]),
         (["--plugin", "com.example.missing"], ["--force-plugin", "com.example.missing"]),
-        (["--inspect-only"], ["--list-updated-urls"]),
+        (["--inspect-only"], ["--refresh-update-snapshot"]),
         (["--plugin", "com.example.missing"], ["--fallback-generic", "disabled"]),
         (["--force-plugin", "com.example.missing"], ["--fallback-generic", "enabled"]),
-        (["--export-cookies", "@MISSING@"], ["--import-cookies", "@MISSING@"]),
-        (["--export-cookies", "@MISSING@"], ["--import-browser-cookies", "example.test"]),
     ]
     for base in [commands["download"], commands["workflow"], commands["inspect"], []]:
         for left, right in conflicts:
@@ -466,19 +495,18 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         dispatch.build_parser = lambda: top_parser
 
     active = {}
-    original_render = dispatch._render_error
+    original_fail = CommandOutcome.fail
     original_parser_error = parser._CliArgumentParser.error
-    original_run = dispatch.run
+    original_execute = dispatch._execute
     original_cookie_config = cookie._config_for
-    original_workflow_handle = workflow.WorkflowCommandHandler._handle
 
-    def render_error(error, **kwargs):
+    def fail(self, error, **kwargs):
+        if isinstance(error, ValidationComplete):
+            raise error
         active["exception_type"] = type(error).__name__
         active["internal_message"] = str(error)
-        active["phase"] = "runtime-or-validation"
-        if active.get("parser_error"):
-            active["phase"] = "parser"
-        return original_render(error, **kwargs)
+        active["phase"] = "parser" if active.get("parser_error") else "runtime-or-validation"
+        return original_fail(self, error, **kwargs)
 
     def parser_error(self, message):
         active["parser_error"] = message
@@ -486,39 +514,29 @@ def main() -> None:  # noqa: C901 - Keep the investigation cases and their instr
         active["phase"] = "parser"
         return original_parser_error(self, message)
 
-    async def run(parsed):
+    async def execute(parsed):
         active["parsed"] = json.loads(
             json.dumps(
                 vars(parsed), default=lambda value: sorted(value) if isinstance(value, frozenset) else str(value)
             )
         )
-        return await original_run(parsed)
+        return await original_execute(parsed)
 
     def cookie_config(*args, **kwargs):
         original_cookie_config(*args, **kwargs)
         raise ValidationComplete()
 
-    async def workflow_handle(self, args):
-        try:
-            return await original_workflow_handle(self, args)
-        except Exception as exc:
-            active["internal_message"] = str(exc)
-            active["exception_type"] = type(exc).__name__
-            active["phase"] = "workflow-handler"
-            raise
-
-    dispatch._render_error = render_error
+    CommandOutcome.fail = fail
     parser._CliArgumentParser.error = parser_error
-    dispatch.run = run
+    dispatch._execute = execute
     cookie._config_for = cookie_config
-    workflow.WorkflowCommandHandler._handle = workflow_handle
     if options.execution_boundary:
         from urllib.parse import urlsplit
 
         class ExecutionBoundary:
-            async def handle(self, args):
-                command = getattr(args, "command_handler", "cookie")
-                if command == "config" and args.command_args[0] in {"path", "init", "profile"}:
+            async def handle(self, prepared, outcome):
+                args, command = prepared.arguments, prepared.name
+                if command == "config" and args.command_args[0] in {"path", "init", "profile", "validate", "migrate"}:
                     # These commands have different config creation contracts;
                     # do not execute a mutating helper just to test parsing.
                     raise ValidationComplete()

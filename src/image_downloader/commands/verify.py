@@ -20,7 +20,7 @@ class VerifyCommandHandler:
         args = command.arguments
         assert isinstance(args, VerifyArguments)
         resource = args.verify_resource
-        target = Path(args.target) if resource == "logs" else args.output_dir
+        target = Path(args.target) if resource == "logs" else args.source_dir
         assert target is not None
         logs = await asyncio.to_thread(verify_logs, target)
         payload: dict[str, Any] = {"operation": "verify", "resource": resource, "logs": logs}

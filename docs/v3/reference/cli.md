@@ -22,10 +22,10 @@ image-downloader --workflow-progress-log enabled workflow URL --json
 
 ```text
 image-downloader download URL [--image-format FORMAT] [--image-quality QUALITY] [options]
-image-downloader workflow URL [--download-scope all|updated] [download options]
+image-downloader workflow URL [--candidate-scope all|updated] [download options]
 image-downloader state workflow [list|show|history|run|prune|targets|set|reset] [arguments] [options]
 image-downloader verify logs ABSOLUTE_PATH [--json]
-image-downloader verify workflow RUN_ID --output-dir ABSOLUTE_PATH [options]
+image-downloader verify workflow RUN_ID --source-dir ABSOLUTE_PATH [options]
 image-downloader inspect URL [options]
 image-downloader download URL --inspect-only [options] # inspect の alias
 image-downloader URL [download options]                 # bare-URL compatibility form
@@ -50,7 +50,7 @@ image-downloader help
 image-downloader help download
 image-downloader download --help
 image-downloader help download --inspect-only
-image-downloader help download --list-updated-urls
+image-downloader help download --refresh-update-snapshot
 image-downloader help state workflow history
 image-downloader help state workflow set
 image-downloader help verify workflow
@@ -65,7 +65,7 @@ image-downloader help verify workflow
 ヘルプは`--json`併用時も標準出力へのプレーンテキストで、正常終了コードは0です。
 設定解決・設定生成・プラグイン実行・通信・ダウンロードを開始しません。
 
-従来の`--export-cookies`、`--import-cookies`、`--import-browser-cookies`は、Cookie操作を一つ選ぶ指定であり、併用できません。`URL`を単独で指定する形式は`download`へ読み替えます。
+Cookie操作は`cookie export/import/browser-import`に統一しました。旧単独起動オプションは受理しません。[通常CLIの移行案内](../how-to/cli-option-migration.md)を参照してください。`URL`を単独で指定する形式は`download`へ読み替えます。
 
 <a id="cli-state-effects"></a>
 
@@ -79,7 +79,7 @@ config 作成・rewrite の command ごとの副作用は [設定リファレン
 
 ### ワークフロー
 
-`workflow URL --dry-run`は、実際にフィードを一度確認し、初回周回のURL選択を事前表示します。`--download-scope all|updated`と、コマンド前の指定を含む既存のワークフローオプションを受理します。`--dry-run`は`state workflow prune/set/reset`でも使えますが、他のコマンドとURL単独のダウンロード形式では拒否します。既存の値検証と排他条件は維持し、再試行オプションは検証するものの、待機や追加周回は実行しません。
+`workflow URL --dry-run`は、実際にフィードを一度確認し、初回周回のURL選択を事前表示します。`--candidate-scope all|updated`と、コマンド前の指定を含む既存のワークフローオプションを受理します。`--dry-run`は`state workflow prune/set/reset`でも使えますが、他のコマンドとURL単独のダウンロード形式では拒否します。既存の値検証と排他条件は維持し、再試行オプションは検証するものの、待機や追加周回は実行しません。
 
 事前表示には、選択・除外された候補と理由（`all`、`added`、`changed`、`unfinished`、完了済みで除外する`completed`）、削除候補、候補数・選択URL数を示します。選択時はフィード順を維持してURLを重複排除し、同じURLを持つ候補は選択結果と理由を共有します。対象manifestの検査、画像の取得・加工・保存、画像件数・出力名・ファイル競合の予測、取得成功の保証は行いません。出力・形式・既存ファイルのオプションは受理しますが、その動作はシミュレーションしません。
 
@@ -89,7 +89,7 @@ config 作成・rewrite の command ごとの副作用は [設定リファレン
 
 ```sh
 image-downloader workflow https://example.test/feed --dry-run
-image-downloader --dry-run workflow https://example.test/feed --download-scope all --json
+image-downloader --dry-run workflow https://example.test/feed --candidate-scope all --json
 ```
 
 `workflow URL`は、選択した更新確認プラグインを呼び、その後で選択URLを順にダウンロードします。
@@ -107,9 +107,9 @@ workflow専用の画像ディレクトリは作らず、`output.directory_format
 image-downloader workflow https://example.test/gallery --fallback-generic enabled
 image-downloader workflow https://example.test/gallery --fallback-generic enabled --dry-run --json
 ```
-既定の`--download-scope updated`は、追加・変更された候補と、現在も存在する未完了候補を選びます。`--download-scope all`は現在のスナップショット全体を選びます。初回実行は全候補を選びます。削除候補は取得せず、再出現した候補は再度追加として扱います。比較には専用のワークフロー履歴を使い、`--list-updated-urls`の履歴から独立しています。
+既定の`--candidate-scope updated`は、追加・変更された候補と、現在も存在する未完了候補を選びます。`--candidate-scope all`は現在のスナップショット全体を選びます。初回実行は全候補を選びます。削除候補は取得せず、再出現した候補は再度追加として扱います。比較には専用のワークフロー履歴を使い、`--refresh-update-snapshot`の履歴から独立しています。
 
-設定・プロファイル・ルート・セキュリティ、プラグイン設定・選択・フォールバック・取得方針、出力先、ディレクトリ形式、既存ファイル、画像形式・画像品質、JSON、コンソールの指定はワークフローにも適用します。既存の優先順位と排他条件、つまりORIGINAL形式と品質指定、pluginとforce-plugin、明示的なプラグイン選択と明示的なフォールバックの排他を維持します。明示的なプラグイン選択はフィードと全対象へ適用します。サイト設定はフィードに対して解決し、Cookie・接続を含めて対象間で共有します。`--yes`は受理しますが、新たな確認は追加しません。`--download-scope`は`workflow`の前後で受理し、`state workflow targets/set/reset`でも問い合わせ指定時に受理します。その他の操作では拒否します。更新一覧、検査、Cookie操作、`--host`、`--selection-priority`は、コマンド前に指定した場合も拒否します。
+設定・プロファイル・ルート・セキュリティ、プラグイン設定・選択・フォールバック・取得方針、出力先、ディレクトリ形式、既存ファイル、画像形式・画像品質、JSON、コンソールの指定はワークフローにも適用します。既存の優先順位と排他条件、つまりORIGINAL形式と品質指定、pluginとforce-plugin、明示的なプラグイン選択と明示的なフォールバックの排他を維持します。明示的なプラグイン選択はフィードと全対象へ適用します。サイト設定はフィードに対して解決し、Cookie・接続を含めて対象間で共有します。`--yes`は受理しますが、新たな確認は追加しません。`--candidate-scope`は`workflow`の前後で受理し、`state workflow targets/set/reset`でも問い合わせ指定時に受理します。その他の操作では拒否します。更新一覧、検査、Cookie操作、`--host`、`--selection-priority`は、コマンド前に指定した場合も拒否します。
 
 出力や設定を変えただけでは、完了済み候補を更新扱いにしません。新しい出力設定で再取得する場合は`all`を使ってください。`skip`でも取得・加工を先に行う点を含め、既存ファイル方針は維持します。再試行可能な失敗がある未完了URLは、初回周回後に再試行します。各再試行でフィードと対象manifestを取り直し、消えたURLを除外して、残った失敗と追加・変更URLを処理します。同じ呼び出し内では、`all`であっても変更のない成功・skip画像結果を保持します。次の呼び出しではURL単位の未完了状態と通常の既存ファイル方針を使います。
 
@@ -185,15 +185,16 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 | `--filter-workflow-url WORKFLOW_INPUT_URL` | state workflow targets/set/reset | 保存済み登録をworkflowの入力URLで絞り込む。プラグインは起動しない |
 | `--query-targets-from-workflow-url WORKFLOW_INPUT_URL` | state workflow targets/set/reset | workflowの入力URLを使ってプラグインの更新確認を実行し、今回の対象候補を取得する。filter側とは相互排他 |
 | `--plugin-config ID=JSON`、`--plugin-config-file PATH`、`--fallback-generic` | download、workflow、inspect、doctor | state、verify、config、plugin、cookieでは拒否 |
-| `--plugin ID` | download（`--list-updated-urls`を含む）、workflow、inspect、state workflow list/show/history/targets/set/reset | stateでは保存済みplugin IDを絞り込み、問い合わせ時は更新確認プラグインを選択する。その他では拒否 |
-| `--force-plugin ID` | download（`--list-updated-urls`を含む）、workflow、inspect | stateを含むその他のコマンドでは拒否 |
-| `--plugin-download-policy ID=JSON`、`--plugin-download-policy-file PATH` | download（`--list-updated-urls`を含む）、workflow | 検査を含む他のコマンドでは拒否 |
+| `--plugin ID` | download（`--refresh-update-snapshot`を含む）、workflow、inspect、state workflow list/show/history/targets/set/reset | stateでは保存済みplugin IDを絞り込み、問い合わせ時は更新確認プラグインを選択する。その他では拒否 |
+| `--force-plugin ID` | download（`--refresh-update-snapshot`を含む）、workflow、inspect | stateを含むその他のコマンドでは拒否 |
+| `--plugin-download-policy ID=JSON`、`--plugin-download-policy-file PATH` | download（`--refresh-update-snapshot`を含む）、workflow | 検査を含む他のコマンドでは拒否 |
 | `--no-console-log`、`--existing-file` | download、workflow、doctor、config explainの許可範囲 | 検査、cookie、その他のconfig・plugin操作では拒否 |
 | `--image-format FORMAT`、`--image-quality QUALITY` | download、URL単独形式、workflow | 操作単位の最優先指定。ORIGINALと品質指定の併用は拒否。検査・doctor・configでは拒否 |
-| `--output-dir ABSOLUTE_PATH` | 通常のdownload、URL単独形式、workflow、verify workflow | `download --inspect-only`と`--list-updated-urls`では受理するが効果なし。verify workflowでは成果物を検証する出力先を指定。その他では拒否 |
-| `--directory-format FORMAT` | 通常のdownload、URL単独形式、workflow | `download --inspect-only`と`--list-updated-urls`では受理するが効果なし。その他では拒否 |
-| `--list-updated-urls` | download | その他では拒否 |
-| `--inspect-only` | `download URL`の検査用の別形式 | `--list-updated-urls`と排他的 |
+| `--output-dir ABSOLUTE_PATH` | 通常のdownload、URL単独形式、workflow | `download --inspect-only`と`--refresh-update-snapshot`では受理するが効果なし。verifyでは拒否 |
+| `--source-dir ABSOLUTE_PATH` | verify workflow | 検証元の画像・章ログのルート。必須。その他では拒否 |
+| `--directory-format FORMAT` | 通常のdownload、URL単独形式、workflow | `download --inspect-only`と`--refresh-update-snapshot`では受理するが効果なし。その他では拒否 |
+| `--refresh-update-snapshot` | download | 更新確認後に最新の比較用スナップショットを保存し、追加・変更URLを表示する。画像は取得しない。他の操作では拒否 |
+| `--inspect-only` | `download URL`の検査用の別形式 | `--refresh-update-snapshot`と排他的 |
 | `--manifest-only` | inspect、`download URL --inspect-only` | 通常downloadでは拒否。`create_image_request()`を呼ばない |
 | `--inspection-data url\|http\|all` | inspect、`download URL --inspect-only` | 標準出力に含める検査情報の段階。既定値`url`。通常downloadでは拒否 |
 | `--host` | doctor、config explain | その他では拒否 |
@@ -246,11 +247,11 @@ download・inspect・workflowとstateの問い合わせ操作で`--plugin ID`を
 | コマンド | 位置引数 | 読み取り | 書き込み・操作 | 標準出力と標準エラー出力 | 終了コード |
 | --- | --- | --- | --- | --- | --- |
 | `download URL` | 絶対HTTP(S) URL一つ | 解決済み設定・レイヤー、選択プラグインのソース・カタログ、Cookie jar、一覧表示時だけ更新状態 | 利用者設定の初回作成・書き換えを行う場合がある。通常は画像・レポート・ログ・Cookie差分を書き込み、一覧表示は更新状態などを保存するが画像は取得しない | 通常は章・結果、JSONは一つの結果オブジェクト。診断とJSONモードのプラグインの`print()`は標準エラー出力 | 0、1、3、4、5 |
-| `download URL --list-updated-urls` | 同じURL | 選択サイトの`UpdateProvider`と更新状態 | 同じ初期作成・書き換え。更新スナップショットとlockを保存し、画像出力は割り当てない | 追加・変更候補のURLを標準出力、集計を標準エラー出力。JSONは`updated_urls`と`removed` | 0、または操作の失敗 |
+| `download URL --refresh-update-snapshot` | 同じURL | 選択サイトの`UpdateProvider`と更新状態 | 同じ初期作成・書き換え。更新スナップショットとlockを保存し、画像出力は割り当てない | 追加・変更候補のURLを標準出力、集計を標準エラー出力。JSONは`updated_urls`と`removed` | 0、または操作の失敗 |
 | `inspect URL` / `download URL --inspect-only` | 絶対HTTP(S) URL一つ | 解決済み設定・レイヤー、選択プラグインのソース・カタログ、プロファイルのCookieスナップショット | 設定作成・書き換え、Cookie変更・debugログ・更新状態・出力・レポートの保存、イベント、通知は行わない。サイトの`inspect()`と、`--manifest-only`以外では各`create_image_request()`・`AuthFlow.apply()`を順に実行し、送信しない実効要求を構築する。画像本文の取得・回復・加工・保存・出力割当は行わない。補助HTTPによるサーバー側の副作用は起こり得る | 標準出力は一つの検査JSON（`--json`なしでは整形JSON）。プラグインの`print()`は標準エラー出力へ転送する。既定の`--inspection-data url`は最小限の投影で、`http`・`all`にはクエリ・ヘッダー・Cookie・本文・トークン・`plugin_data`が含まれ得る。どちらの出力もログ・CI成果物・遠隔計測・問い合わせ・第三者へ転送しない | 0、一つ以上の解決失敗は5、操作失敗は2・3・4・1 |
 | `doctor [--host HOST_OR_URL]` | 位置引数なし。hostはホスト名または絶対HTTP(S) URL | 解決済み設定・レイヤー、プラグインソース・カタログ、必要なら選択候補 | なし。レジストリだけを構築し、設定・カタログ・Cookie・画像ファイルを作成・書き換えしない | 人向けのレポート、または一つのJSONオブジェクト | 正常0、不健全なプラグイン診断4、処理済みエラー2・4 |
 | `verify logs ABSOLUTE_PATH` | フォルダーまたはlog.log/debug.logファイル | 保存済みログだけ | なし | 記録済みエラーと判定不能項目、または一つのJSON文書 | 0・1・2・5 |
-| `verify workflow RUN_ID --output-dir ABSOLUTE_PATH` | 正規UUIDの実行IDと出力ルート | 設定、プロファイルの履歴、保存済み画像と章ログ | 履歴の読み取りlockと親ディレクトリだけ | URL別の取得確認と独立したログ判定、または一つのJSON文書 | 0・1・2・5 |
+| `verify workflow RUN_ID --source-dir ABSOLUTE_PATH` | 正規UUIDの実行IDと出力ルート | 設定、プロファイルの履歴、保存済み画像と章ログ | 履歴の読み取りlockと親ディレクトリだけ | URL別の取得確認と独立したログ判定、または一つのJSON文書 | 0・1・2・5 |
 | `config path` | なし | OS標準パスと同梱の基準設定の場所 | なし | パスのオブジェクト、または人向けのパス表示 | 0・2 |
 | `config explain [--host HOST_OR_URL]` | なし | 選択した設定レイヤーと実行時オプション | なし | 有効値と由来のレポート | 0・2 |
 | `config init [ABSOLUTE_PATH]` | メイン設定の絶対パスを省略または一つ指定 | テンプレートと保存先の安全性情報 | 未作成のメインYAMLを指定位置へ一つ作成。上書きしない | 作成パスのオブジェクト、またはメッセージ | 0・2 |
@@ -299,7 +300,7 @@ Windows再解析ポイントを含む経路は設定エラー（終了コード2
 image-downloader download https://example.test/gallery --profile comics --existing-file skip
 
 # 自動処理向けに変更・新規URLだけを出力する。画像は取得しない。
-image-downloader download https://example.test/gallery --list-updated-urls --json
+image-downloader download https://example.test/gallery --refresh-update-snapshot --json
 
 # 設定を変更せず、サイトの上書き設定と選択したプラグインを検査する。
 image-downloader doctor --host https://example.test/gallery --json
@@ -393,7 +394,7 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 | コマンド | `execution.result`のオブジェクト |
 | --- | --- |
 | download | `{"saved": string[], "skipped": string[], "failures": ImageFailureJson[], "additional_files": AdditionalFileOutcomeJson[]}` |
-| download `--list-updated-urls` | `{"updated_urls": string[], "removed": integer}` |
+| download `--refresh-update-snapshot` | `{"updated_urls": string[], "removed": integer}` |
 | inspect / download `--inspect-only` | `source_url`, `plugin_id`, `inspection_data: "url"|"http"|"all"`, `request_resolution: "resolved"|"manifest_only"`, `manifest`, `image_requests` |
 | config path | `user_config`, `user_config_exists`, `package_baseline`, `default_data_root`, `default_plugin_root` |
 | config explain | `source`, `main_config_kind`, `main_config`, `config_root`, `selected_profile`, `target_host`, `layers`, `effective`, `origins`, `runtime_overrides` |
@@ -435,14 +436,14 @@ image-downloader state workflow show URL [--plugin ID]
 image-downloader state workflow history [URL] [--plugin ID] [--limit N]
 image-downloader state workflow run RUN_ID
 image-downloader state workflow prune [--dry-run]
-image-downloader state workflow targets [TARGET_URL | --url-regex PATTERN | --all] [options]
-image-downloader state workflow set (TARGET_URL | --url-regex PATTERN | --all) --status STATUS [options]
-image-downloader state workflow reset (TARGET_URL | --url-regex PATTERN | --all) [options]
+image-downloader state workflow targets [TARGET_URL | --url-regex PATTERN | --all-matching-targets] [options]
+image-downloader state workflow set (TARGET_URL | --url-regex PATTERN | --all-matching-targets) --status STATUS [options]
+image-downloader state workflow reset (TARGET_URL | --url-regex PATTERN | --all-matching-targets) [options]
 ```
 
 `--config`、`--profile`、`--data-root`、`--json`はコマンド前後で指定できる。`--limit`はhistory専用の正の整数で、既定20件。`--plugin`はlist/show/history/targets/set/resetで保存済みplugin IDを絞り込む。`--query-targets-from-workflow-url`を指定した場合は更新確認プラグインを選択する。同じURLが複数pluginに属すると、指定なしではそれぞれ表示する。ダウンロード・再試行・inspection・Cookie操作・出力設定などの実行オプションは拒否する。`--dry-run`は通常workflowと`state workflow prune/set/reset`で受理する。
 
-`targets/set/reset`で`--query-targets-from-workflow-url`を指定すると、`--plugin-root PATH`と`--plugin-verification-override MODE`もコマンド前後で指定できる。両方ともその実行のプラグイン探索・検証に適用し、設定には保存しない。問い合わせ指定なしでこれらや`--download-scope`を明示すると、設定読み込み・確認入力の前に`argument_error`（終了コード2）になる。list/show/history/run/pruneでも両プラグインオプションは拒否する。
+`targets/set/reset`で`--query-targets-from-workflow-url`を指定すると、`--plugin-root PATH`と`--plugin-verification-override MODE`もコマンド前後で指定できる。両方ともその実行のプラグイン探索・検証に適用し、設定には保存しない。問い合わせ指定なしでこれらや`--candidate-scope`を明示すると、設定読み込み・確認入力の前に`argument_error`（終了コード2）になる。list/show/history/run/pruneでも両プラグインオプションは拒否する。
 
 ```powershell
 py -m image_downloader --plugin-root C:\plugin_devs --plugin-verification-override bypass-all state workflow targets --query-targets-from-workflow-url "https://example.test/feed"
@@ -470,7 +471,7 @@ list/showの各feedには`state_available`を追加する。falseでも互換性
 ### 対象URLの状態確認・変更・リセット
 
 `targets/set/reset`はRUN_IDに依存せず、workflowがdownloadへ渡す対象URLを操作する。
-URL単位の完全一致、`--url-regex PATTERN`、`--all`は排他的。
+URL単位の完全一致、`--url-regex PATTERN`、`--all-matching-targets`は排他的。
 `targets`はURL条件を省略すると全件表示し、`set/reset`ではいずれかのURL条件が必須。
 正規表現は原文URL全体への大文字小文字を区別するPython `re.search`で評価する。
 `--filter-workflow-url WORKFLOW_INPUT_URL`、`--plugin ID`、`--from-status STATUS`をAND条件で追加できる。
@@ -486,7 +487,7 @@ URL単位の完全一致、`--url-regex PATTERN`、`--all`は排他的。
 通常workflowの成功はcompleted、失敗・部分成功・時間切れはpending、処理中URLの利用者キャンセルはcancelledになる。
 completedのURLと未着手URLは、他URLのキャンセルで変更しない。
 updated実行ではpendingとcancelledが再び対象になる。完了後もURL・revisionの変更時は対象へ戻り、
-`--download-scope all`は完了済みも取得する。reset後の保存には既存ファイル方針を適用する。
+`--candidate-scope all`は完了済みも取得する。reset後の保存には既存ファイル方針を適用する。
 
 実変更のあるURLごとに、伏字済みURL、変更前後、プラグイン、フィードキー、登録件数をstderrへ表示する。
 確認入力はstdinから`yes`（このURLを承認）、`no`（このURLをスキップ）、
@@ -499,10 +500,10 @@ all-noより前に承認した分は保存する。EOF・Ctrl+Cで入力を中�
 `--query-targets-from-workflow-url WORKFLOW_INPUT_URL`は、入力URLを使ってプラグインの更新確認を実行する。
 認証・通信処理が起こり得るが、画像取得は行わない。問い合わせ先の入力URLに属する候補だけを対象とし、
 `--filter-workflow-url`との併用はできない。通常の`workflow URL`の構文・動作は変わらない。
-`--download-scope updated|all`は問い合わせ時だけ指定でき、既定updated。
+`--candidate-scope updated|all`は問い合わせ時だけ指定でき、既定updated。
 `updated`は新規・変更・未完了の対象URLを選び、`all`はプラグインが返す全候補を選ぶ。
-`--all`はURL条件の全件指定で、scopeを変更しない。全候補を操作する場合は`--download-scope all --all`を使う。
-set/resetでは問い合わせ指定だけで全件変更にはならず、TARGET_URL・正規表現・--allのいずれかが必要。
+`--all-matching-targets`はURL条件の全件指定で、scopeを変更しない。全候補を操作する場合は`--candidate-scope all --all-matching-targets`を使う。
+set/resetでは問い合わせ指定だけで全件変更にはならず、TARGET_URL・正規表現・--all-matching-targetsのいずれかが必要。
 targetsやdry-runは保存せず、set/resetは承認URLだけを登録・更新する。
 問い合わせ後に表示するpendingには、新規URLやrevision変更による今回の判定を含む。この表示だけでは保存状態は変わらない。
 拒否したURL、新規候補、削除候補を自動同期せず、候補全体の同期は次回通常workflowに任せる。
@@ -529,8 +530,8 @@ image-downloader state workflow set "https://example.test/work/123" --status com
 image-downloader state workflow set --url-regex '/work/2026/' --from-status pending --status completed
 image-downloader state workflow targets --filter-workflow-url "https://example.test/feed"
 image-downloader state workflow targets --query-targets-from-workflow-url "https://example.test/feed"
-image-downloader state workflow reset --filter-workflow-url "https://example.test/feed" --all
-image-downloader state workflow set --query-targets-from-workflow-url "https://example.test/feed" --all --status completed --dry-run
+image-downloader state workflow reset --filter-workflow-url "https://example.test/feed" --all-matching-targets
+image-downloader state workflow set --query-targets-from-workflow-url "https://example.test/feed" --all-matching-targets --status completed --dry-run
 ```
 
 ## 保存済みログとworkflow成果物の検証
@@ -539,7 +540,7 @@ image-downloader state workflow set --query-targets-from-workflow-url "https://e
 image-downloader verify logs "C:\Downloads"
 image-downloader verify logs "C:\Data\logs\debug.log" --json
 image-downloader state workflow history --json
-image-downloader verify workflow RUN_ID --output-dir "C:\Downloads" --json
+image-downloader verify workflow RUN_ID --source-dir "C:\Downloads" --json
 ```
 
 `inspect --inspection-data all` のmanifestと各chapterには、指定された場合だけ
@@ -554,7 +555,7 @@ debugログの失敗イベント・`error=`・Python ERROR/CRITICALを構文と�
 同じ失敗の複数記録は統合しない。章ログは各ヘッダー区間の終了行 `done` も確認する。
 `done` 自体は取得成功を意味しない。`--json` とヘルプ以外のオプションは拒否する。
 
-`verify workflow` は標準UUID形式のRUN_IDと `--output-dir` を必須とする。
+`verify workflow` は標準UUID形式のRUN_IDと `--source-dir` を必須とする。
 指定した実行の全周回の選択URLの和集合を検証し、最後に選択された周回以降の
 最終試行が成功し、期待画像件数が1以上で、全画像の保存・スキップ記録に対応する
 通常ファイルが存在して非空なら合格とする。全件スキップは `existing_files`、
@@ -598,15 +599,15 @@ backup/restoreはパス引数と任意の`--passphrase-stdin`、rotate-keyは任
 
 ## 認証アクセスの実行時上書き
 
-`--plugin-auth-access ID=<JSON>`はdownload・inspect・workflowでユーザーのサイト別認証設定を部分上書きします。設定には保存しません。`--yes`はログイン許可に使いません。[設定と承認・非保存の契約](../how-to/auth-access-and-ephemeral-sessions.md)。
+`--auth-binding-replace`と`--auth-policy-patch`（それぞれ`-file`形式あり）はdownload・inspect・workflowで実行時だけ認証設定を上書きします。前者は指定bindingの完全置換・削除、後者は選択結果の許可・保存方針の限定変更です。設定には保存しません。`--yes`はログイン許可に使いません。[設定と承認・非保存の契約](../how-to/auth-access-and-ephemeral-sessions.md)。
 
 
 ## 設定形式v2の追加コマンド
 
 `config validate --config ABSOLUTE_PATH`は全利用者レイヤーを読み取り専用で検証します。
 `config migrate --config OLD_APP --destination NEW_DIRECTORY`は無書き込みで検査し、`--apply`で出力します。
-`--plugin-auth-access-replace`、`--plugin-auth-access-replace-file`はbindingの全置換・削除、
-`--plugin-auth-access-patch`、`--plugin-auth-access-patch-file`は選択した認証方針の限定変更です。
+`--auth-binding-replace`、`--auth-binding-replace-file`はbindingの全置換・削除、
+`--auth-policy-patch`、`--auth-policy-patch-file`は選択した認証方針の限定変更です。
 ファイルはJSONのみで、`plugin_id`とそれぞれ`bindings`または`patch`を持つオブジェクトです。
-既存の`--plugin-auth-access`と同じプラグインで併用できません。
+旧`--plugin-auth-access`はCLIでは廃止しました。Python APIの互換入力は維持しています。
 [形式・順序・利用例](../how-to/configuration-v2-migration.md#一回限りの上書き)を参照してください。

@@ -154,7 +154,7 @@ HTTP再試行はmax_attempts=1にして、workflow再試行を観察できるよ
 
 ```powershell
 $downloads = Join-Path $work 'data/profiles/default/downloads'
-image-downloader verify workflow RUN_ID --config $config --output-dir $downloads --json
+image-downloader verify workflow RUN_ID --config $config --source-dir $downloads --json
 image-downloader verify logs (Join-Path $work 'data/profiles/default/logs') --json
 ```
 

@@ -281,7 +281,7 @@ site overlay または main config の `plugin_settings.<id>.download_policy.pre
 
 ### 13. workflowは追加周回で全URL・全画像を取り直すか？
 
-取り直さない。初回周回は`--download-scope all`なら全URL、既定の`updated`なら追加・変更・未完了のURLを
+取り直さない。初回周回は`--candidate-scope all`なら全URL、既定の`updated`なら追加・変更・未完了のURLを
 取得する。workflow専用履歴がない初回は両モードとも全URLを取得する。
 
 追加周回では更新元の一覧を再取得し、再試行可能な失敗・未処理があるURLと、追加・変更された候補のURLを
@@ -403,7 +403,7 @@ await service.download(DownloadRequest(url="https://example.test/gallery", plugi
 
 ### 4. 更新だけを確認して画像を保存しないには？
 
-`await service.check_updates(UpdateCheckRequest(url=url))` を使う。選ばれた plugin が `UpdateProvider` を実装している必要があり、結果は完全な `UpdateResult` または例外である。CLI の対応操作は `download URL --list-updated-urls` である。[update tutorial](../tutorials/embedded-download.md#check-a-complete-update-snapshot) を参照する。
+`await service.check_updates(UpdateCheckRequest(url=url))` を使う。選ばれた plugin が `UpdateProvider` を実装している必要があり、結果は完全な `UpdateResult` または例外である。CLI の対応操作は `download URL --refresh-update-snapshot` である。[update tutorial](../tutorials/embedded-download.md#check-a-complete-update-snapshot) を参照する。
 
 ### 5. 一つの service で複数 download を並列実行できるか？
 
@@ -542,7 +542,7 @@ URL・IDの修正はrevisionを変えるが、タイトルだけの修正はrevi
 ```text
 image-downloader inspect URL --manifest-only --json
 image-downloader download URL
-image-downloader workflow URL --download-scope all
+image-downloader workflow URL --candidate-scope all
 ```
 
 ### 相対URLと更新対象

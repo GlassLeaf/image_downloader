@@ -20,7 +20,7 @@ from .._cli_help import (
 )
 from .help_catalog import COMMANDS, PROGRAM, ROOT_GROUPS
 from .option_help import GROUPS
-from .options import CONFLICT_GROUPS, LEGACY_COOKIE_OPTIONS, OptionDefinition
+from .options import CONFLICT_GROUPS, OptionDefinition
 
 
 def _scope(path: str) -> str:
@@ -29,13 +29,13 @@ def _scope(path: str) -> str:
 
 def visible_options(path: str, definitions: Sequence[OptionDefinition]) -> tuple[OptionDefinition, ...]:
     """Include conditional options with notes; omit options forbidden by the selected action/mode."""
-    scope = "download" if path == "download --list-updated-urls" else _scope(path)
-    excluded = set(LEGACY_COOKIE_OPTIONS)
+    scope = "download" if path == "download --refresh-update-snapshot" else _scope(path)
+    excluded: set[str] = set()
     if path.startswith("cookie ") and path != "cookie browser-import":
         excluded.add("chrome-user-data-dir")
     if path == "download --inspect-only":
-        excluded.add("list-updated-urls")
-    elif path == "download --list-updated-urls":
+        excluded.add("refresh-update-snapshot")
+    elif path == "download --refresh-update-snapshot":
         excluded.add("inspect-only")
     return tuple(o for o in definitions if scope in o.commands and o.name not in excluded)
 
@@ -46,8 +46,11 @@ def _description(option: OptionDefinition, path: str) -> str:
         description = "Filter saved registrations by plugin ID."
         if path in {"state", "state workflow", "state workflow targets", "state workflow set", "state workflow reset"}:
             description += " With a live query, select the update-check plugin."
-    elif option.name == "output-dir" and path == "verify workflow":
-        description = "Inspect recorded output files under this absolute directory. Required; does not change files."
+    elif option.name == "source-dir":
+        description = (
+            "Inspect recorded output files and chapter logs under this absolute source directory. "
+            "Use the recorded run's output root; files are not changed."
+        )
     elif option.name == "dry-run" and path == "workflow":
         description = (
             "Preview the first update-check selection without saving state or downloading images. "
@@ -71,7 +74,7 @@ def _description(option: OptionDefinition, path: str) -> str:
     if path in {"state workflow targets", "state workflow set", "state workflow reset"} and option.name in {
         "plugin-root",
         "plugin-verification-override",
-        "download-scope",
+        "candidate-scope",
     }:
         description += " Requires --query-targets-from-workflow-url."
     return description
@@ -140,20 +143,34 @@ def _requirements(path: str, options: Sequence[OptionDefinition], registered: se
             notes.append("Cannot combine " + " and ".join(present) + ".")
     if {"fallback-generic", "plugin", "force-plugin"} <= names:
         notes.append("Explicit --fallback-generic enabled/disabled cannot be combined with --plugin or --force-plugin.")
+    if {"auth-binding-replace", "auth-policy-patch"} <= names:
+        notes.extend(
+            (
+                "Authentication overrides apply to this invocation and the selected site plugin only; "
+                "configuration files are not changed.",
+                "Apply binding replacements first, select the binding for each operation's start URL, "
+                "then apply policy patches. Read all files before inline values, preserving order within each form.",
+                "Replacement bindings require origins, credential_access and login. Omitted credentials are cleared; "
+                "omitted session persistence inherits the default. A null binding deletes only that binding.",
+                "Policy patches accept only credential_access, login and session.persistence. "
+                "Ephemeral sessions may still authenticate when permitted; "
+                "login deny does not disable existing cookies.",
+            )
+        )
     if path in {"state workflow targets", "state workflow set", "state workflow reset"}:
         notes.append(
-            "Choose at most one of TARGET_URL, --url-regex, or --all. "
+            "Choose at most one of TARGET_URL, --url-regex, or --all-matching-targets. "
             "--filter-workflow-url filters saved registrations; the query option performs a live update check."
         )
         if path != "state workflow targets":
             notes.append(
-                "A TARGET_URL, --url-regex, or --all selector is required. "
+                "A TARGET_URL, --url-regex, or --all-matching-targets selector is required. "
                 "Changes require per-URL confirmation; --yes is not accepted. --dry-run skips prompts."
             )
         if path == "state workflow set":
             notes.append("--status is required.")
     if path.startswith("download --"):
-        other = "list-updated-urls" if path.endswith("inspect-only") else "inspect-only"
+        other = "refresh-update-snapshot" if path.endswith("inspect-only") else "inspect-only"
         if other in registered:
             notes.append(f"This mode cannot be combined with --{other}.")
     return notes
@@ -192,24 +209,6 @@ def _group_options(
     return _option_sections(leaves[0], shared), differing
 
 
-def _legacy(definitions: Sequence[OptionDefinition]) -> HelpSection:
-    forms = []
-    for option in definitions:
-        if option.name in LEGACY_COOKIE_OPTIONS:
-            forms.append(f"{PROGRAM} {_label(option)}  ({option.help})")
-    return HelpSection(
-        "Legacy invocation forms",
-        (
-            HelpEntry(
-                "Standalone cookie operations",
-                "Choose exactly one legacy operation without a command. "
-                "These options cannot be combined with cookie subcommands or other commands.",
-            ),
-        ),
-        tuple(forms),
-    )
-
-
 def _examples(spec: CommandHelp, definitions: Sequence[OptionDefinition]) -> HelpSection:
     registered = {"--" + option.name for option in definitions}
     examples = tuple(
@@ -227,7 +226,7 @@ def format_help(
     modes: frozenset[str] = frozenset(),
 ) -> str:
     command = " ".join(path)
-    selected = modes & {"inspect-only", "list-updated-urls"} if command == "download" else frozenset()
+    selected = modes & {"inspect-only", "refresh-update-snapshot"} if command == "download" else frozenset()
     if len(selected) == 1:
         command += " --" + next(iter(selected))
     spec = COMMANDS.get(command, CommandHelp("Additional CLI operation.", ()))
@@ -246,7 +245,7 @@ def format_help(
                     (
                         "Use help COMMAND [SUBCOMMAND ...] or COMMAND --help for options, conditions, and examples. "
                         "Options are specific to each operation; their position does not make them global.",
-                        "A bare HTTP(S) URL is a compatibility form of download URL. See help cookie for legacy forms.",
+                        "A bare HTTP(S) URL is a compatibility form of download URL.",
                     ),
                 ),
                 _examples(spec, definitions),
@@ -285,11 +284,11 @@ def format_help(
         requirements = list(spec.notes) + _requirements(command, options, {o.name for o in definitions})
         inactive = [s for s in option_sections if s.title == "Accepted without effect"]
     if len(selected) > 1:
-        requirements.append("--inspect-only and --list-updated-urls cannot be combined; showing normal download help.")
+        requirements.append(
+            "--inspect-only and --refresh-update-snapshot cannot be combined; showing normal download help."
+        )
     sections.append(HelpSection("Requirements and conflicts", paragraphs=tuple(requirements)))
     sections.extend(inactive)
-    if path == ("cookie",):
-        sections.append(_legacy(definitions))
     sections.append(_examples(spec, definitions))
     if path == ("download",):
         sections.append(
@@ -297,7 +296,7 @@ def format_help(
                 "Other modes",
                 paragraphs=tuple(
                     f"{PROGRAM} help download --{mode}"
-                    for mode in ("inspect-only", "list-updated-urls")
+                    for mode in ("inspect-only", "refresh-update-snapshot")
                     if any(o.name == mode for o in definitions)
                 ),
             )

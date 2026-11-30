@@ -37,7 +37,13 @@ MODES = [None, "bypass-all", "bypass-catalog", "bypass-signature"]
 
 
 def target_words(action):
-    return ["state", "workflow", action, "--all", *(["--status", "completed"] if action == "set" else [])]
+    return [
+        "state",
+        "workflow",
+        action,
+        "--all-matching-targets",
+        *(["--status", "completed"] if action == "set" else []),
+    ]
 
 
 @pytest.mark.parametrize("action", ["targets", "set", "reset"])
@@ -112,7 +118,7 @@ def test_query_loads_selected_plugin_and_applies_verification(
                 *target_words(action),
                 "--query-targets-from-workflow-url",
                 FEED,
-                "--download-scope",
+                "--candidate-scope",
                 "all",
             ]
         )
@@ -199,7 +205,7 @@ def test_query_dry_run_with_plugin_options_never_prompts_or_saves(query_plugin, 
     "words",
     [
         ["download", FEED],
-        ["download", FEED, "--list-updated-urls"],
+        ["download", FEED, "--refresh-update-snapshot"],
         ["download", FEED, "--inspect-only"],
         ["inspect", FEED],
         ["workflow", FEED],
@@ -253,7 +259,7 @@ def test_offline_configuration_still_validates_root_schema(tmp_path, capsys, val
         ("--plugin-root", "relative-root"),
         ("--plugin-verification-override", "bypass-all"),
         ("--plugin-verification-override", "invalid-mode"),
-        ("--download-scope", "all"),
+        ("--candidate-scope", "all"),
     ],
 )
 def test_plugin_options_without_query_fail_before_configuration(monkeypatch, capsys, action, option, value, filtered):
@@ -385,10 +391,10 @@ def test_saved_workflow_operations_do_not_inspect_plugin_root(offline_config, tm
     elif action == "run":
         words += [run_id]
     elif action in {"set", "reset"}:
-        words += ["--all", *(["--status", "completed"] if action == "set" else [])]
+        words += ["--all-matching-targets", *(["--status", "completed"] if action == "set" else [])]
         monkeypatch.setattr(sys, "stdin", io.StringIO("all-yes\n"))
     elif action == "verify":
-        words = ["verify", "workflow", run_id, "--output-dir", str(tmp_path / "output")]
+        words = ["verify", "workflow", run_id, "--source-dir", str(tmp_path / "output")]
     assert main([*words, "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)["execution"]["result"]
     if action in {"list", "show"}:
@@ -505,10 +511,10 @@ def test_query_keeps_updated_default_even_with_all_url_selector(query_plugin, ca
                 "state",
                 "workflow",
                 "targets",
-                "--all",
+                "--all-matching-targets",
                 "--query-targets-from-workflow-url",
                 FEED,
-                *(["--download-scope", scope] if scope else []),
+                *(["--candidate-scope", scope] if scope else []),
             ]
         )
         == 0

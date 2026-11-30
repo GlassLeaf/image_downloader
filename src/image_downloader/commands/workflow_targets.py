@@ -131,7 +131,7 @@ async def _query_targets_plan(
             WorkflowPlanRequest(
                 url=args.query_targets_from_workflow_url,
                 plugin_id=args.plugin_id,
-                download_scope=args.download_scope or "updated",
+                download_scope=args.candidate_scope or "updated",
             ),
             selector,
             status,

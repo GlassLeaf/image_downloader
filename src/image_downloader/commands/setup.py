@@ -233,10 +233,6 @@ def _runtime_overrides(args: argparse.Namespace) -> dict[str, Mapping[str, objec
     return _plugin_option_overrides(args, "plugin_config", "config")
 
 
-def _auth_access_overrides(args: argparse.Namespace) -> dict[str, Mapping[str, object]]:
-    return _plugin_option_overrides(args, "plugin_auth_access", "auth_access")
-
-
 def _download_policy_overrides(args: argparse.Namespace) -> dict[str, Mapping[str, object]]:
     return _plugin_option_overrides(args, "plugin_download_policy", "download_policy")
 
@@ -273,7 +269,7 @@ def _app_override(args: ConfigurationArguments) -> Mapping[str, object]:
     if (
         directory_format is not None
         and not getattr(args, "inspect_only", False)
-        and not getattr(args, "list_updated_urls", False)
+        and not getattr(args, "refresh_update_snapshot", False)
     ):
         existing_output = patch.get("output")
         output = dict(existing_output) if isinstance(existing_output, Mapping) else {}

@@ -57,7 +57,7 @@ def test_logs_rejects_unrelated_options(tmp_path, capsys, extra):
 def test_workflow_requires_run_and_output_root(tmp_path, capsys):
     assert main(["verify", "workflow", str(uuid4()), "--json"]) == 2
     json.loads(capsys.readouterr().out)["execution"]["result"]
-    assert main(["verify", "workflow", "missing", "--output-dir", str(tmp_path), "--json"]) == 2
+    assert main(["verify", "workflow", "missing", "--source-dir", str(tmp_path), "--json"]) == 2
     json.loads(capsys.readouterr().out)["execution"]["result"]
     assert main(["verify", "logs", "relative", "--json"]) == 2
     json.loads(capsys.readouterr().out)["execution"]["result"]
@@ -84,7 +84,7 @@ def test_workflow_offline_history_without_rewrite(tmp_path, capsys, monkeypatch)
         raise AssertionError("must not compose runtime")
 
     monkeypatch.setattr("image_downloader.runtime.RuntimeComposer.compose", forbidden)
-    args = ["--config", str(config_path), "verify", "workflow", record.run_id, "--output-dir", str(root), "--json"]
+    args = ["--config", str(config_path), "verify", "workflow", record.run_id, "--source-dir", str(root), "--json"]
     assert main(args) == 0
     payload = json.loads(capsys.readouterr().out)["execution"]["result"]
     assert payload["workflow"]["no_targets"]
@@ -104,7 +104,7 @@ def test_workflow_corrupt_history_is_indeterminate(tmp_path, capsys):
     fs.write_bytes_atomic("workflow-history.json", b"invalid")
     assert (
         main(
-            ["verify", "workflow", str(uuid4()), "--config", str(config_path), "--output-dir", str(tmp_path), "--json"]
+            ["verify", "workflow", str(uuid4()), "--config", str(config_path), "--source-dir", str(tmp_path), "--json"]
         )
         == 5
     )

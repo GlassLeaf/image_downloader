@@ -4,6 +4,7 @@ GROUPS = (
     "Operation mode",
     "Configuration and profile",
     "Plugins",
+    "Authentication",
     "Output location and naming",
     "Output setting overrides",
     "Inspection",
@@ -23,14 +24,35 @@ OPTION_HELP = {
         "required",
     ),
     "apply": ("Preview and confirmation", "Write the verified migration plan to the new directory.", "inspection only"),
-    "plugin-auth-access-replace": ("Plugins", "Replace/delete complete bindings using ID=<JSON-object>.", ""),
-    "plugin-auth-access-replace-file": ("Plugins", "Read an absolute JSON file with plugin_id and bindings.", ""),
-    "plugin-auth-access-patch": (
-        "Plugins",
-        "Patch the selected binding's credential_access, login or session using ID=<JSON-object>.",
+    "auth-binding-replace": (
+        "Authentication",
+        (
+            "Replace/add named bindings using ID=<JSON-object>; null deletes a binding. Unspecified "
+            "bindings remain unchanged."
+        ),
         "",
     ),
-    "plugin-auth-access-patch-file": ("Plugins", "Read an absolute JSON file with plugin_id and patch.", ""),
+    "auth-binding-replace-file": (
+        "Authentication",
+        (
+            "Read binding replacements/deletions from an absolute JSON file with plugin_id and "
+            "bindings. Files precede inline replacements."
+        ),
+        "",
+    ),
+    "auth-policy-patch": (
+        "Authentication",
+        (
+            "Patch the selected binding's credential_access, login or session.persistence using "
+            "ID=<JSON-object>; omitted fields keep their effective values."
+        ),
+        "",
+    ),
+    "auth-policy-patch-file": (
+        "Authentication",
+        ("Read policy changes from an absolute JSON file with plugin_id and patch. Files precede inline patches."),
+        "",
+    ),
     "host": (
         "Configuration and profile",
         "Resolve site-specific settings for a bare host or absolute HTTP(S) URL.",
@@ -63,11 +85,6 @@ OPTION_HELP = {
         "Override plugin verification for this invocation only.",
         "Uses configuration",
     ),
-    "plugin-auth-access": (
-        "Plugins",
-        "Override user authentication access using ID=<JSON-object> for this command.",
-        "",
-    ),
     "plugin-config": ("Plugins", "Override plugin settings using ID=<JSON-object>; inline values override files.", ""),
     "plugin-config-file": ("Plugins", "Read plugin settings from an absolute JSON file with plugin_id and config.", ""),
     "plugin-download-policy": (
@@ -83,11 +100,26 @@ OPTION_HELP = {
         "Inspect the manifest and image requests instead of downloading; alias of inspect.",
         "",
     ),
-    "list-updated-urls": ("Operation mode", "List added or changed URLs and save the independent update snapshot.", ""),
+    "refresh-update-snapshot": (
+        "Operation mode",
+        (
+            "Check for updates, save the latest comparison snapshot, and list added or changed URLs "
+            "without downloading images. This snapshot is independent of workflow state."
+        ),
+        "",
+    ),
     "output-dir": (
         "Output location and naming",
         "Save downloads under this absolute directory for this invocation.",
         "Uses configuration",
+    ),
+    "source-dir": (
+        "Inspection",
+        (
+            "Verify saved files and chapter logs under this absolute source directory. Use the output "
+            "root of the recorded run; files are not changed."
+        ),
+        "required for verify workflow",
     ),
     "directory-format": (
         "Output location and naming",
@@ -116,9 +148,12 @@ OPTION_HELP = {
         "url",
     ),
     "manifest-only": ("Inspection", "Inspect only the manifest; do not resolve individual image requests.", ""),
-    "download-scope": (
+    "candidate-scope": (
         "Workflow and retries",
-        "Select updated/uncompleted targets or all current candidates.",
+        (
+            "Select new, changed and unfinished candidates (updated), or every current candidate (all). "
+            "This does not select all matching targets for a state change."
+        ),
         "updated",
     ),
     "workflow-progress-log": (
@@ -146,7 +181,11 @@ OPTION_HELP = {
         "Match returned download target URLs with a case-sensitive regex.",
         "no regex filter",
     ),
-    "all": ("Target selection and status", "Select all matching target URLs; does not change --download-scope.", ""),
+    "all-matching-targets": (
+        "Target selection and status",
+        "Select all matching target URLs; does not change --candidate-scope.",
+        "",
+    ),
     "filter-workflow-url": (
         "Target selection and status",
         "Filter saved registrations by the original workflow input URL; does not execute plugins.",
@@ -187,20 +226,5 @@ OPTION_HELP = {
         "Read the Chrome Default profile from this existing absolute "
         "user-data directory. Only accepted by cookie browser-import.",
         "automatic browser selection",
-    ),
-    "export-cookies": (
-        "Legacy invocation forms",
-        "Export encrypted cookies; use cookie export for new invocations.",
-        "required for this legacy invocation",
-    ),
-    "import-cookies": (
-        "Legacy invocation forms",
-        "Import encrypted cookies; use cookie import for new invocations.",
-        "required for this legacy invocation",
-    ),
-    "import-browser-cookies": (
-        "Legacy invocation forms",
-        "Import browser cookies; use cookie browser-import instead.",
-        "required for this legacy invocation",
     ),
 }

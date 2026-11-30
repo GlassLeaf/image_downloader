@@ -55,7 +55,7 @@ async def check_for_updates(config: AppConfig, config_root: Path) -> list[str]:
         return [item.url for item in update.changes if item.kind.value != "removed"]
 ```
 
-`check_updates()`には、選択したプラグインが`UpdateProvider`を実装している必要があります。完全な`UpdateResult`を返すか例外を送出し、部分的な一覧は返しません。CLIでは`download URL --list-updated-urls`が対応します。
+`check_updates()`には、選択したプラグインが`UpdateProvider`を実装している必要があります。完全な`UpdateResult`を返すか例外を送出し、部分的な一覧は返しません。CLIでは`download URL --refresh-update-snapshot`が対応します。
 
 <a id="use-a-one-operation-plugin-override"></a>
 

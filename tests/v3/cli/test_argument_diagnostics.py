@@ -136,11 +136,9 @@ def test_scope_error_is_identical_at_every_position(command, options, json_mode,
     [
         (["download", URL], ["--image-format", "ORIGINAL"], ["--image-quality", "80"]),
         (["workflow", URL], ["--plugin", "test.a"], ["--force-plugin", "test.b"]),
-        (["download", URL], ["--inspect-only"], ["--list-updated-urls"]),
+        (["download", URL], ["--inspect-only"], ["--refresh-update-snapshot"]),
         (["download", URL], ["--plugin", "test.a"], ["--fallback-generic", "enabled"]),
         (["inspect", URL], ["--force-plugin", "test.a"], ["--fallback-generic=disabled"]),
-        ([], ["--export-cookies", "cookies.export"], ["--import-browser-cookies", "example.test"]),
-        (["cookie", "export", "cookies.export"], ["--import-cookies", "cookies.export"], []),
     ],
 )
 def test_conflicts_are_independent_of_level_and_order(command, left, right, capsys, no_execution):
@@ -443,9 +441,6 @@ def test_unknown_option_does_not_establish_a_command_from_its_possible_value(cap
         ["inspect", URL, "--force-plugin="],
         ["cookie", "export", ""],
         ["cookie", "browser-import", ""],
-        ["--export-cookies="],
-        ["--import-cookies="],
-        ["--import-browser-cookies="],
         ["plugin", "revoke", ""],
         ["plugin", "uninstall", ""],
     ],

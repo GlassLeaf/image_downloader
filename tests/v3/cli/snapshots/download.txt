@@ -1,0 +1,143 @@
+usage: image-downloader download URL [options]
+
+Download images from a page using a matching site plugin.
+
+Arguments:
+  URL
+    Absolute HTTP(S) URL of the page to process.
+
+Operation mode:
+  --refresh-update-snapshot
+    Check for updates, save the latest comparison snapshot, and list added or
+    changed URLs without downloading images. This snapshot is independent of
+    workflow state. Omitted: disabled.
+  --inspect-only
+    Inspect the manifest and image requests instead of downloading; alias of
+    inspect. Omitted: disabled.
+
+Configuration and profile:
+  --config PATH
+    Read application settings from this absolute file path. Omitted: uses the
+    fixed user configuration, or bundled settings if absent.
+  --profile PROFILE
+    Select the configuration and data profile by name. Omitted: Uses
+    configuration.
+  --data-root PATH
+    Use this absolute directory as the data root for this invocation. Omitted:
+    Uses configuration.
+
+Plugins:
+  --plugin-root PATH
+    Discover or manage plugins under this absolute directory. Omitted: Uses
+    configuration.
+  --plugin-verification-override MODE
+    Override plugin verification for this invocation only. Choices:
+    bypass-all, bypass-catalog, bypass-signature. Omitted: Uses configuration.
+  --plugin-config ID=JSON
+    Override plugin settings using ID=<JSON-object>; inline values override
+    files. May be repeated. Omitted: no additional values.
+  --plugin-config-file ABSOLUTE_PATH
+    Read plugin settings from an absolute JSON file with plugin_id and config.
+    May be repeated. Omitted: no additional values.
+  --fallback-generic FALLBACK_GENERIC
+    Control generic HTML fallback; auto preserves the configured setting.
+    Choices: auto, enabled, disabled. Default: auto.
+  --plugin ID
+    Select a site plugin by ID; its URL matcher must accept the URL. Omitted:
+    automatic selection.
+  --force-plugin ID
+    Select an enabled external site plugin by ID, bypassing its URL matcher.
+    Omitted: automatic selection.
+  --plugin-download-policy ID=JSON
+    Override download policy using ID=<JSON-object>; inline values override
+    files. May be repeated. Omitted: no additional values.
+  --plugin-download-policy-file ABSOLUTE_PATH
+    Read an absolute JSON file with plugin_id and download_policy. May be
+    repeated. Omitted: no additional values.
+
+Authentication:
+  --auth-binding-replace ID=JSON
+    Replace/add named bindings using ID=<JSON-object>; null deletes a binding.
+    Unspecified bindings remain unchanged. May be repeated. Omitted: no
+    additional values.
+  --auth-binding-replace-file PATH
+    Read binding replacements/deletions from an absolute JSON file with
+    plugin_id and bindings. Files precede inline replacements. May be
+    repeated. Omitted: no additional values.
+  --auth-policy-patch ID=JSON
+    Patch the selected binding's credential_access, login or
+    session.persistence using ID=<JSON-object>; omitted fields keep their
+    effective values. May be repeated. Omitted: no additional values.
+  --auth-policy-patch-file PATH
+    Read policy changes from an absolute JSON file with plugin_id and patch.
+    Files precede inline patches. May be repeated. Omitted: no additional
+    values.
+
+Output location and naming:
+  --output-dir ABSOLUTE_PATH
+    Save downloads under this absolute directory for this invocation. Omitted:
+    Uses configuration.
+  --directory-format FORMAT
+    Override the chapter directory naming template. Omitted: Uses
+    configuration.
+
+Output setting overrides:
+  --existing-file EXISTING_FILE
+    Choose how to handle an existing output file. Choices: overwrite, skip,
+    rename, error. Omitted: Uses configuration.
+
+Display and limits:
+  --json
+    Write one structured JSON result; help remains plain text. Omitted:
+    disabled.
+  --no-console-log
+    Disable console diagnostic logging for this invocation. Omitted: Uses
+    configuration.
+
+Image output:
+  --image-format IMAGE_FORMAT
+    Choose the final format, overriding output.image_format. ORIGINAL
+    preserves final plugin bytes. Choices: ORIGINAL, JPEG, PNG, WEBP. Omitted:
+    uses output.image_format; null preserves the final format.
+  --image-quality IMAGE_QUALITY
+    Set lossy JPEG/WEBP quality (0-100), overriding plugin quality and
+    lossless requirements. Omitted: uses plugin requirements.
+
+Help:
+  -h, --help
+    Show this help and exit.
+
+Requirements and conflicts:
+  The bare-URL form is equivalent to download URL. Output overrides apply only
+  to this invocation.
+  Cannot combine --plugin and --force-plugin.
+  Cannot combine --inspect-only and --refresh-update-snapshot.
+  Explicit --fallback-generic enabled/disabled cannot be combined with
+  --plugin or --force-plugin.
+  Authentication overrides apply to this invocation and the selected site
+  plugin only; configuration files are not changed.
+  Apply binding replacements first, select the binding for each operation's
+  start URL, then apply policy patches. Read all files before inline values,
+  preserving order within each form.
+  Replacement bindings require origins, credential_access and login. Omitted
+  credentials are cleared; omitted session persistence inherits the default. A
+  null binding deletes only that binding.
+  Policy patches accept only credential_access, login and session.persistence.
+  Ephemeral sessions may still authenticate when permitted; login deny does
+  not disable existing cookies.
+
+Accepted without effect:
+  --yes
+    Accepted for compatibility; this operation does not request confirmation.
+
+Examples:
+  image-downloader download https://example.test/gallery
+  image-downloader download https://example.test/gallery --output-dir "C:\Downloads"
+
+Other modes:
+  image-downloader help download --inspect-only
+  image-downloader help download --refresh-update-snapshot
+
+Related commands:
+  image-downloader help inspect
+  image-downloader help workflow

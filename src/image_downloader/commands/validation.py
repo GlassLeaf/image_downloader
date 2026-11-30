@@ -18,7 +18,7 @@ from ..exceptions import ConfigurationError
 from ..plugins.plugin_manifest import PluginConfigOverrides, PluginDownloadPolicyOverrides
 from ..storage.path_safety import canonical_path, existing_directory
 from .argument_rules import _check_conflicts, is_http_url
-from .options import _TARGETS, LEGACY_COOKIE_OPTIONS, OPTIONS
+from .options import _TARGETS, OPTIONS
 from .prepared import PreparedCommand, command_arguments
 
 _OPTION_DEFAULTS: Mapping[str, object] = {
@@ -29,17 +29,12 @@ _OPTION_DEFAULTS: Mapping[str, object] = {
 
 _OPTION_NAMES = tuple(option.name for option in OPTIONS)
 _OPTIONS_BY_NAME = {option.name: option for option in OPTIONS}
-_LEGACY_COOKIE = LEGACY_COOKIE_OPTIONS
 
 
 def _command_path(args: argparse.Namespace) -> str:
     command = getattr(args, "command_handler", None)
     if command is None:
-        return (
-            "cookie"
-            if any(getattr(args, name.replace("-", "_"), None) is not None for name in _LEGACY_COOKIE)
-            else "cli"
-        )
+        return "cli"
     words: Sequence[str] = getattr(args, "command_args", [])
     if command == "credential":
         return f"credential {args.credential_kind} {args.credential_action}"
@@ -74,7 +69,7 @@ def _explicit_options(args: argparse.Namespace) -> set[str]:
 def _check_target_query_options(args: argparse.Namespace, command: str, explicit: set[str]) -> None:
     if command not in _TARGETS or getattr(args, "query_targets_from_workflow_url", None) is not None:
         return
-    for name in ("plugin-root", "plugin-verification-override", "download-scope"):
+    for name in ("plugin-root", "plugin-verification-override", "candidate-scope"):
         if name in explicit:
             option = "--" + name
             raise classified(
@@ -93,7 +88,7 @@ def _check_paths(args: argparse.Namespace, command: str) -> None:
     ignored_output = not _option_has_effect("output-dir", args, command)
     for option in ("config", "data_root", "plugin_root", "output_dir"):
         value = getattr(args, option, None)
-        if value is None or (option == "output_dir" and (ignored_output or command == "verify workflow")):
+        if value is None or (option == "output_dir" and ignored_output):
             continue
         name = "--" + option.replace("_", "-")
         try:
@@ -164,7 +159,7 @@ def _check_empty_values(args: argparse.Namespace, command: str) -> None:
                 "core_chrome_user_data_dir_requires_an_existing_absolute_safe_69981ced",
                 {},
             ) from None
-    for name in ("plugin", "force-plugin", "import-browser-cookies", "export-cookies", "import-cookies"):
+    for name in ("plugin", "force-plugin"):
         option = _OPTIONS_BY_NAME.get(name)
         if option is None:
             continue
@@ -204,13 +199,13 @@ def _check_verification_values(args: argparse.Namespace, command: str) -> None:
                 "core_run_id_must_be_a_canonical_uuid_bbfbca0b",
                 {},
             ) from exc
-        if args.output_dir is None:
+        if args.source_dir is None:
             raise classified(
-                argument_error("verify workflow requires --output-dir", "missing_value", option="--output-dir"),
-                "core_verify_workflow_requires_output_dir_4dec9460",
+                argument_error("verify workflow requires --source-dir", "missing_value", option="--source-dir"),
+                "cli_verify_workflow_requires_source_dir",
                 {},
             )
-        _check_verification_path(args.output_dir, "--output-dir")
+        _check_verification_path(args.source_dir, "--source-dir")
 
 
 def _check_verification_path(path: Path, argument: str) -> None:
@@ -229,14 +224,14 @@ def _check_workflow_target_values(args: argparse.Namespace, command: str) -> Non
     selected = sum((args.target is not None, args.url_regex is not None, args.all_targets))
     if selected > 1:
         raise classified(
-            argument_error("choose TARGET_URL, --url-regex or --all", "option_conflict"),
-            "core_choose_target_url_url_regex_or_all_2c3472d3",
+            argument_error("choose TARGET_URL, --url-regex or --all-matching-targets", "option_conflict"),
+            "cli_choose_workflow_target_selector",
             {},
         )
     if command != "state workflow targets" and selected == 0:
         raise classified(
-            argument_error("state changes require TARGET_URL, --url-regex or --all", "missing_value"),
-            "core_state_changes_require_target_url_url_regex_or_all_26b6de32",
+            argument_error("state changes require TARGET_URL, --url-regex or --all-matching-targets", "missing_value"),
+            "cli_workflow_target_selector_required",
             {},
         )
     if command == "state workflow set" and args.status is None:
@@ -391,8 +386,8 @@ def _option_has_effect(name: str, args: argparse.Namespace, command: str) -> boo
     if command == "download":
         if getattr(args, "inspect_only", False):
             scope = "download --inspect-only"
-        elif getattr(args, "list_updated_urls", False):
-            scope = "download --list-updated-urls"
+        elif getattr(args, "refresh_update_snapshot", False):
+            scope = "download --refresh-update-snapshot"
     return scope not in option.no_effect
 
 
@@ -439,10 +434,9 @@ def validate_arguments(args: argparse.Namespace) -> PreparedCommand:
     plugin_config, policies = _check_values(args, command)
     name = command.split(" ", 1)[0]
     from ..credentials.overrides import validate_auth_changes
-    from .setup import _auth_access_overrides, _plugin_option_overrides
+    from .setup import _plugin_option_overrides
 
-    legacy = _auth_access_overrides(args)
-    replacements = _plugin_option_overrides(args, "plugin_auth_access_replace", "bindings", replace_entries=True)
-    patches = _plugin_option_overrides(args, "plugin_auth_access_patch", "patch")
-    validate_auth_changes(legacy, replacements, patches)
-    return PreparedCommand(name, command_arguments(name, args), plugin_config, policies, legacy, replacements, patches)
+    replacements = _plugin_option_overrides(args, "auth_binding_replace", "bindings", replace_entries=True)
+    patches = _plugin_option_overrides(args, "auth_policy_patch", "patch")
+    validate_auth_changes(None, replacements, patches)
+    return PreparedCommand(name, command_arguments(name, args), plugin_config, policies, replacements, patches)

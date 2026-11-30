@@ -2,7 +2,7 @@
 
 資格情報の登録、プラグインへの提供、ログイン・更新の実行、セッションの保存は別の設定です。保管庫へ登録しても、それだけでプラグインへ提供したりログインを許可したりはしません。
 
-この文書の`mode/sites/secrets`を使う例は、互換性を維持するPython APIと旧CLI上書きの形式です。
+この文書の`mode/sites/secrets`を使う例は、互換性を維持するPython APIの形式です。旧CLI上書きは廃止しました。
 設定ファイルでは[形式v2の配置と認証設定](configuration-v2-migration.md)を使います。
 `sites`は`bindings`、`secrets`は`credentials`、`mode`は`session.persistence`へ対応し、
 新形式のbindingは`credential_access/login`が必須で、同名bindingは全置換します。
@@ -44,13 +44,13 @@ plugin_settings:
 
 明示設定を優先します。`credential_access: deny`でも`login: allow`を指定すれば資格情報不要の認証を実行できます。参照も提供許可もない未登録サイトでは新規ログインを行わず、通常モードでは既存Cookieのみ利用します。画像プロセッサーは`auth_access`・`host_groups`を設定できません。組込みHTMLフォールバックは`auth_access`・`host_groups`だけ設定できます。
 
-実行時だけ変更する例:
+実行時だけ変更する例。`auth-policy.json`に`{"plugin_id":"com.example.gallery","patch":{"login":"allow","session":{"persistence":"ephemeral"}}}`を保存します:
 
 ```console
-image-downloader download https://gallery.example.test/work --plugin-auth-access 'com.example.gallery={"mode":"anonymous","sites":{"main":{"login":"allow"}}}'
+image-downloader download https://gallery.example.test/work --auth-policy-patch-file "C:\Overrides\auth-policy.json"
 ```
 
-CLIの上書きはユーザー設定へ部分マージし、その実行だけに適用します。公開リクエスト型では同じ内容を`plugin_auth_access_overrides`に渡します。選択していないプラグインへの上書きは設定エラーです。
+CLIのpolicy patchは選択されたbindingの実効方針へ適用します。Python APIの旧`plugin_auth_access_overrides`は部分マージを維持し、新方式には`plugin_auth_access_replacements`と`plugin_auth_access_patches`を使います。選択していないプラグインへの上書きは設定エラーです。
 
 ## ユーザー管理のホスト変数とワイルドカード
 
@@ -101,7 +101,7 @@ https://*.example.comはhttps://viewer.example.com:443に一致し、本体のex
 
 設定レイヤーはグループ名ごとにマージし、同名グループの配列を上位レイヤーで置換します。空のマッピングは下位のグループを削除しません。マージ後に展開し、未定義・参照された空配列は通信・保管庫読取り前に拒否します。未使用でも不正なホスト名は拒否します。部分的な認証設定の上書きも、必須項目とsite間の重複を最終設定で検証します。
 
-APIのplugin_auth_access_overridesとCLIの--plugin-auth-accessでもテンプレートを使用できます。展開元は選択済みユーザー設定で、追加の認証用`host_groups`を明示すれば、接続先用の一覧から独立させられます。汎用のアプリケーション設定上書きAPIでは変更可能です。
+APIの`plugin_auth_access_overrides`とCLIの`--auth-binding-replace`でもoriginテンプレートを使用できます。CLIで認証用のホスト変数を追加・変更する場合は設定ファイルを使います。展開元は選択済みユーザー設定で、追加の認証用`host_groups`を明示すれば、接続先用の一覧から独立させられます。汎用のアプリケーション設定上書きAPIでは変更可能です。
 
 config explainとdoctorでは原文のorigins、展開済みのresolved_origins、auth_access.variables.host_groups内の各グループの値・出典・referenced_byを確認できます。doctorは作者とユーザーの有効endpointも表示し、未使用グループを警告します。警告だけでは失敗になりません。作者宣言の読込みに失敗した場合は未使用と断定せず、usage_completeをfalseにします。config explainでは作者側の参照を把握できないため未使用警告を出しません。保管庫参照は秘匿します。
 

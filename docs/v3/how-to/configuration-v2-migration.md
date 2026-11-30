@@ -146,26 +146,27 @@ bindingを削除しただけでは保存済みCookieの使用禁止になりま�
 
 ## 一回限りの上書き
 
-従来の`--plugin-auth-access`とPythonの`plugin_auth_access_overrides`は、
+CLIは`--auth-binding-replace`と`--auth-policy-patch`（それぞれ`-file`形式あり）を使います。
+旧`--plugin-auth-access`は廃止しました。Pythonの`plugin_auth_access_overrides`は、
 `mode/sites/secrets`を使う互換入口として部分マージを維持します。
-新しい入口ではファイル形式のbindingを使います。
+[CLIの旧新対応と移行時の意味の違い](cli-option-migration.md)を参照してください。
 
 ```powershell
 # 選択されたbinding、未登録URLなら既定方針のログイン・保存方針を変更する
 image-downloader inspect https://example.com/gallery `
-  --plugin-auth-access-patch 'com.example.gallery={"login":"deny","session":{"persistence":"ephemeral"}}'
+  --auth-policy-patch 'com.example.gallery={"login":"deny","session":{"persistence":"ephemeral"}}'
 
 # この実行で共通bindingを削除する
 image-downloader inspect https://example.com/gallery `
-  --plugin-auth-access-replace 'com.example.gallery={"personal":null}'
+  --auth-binding-replace 'com.example.gallery={"personal":null}'
 ```
 
-`--plugin-auth-access-replace-file ABSOLUTE_JSON_PATH`は`{"plugin_id":"com.example.gallery","bindings":{...}}`、
-`--plugin-auth-access-patch-file`は`{"plugin_id":"com.example.gallery","patch":{...}}`を受け取ります。
+`--auth-binding-replace-file ABSOLUTE_JSON_PATH`は`{"plugin_id":"com.example.gallery","bindings":{...}}`、
+`--auth-policy-patch-file`は`{"plugin_id":"com.example.gallery","patch":{...}}`を受け取ります。
 JSONファイル→インラインの順に適用し、同名bindingは最後の完全な指定で置換します。
 処理順は全置換→入力originでグループを選択・保存方針を継承→限定変更です。
 限定変更は`credential_access/login/session.persistence`だけを受理します。
-同じプラグインで旧方式と新方式を併用したり、未選択プラグインを指定するとエラーです。
+未選択プラグインを指定するとエラーです。Python APIでは同じプラグインに旧方式と新方式を併用できません。
 workflowでは各operationの選択結果へ適用し、リダイレクトで選び直しません。ファイルへ保存しません。
 
 Python Requestには`plugin_auth_access_replacements`と`plugin_auth_access_patches`を追加しています。

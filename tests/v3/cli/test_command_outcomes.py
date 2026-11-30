@@ -96,7 +96,7 @@ def install_service(
     command = "inspect" if route == "inspect" else "workflow" if route in {"workflow", "plan"} else "download"
     arguments = [command, URL, "--config", str(config), "--json"]
     if route == "updates":
-        arguments.append("--list-updated-urls")
+        arguments.append("--refresh-update-snapshot")
     if route == "alias":
         arguments.append("--inspect-only")
     if route == "plan":

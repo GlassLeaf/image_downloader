@@ -159,14 +159,14 @@ def test_retry_options_rejected_for_other_commands(option, command, capsys):
 @pytest.mark.parametrize(
     "arguments",
     [
-        ["--download-scope", "all", "workflow", URL],
-        ["workflow", URL, "--download-scope", "all"],
+        ["--candidate-scope", "all", "workflow", URL],
+        ["workflow", URL, "--candidate-scope", "all"],
     ],
 )
 def test_scope_supported_before_and_after_command(arguments):
     args = build_parser().parse_args(arguments)
     assert args.command_handler == "workflow"
-    assert args.download_scope == "all"
+    assert args.candidate_scope == "all"
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ def test_scope_supported_before_and_after_command(arguments):
     ],
 )
 def test_scope_rejected_for_other_commands(arguments, capsys):
-    assert main(["--download-scope", "all", *arguments, "--json"]) == 2
+    assert main(["--candidate-scope", "all", *arguments, "--json"]) == 2
     payload = json.loads(capsys.readouterr().out)["execution"]
     assert payload["error"]["code"] == "argument_error"
 
@@ -189,10 +189,9 @@ def test_scope_rejected_for_other_commands(arguments, capsys):
 @pytest.mark.parametrize(
     "option",
     [
-        "--list-updated-urls",
+        "--refresh-update-snapshot",
         "--inspect-only",
         "--manifest-only",
-        "--export-cookies",
         "--host",
         "--selection-priority",
         "--inspection-data",
@@ -200,7 +199,6 @@ def test_scope_rejected_for_other_commands(arguments, capsys):
 )
 def test_workflow_rejects_incompatible_global_options(option, capsys, tmp_path):
     values = {
-        "--export-cookies": str(tmp_path / "cookies"),
         "--host": "example.test",
         "--selection-priority": "3",
         "--inspection-data": "all",

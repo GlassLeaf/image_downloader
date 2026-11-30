@@ -21,7 +21,7 @@ from image_downloader.exceptions import ArgumentError
 URL = "https://example.test/gallery"
 PAGES = tuple(path for path, _ in walk_parsers(build_parser()))
 LEAVES = tuple(path for path, parser in walk_parsers(build_parser()) if not children(parser))
-MODES = ((), ("--inspect-only",), ("--list-updated-urls",))
+MODES = ((), ("--inspect-only",), ("--refresh-update-snapshot",))
 
 
 def option_headers(text: str) -> set[str]:
@@ -90,16 +90,16 @@ def test_mode_help_is_scoped_and_does_not_echo_operands(mode, capsys, no_executi
     names = option_headers(expected)
     if mode == ("--inspect-only",):
         assert {"--inspection-data", "--manifest-only"} <= names
-        assert not {"--force-image-format", "--image-format", "--list-updated-urls"} & names
+        assert not {"--force-image-format", "--image-format", "--refresh-update-snapshot"} & names
         ignored = expected.split("Accepted without effect:")[1].split("Examples:")[0]
         assert {"--yes", "--output-dir", "--directory-format"} <= option_headers(ignored)
-    elif mode == ("--list-updated-urls",):
+    elif mode == ("--refresh-update-snapshot",):
         assert not {"--manifest-only", "--force-image-format", "--inspect-only"} & names
         assert "independent update snapshot" in " ".join(expected.split())
 
 
 def test_conflicting_modes_show_base_help_and_a_constraint(capsys, no_execution):
-    text = show(["help", "download", "--inspect-only", "--list-updated-urls"], capsys)
+    text = show(["help", "download", "--inspect-only", "--refresh-update-snapshot"], capsys)
     assert "showing normal download help" in " ".join(text.split())
     assert "--image-format" in option_headers(text)
 
@@ -109,15 +109,14 @@ def test_conditional_options_and_readonly_meanings(capsys, no_execution):
     assert target.count("Requires --query-targets-from-workflow-url") == 3
     assert "--status is required" in target and "per-URL confirmation" in target
     verify = " ".join(show(["help", "verify", "workflow"], capsys).split())
-    assert "Inspect recorded output files" in verify and "--output-dir is required" in verify
+    assert "Inspect recorded output files" in verify and "--source-dir is required" in verify
     state = " ".join(show(["help", "state", "workflow", "history"], capsys).split())
     assert "Filter saved registrations by plugin ID" in state
     assert "live query" not in state
     assert "Display and limits:" in state and "Omitted: 20" in state
     cookies = show(["help", "cookie"], capsys)
-    assert "Legacy invocation forms:" in cookies
-    assert "image-downloader --export-cookies" in cookies
-    assert "cannot be combined with cookie subcommands" in " ".join(cookies.split())
+    assert "Legacy invocation forms:" not in cookies
+    assert "--export-cookies" not in cookies
     assert "--chrome-user-data-dir" not in option_headers(show(["help", "cookie", "export"], capsys))
 
 
@@ -135,14 +134,14 @@ def base_arguments(path: tuple[str, ...], name: str, root: Path) -> list[str]:
     elif command in {"state workflow show", "state workflow run"}:
         words.append(RUN if path[-1] == "run" else URL)
     elif command in {"state workflow set", "state workflow reset"}:
-        if name not in {"all", "url-regex"}:
+        if name not in {"all-matching-targets", "url-regex"}:
             words.append(URL)
         if path[-1] == "set":
             words.extend(("--status", "pending"))
     elif path[0] == "verify":
         words.append(str(root) if path[-1] == "logs" else RUN)
         if path[-1] == "workflow":
-            words.extend(("--output-dir", str(root)))
+            words.extend(("--source-dir", str(root)))
     elif path[0] == "credential" and path[-1] != "list":
         words.extend((["com.example.gallery"] if path[1] == "plugin" else []) + ["account"])
     elif path[0] == "vault" and path[-1] in {"backup", "restore"}:
@@ -150,7 +149,7 @@ def base_arguments(path: tuple[str, ...], name: str, root: Path) -> list[str]:
     if command in {"state workflow targets", "state workflow set", "state workflow reset"} and name in {
         "plugin-root",
         "plugin-verification-override",
-        "download-scope",
+        "candidate-scope",
     }:
         words.extend(("--query-targets-from-workflow-url", URL))
     return words
@@ -168,23 +167,23 @@ def values(tmp_path):
     patch_file.write_text(json.dumps({"plugin_id": "com.example.gallery", "patch": {}}), encoding="utf-8")
     result = {
         "destination": str(tmp_path / "new"),
-        "plugin-auth-access-replace": "com.example.gallery={}",
-        "plugin-auth-access-replace-file": str(replace_file),
-        "plugin-auth-access-patch": "com.example.gallery={}",
-        "plugin-auth-access-patch-file": str(patch_file),
+        "auth-binding-replace": "com.example.gallery={}",
+        "auth-binding-replace-file": str(replace_file),
+        "auth-policy-patch": "com.example.gallery={}",
+        "auth-policy-patch-file": str(patch_file),
         "config": str(tmp_path / "app.yaml"),
         "profile": "default",
         "plugin-root": str(tmp_path),
         "data-root": str(tmp_path),
         "plugin-verification-override": "bypass-signature",
         "plugin-config": "com.example.gallery={}",
-        "plugin-auth-access": 'com.example.gallery={"mode":"anonymous"}',
         "plugin-config-file": str(config),
         "fallback-generic": "auto",
         "existing-file": "skip",
         "image-format": "PNG",
         "image-quality": "80",
         "output-dir": str(tmp_path),
+        "source-dir": str(tmp_path),
         "directory-format": "%CHAPTER_NUMBER%",
         "plugin": "com.example.gallery",
         "force-plugin": "com.example.gallery",
@@ -193,12 +192,9 @@ def values(tmp_path):
         "inspection-data": "url",
         "selection-priority": "0",
         "host": "example.test",
-        "export-cookies": str(tmp_path / "cookies.enc"),
-        "import-cookies": str(tmp_path / "cookies.enc"),
         "chrome-user-data-dir": str(tmp_path),
-        "import-browser-cookies": "example.test",
         "limit": "5",
-        "download-scope": "updated",
+        "candidate-scope": "updated",
         "url-regex": "gallery",
         "filter-workflow-url": URL,
         "query-targets-from-workflow-url": URL,
@@ -254,7 +250,16 @@ def test_examples_have_valid_syntax_without_execution(capsys, no_execution):
                 build_parser().parse_args(words)
 
 
-@pytest.mark.parametrize("name,path", [("root", ()), ("verify-logs", ("verify", "logs"))])
+@pytest.mark.parametrize(
+    "name,path",
+    [
+        ("root", ()),
+        ("verify-logs", ("verify", "logs")),
+        ("verify-workflow", ("verify", "workflow")),
+        ("refresh-update-snapshot", ("download", "--refresh-update-snapshot")),
+        ("download", ("download",)),
+    ],
+)
 def test_help_snapshots(name, path, monkeypatch, capsys, no_execution):
     monkeypatch.setenv("COLUMNS", "80")
     monkeypatch.setattr(sys, "argv", ["image-downloader"])

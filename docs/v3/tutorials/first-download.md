@@ -22,8 +22,8 @@ image-downloader doctor --json
 
 ```powershell
 image-downloader workflow "https://example.test/feed"
-image-downloader workflow "https://example.test/feed" --download-scope all --existing-file skip
-image-downloader workflow "https://example.test/feed" --download-scope updated --json
+image-downloader workflow "https://example.test/feed" --candidate-scope all --existing-file skip
+image-downloader workflow "https://example.test/feed" --candidate-scope updated --json
 ```
 
 既定の `updated` は初回に全件を取得し、以降は追加・変更・未完了の対象を取得する。

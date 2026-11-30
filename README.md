@@ -33,11 +33,13 @@ image-downloader workflow "https://example.test/feed" `
 
 # 保存済みログとworkflowの選択URLに対応する実ファイルを検査
 image-downloader verify logs "D:\Images"
-image-downloader verify workflow RUN_ID --output-dir "D:\Images" --json
+image-downloader verify workflow RUN_ID --source-dir "D:\Images" --json
 
 # 設定・プラグインカタログ・プロファイルのデータパスを診断
 image-downloader doctor --json
 ```
+
+旧Cookie指定・認証上書き・候補範囲・検証元・更新確認の名前は、[通常CLIのオプション移行](docs/v3/how-to/cli-option-migration.md)に従って更新してください。旧指定の互換受付はありません。
 
 通常実行では、作業ディレクトリの`app.yaml`は読みません。`--config`を省略すると、platformdirsで決まる固定のユーザー設定だけを読みます。未作成でも、パッケージ同梱の基本設定とOS標準のデータ・プラグインのルートで続行します。
 設定がない状態でdownload・update、Cookie操作、pluginのinstall・trust・revoke・uninstallを開始すると、主操作の前に、コメントと`config_version: 2`だけの設定を固定位置へ自動作成します。CLIオプションは保存しません。省略した値には同梱既定値の更新が反映されます。既存設定の未知・廃止キーや誤配置はエラーにし、自動削除しません。`doctor`、`config path`、`config explain`、`config validate`、plugin listは読取り専用です。

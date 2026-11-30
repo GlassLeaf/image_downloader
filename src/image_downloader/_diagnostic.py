@@ -280,7 +280,21 @@ _TEXT_ENUMS = {
     "command": {scope for item in OPTIONS for scope in item.commands},
     "kind": {item[2] for item in DEFINITIONS.values()},
     "format": {"JPEG", "JPG", "PNG", "WEBP", "GIF", "TIFF", "BMP", "AVIF", "HEIF", "ICO", "PPM", "TGA", "ORIGINAL"},
-    "option_name": {item.name for item in OPTIONS},
+    # Historical names remain readable in saved diagnostics, never as parser aliases.
+    "option_name": {item.name for item in OPTIONS}
+    | {
+        "export-cookies",
+        "import-cookies",
+        "import-browser-cookies",
+        "plugin-auth-access",
+        "plugin-auth-access-replace",
+        "plugin-auth-access-replace-file",
+        "plugin-auth-access-patch",
+        "plugin-auth-access-patch-file",
+        "download-scope",
+        "all",
+        "list-updated-urls",
+    },
     "phase": {
         "on_before_auth",
         "on_auth_failed",
