@@ -1,0 +1,22 @@
+from pathlib import Path
+
+import pytest
+
+from image_downloader.devtools.cli import main
+
+
+def test_configuration_structure():
+    from image_downloader.configuration.inventory import validate_tree
+
+    project = Path(__file__).resolve().parents[1]
+    assert validate_tree(project / "conf/app.yaml")["valid"]
+
+
+@pytest.mark.skip(reason="Implement the hooks, then remove this skip and adapt the replay expectations")
+def test_implemented_replay():
+    project = Path(__file__).resolve().parents[1]
+    assert main(["check", str(project), "--static-only", "--json"]) == 0
+    assert main([
+        "simulate", str(project), "https://example.test/gallery", "--mode", "replay",
+        "--fixture", str(project / "fixtures/replay.yaml"), "--json",
+    ]) == 0

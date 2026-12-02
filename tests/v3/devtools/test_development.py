@@ -11,10 +11,11 @@ import httpx
 import pytest
 import yaml
 from support.configuration import write_config
+from support.development import create_project
 
 from image_downloader.devtools.catalog import CATALOG, select_features
 from image_downloader.devtools.cli import main
-from image_downloader.devtools.generation import PNG, apply_changes, create_project, extend_project
+from image_downloader.devtools.generation import PNG, apply_changes, extend_project
 from image_downloader.devtools.inputs import decode_input
 from image_downloader.devtools.loading import DevelopmentLoader, resolve_target
 from image_downloader.devtools.output import RawOutput
@@ -853,7 +854,10 @@ def test_cli_timeout_cleans_up_worker(tmp_path, capfd):
         + """
     async def wait_forever(self):
         import asyncio
-        await asyncio.sleep(3600)
+        # Keep Windows' event loop responsive to CTRL_BREAK while remaining pending.
+        # A single hour-long wait can delay signal dispatch until the parent's hard kill.
+        while True:
+            await asyncio.sleep(0.1)
 
     async def cleanup_after_use(self):
         from pathlib import Path

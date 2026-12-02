@@ -1,0 +1,120 @@
+# @PLUGIN_ID@
+
+このプロジェクトはAPI v3の空実装です。生成直後のロード・呼出し・replayは成功しません。
+`pytest`で設定形式の確認が成功しても完成ではありません。実行テストは未実装としてskipします。
+
+サンプル・ドキュメントの参照先である`docs/`・`examples/`・`plugin-sources/`は、
+image-downloaderリポジトリのルートを基準とした相対パスです。生成プロジェクト内のパスではありません。
+
+```powershell
+python -m pip install -r requirements-dev.txt
+image-downloader-dev check . --static-only
+```
+
+`plugin/plugin.py`の必須フックを実装してください。任意フックは`scaffolds/optional_hooks.py`を読み、
+必要なメソッドだけ入口クラスへ組み込みます。参考クラスを丸ごと継承しないでください。
+認証の参考ファイルも未使用のままでは検査対象になりません。利用時は実行用の`plugin/`へ移します。
+未実装のままNone・空配列を返して成功扱いにしないでください。機能を使わないことを決めた場合は、
+コメントに従ってNoneや入力artifactの返却を明示します。
+
+## 設定ファイル
+
+| ファイル | 責務 |
+| --- | --- |
+| plugin/plugin.yaml | 作者が配布する既定値。固有設定はconfig、サイトの接続宣言はauthentication/endpoints |
+| conf/app.yaml | メイン設定。一般設定とimage_processors.chain等。config_version: 2はここだけ |
+| conf/plugin-settings/@PLUGIN_ID@.yaml | 利用者のenabled/config。サイトだけdownload_policyも利用 |
+| conf/auth.yaml | 利用者の認証許可・参照名・接続方針。秘密値は書かない |
+| plugin-dev.yaml | app_config、sample_url、scenarios等の開発実行情報 |
+
+作者設定のうち利用者が変える値だけを上書きしてください。同じ値を両方に重複して置く必要はありません。
+設定ファイルの未知キー・誤配置・同一mapping内の明示キー重複はエラーです。
+
+`plugin-dev.yaml`の`app_config: conf/app.yaml`はそのファイルの所在から解決します。
+`--app-config`を指定すると、その別のメイン設定と隣接レイヤーへ切り替えます。二つのツリーは統合しません。
+開発CLIの`--config`は固有のconfigだけの上書きであり、enabled・認証・処理チェーンは設定できません。
+通常CLIの`--config`はメイン設定を指すため、開発CLIの同名オプションと区別してください。
+
+## 単体・結合試験
+
+公式変換フックは同期です。同一インスタンスへのスレッド並行呼出しに対応してください。
+TransformContextには通信・資格情報の権限がなく、サイト情報・通信メタデータがない場合もあります。
+ImageArtifactのdata/content_type/extensionを整合させ、source_url/image_idを保持します。
+最終ファイル保存は本体へ任せます。image_save_optionsは全変換後の保存条件を返す別の役割です。
+`{$ref: context}`はPluginExecutionContextなので、変換用には使わず引数補完か明示的なTransformContextを使います。
+
+実装後に固定HTML・PNGで取得から保存まで確認できます。fixtureは架空の試験入力で、未登録要求は失敗します。
+URLを変更した場合はfixtureとテスト側のURLも合わせてください。
+
+```powershell
+image-downloader-dev simulate . https://example.test/gallery --mode replay --fixture fixtures/replay.yaml
+# サイトを起点に追加する例。繰り返し指定した順で処理する。
+image-downloader-dev simulate C:\work\site https://example.test/gallery --mode replay --fixture C:\work\site\fixtures\replay.yaml --processor C:\work\processor
+```
+
+プロセッサー単独のsimulateは組込みHTML抽出と組み合わせます。previewは画像変換・保存の試験ではありません。
+変換を検証するにはreplayまたはdownloadを使います。fixtureなしの呼出し・downloadは実通信が可能です。
+
+結合試験は起点プロジェクトのconfだけを採用します。追加プロセッサーの作者既定値は読みますが、
+その別プロジェクトのconfは自動統合しません。利用者の上書きは起点側のplugin-settings/<processor_id>.yamlへ置きます。
+開発CLIの処理チェーンは対象プロセッサーと--processorの指定順で構成し、通常CLIのapp.yamlによる選択とは異なります。
+単体callは明示呼出しであり、通常実行のenabledやチェーンの検証は結合試験で行います。
+
+metadata・構造化plugin_data・加工履歴は公開型の契約に従います。秘密値をmetadata/history/出力値へコピーしません。
+生の通信メタデータは自動許可しません。必要ならapp.yamlのimage_processors.transport_metadata_accessへ
+processor IDとsite IDの組合せを明示します。単体試験の人工contextだけでは、この権限境界の検証は完了しません。
+
+## プロファイル・保存先
+
+--profileはプロファイル設定を選ぶと同時に、既存資格情報を必要時に読み、Cookieをコピーします。
+読取元は--profile-data-rootのデータルート全体、未指定ならOS標準です。既存領域へ書き戻しません。
+設定から既定プロファイルを選んだだけでは、この既存データの読取りを開始しません。
+別プロファイルはprofiles/<name>/app.yamlも用意してください。対話sessionのサイト設定は開始時のsample_url基準です。
+別ホストのサイト設定の試験は、そのURLを指定した個別のsimulateで実行してください。
+
+開発実行の出力・保管庫等は.plugin-dev/runsへ分離します。開発ログは生データを保存するため配布しません。
+通常CLIは設定ルートから保存先を推測しません。confを使うだけではプロジェクト内に保存されません。
+通常CLIでローカル試験する場合は専用の絶対data/plugin rootを指定し、登録と実行で同じprofileを使います。
+
+## 通常環境への配置
+
+署名・インストールする対象はplugin/だけです。plugin.yamlも署名対象で、変更後は再署名・再インストールします。
+conf/、scaffolds/、fixtures/、秘密鍵、開発ログは実行用パッケージへ含めません。
+通常のプロセッサー実行にはインストール後、app.yamlのimage_processors.chainへのID登録が必要です。
+enabledだけでは実行されません。
+
+設定ルートは採用したメイン設定の親です。通常CLIはCWDのconfを探索しません。
+通常実行は--config、開発実行は--app-config等でapp.yamlを指定し、auth.yamlをメインとして指定しないでください。
+
+```text
+<config-root>/app.yaml
+<config-root>/auth.yaml
+<config-root>/plugin-settings/<plugin_id>.yaml
+<config-root>/profiles/<profile>/{app.yaml,auth.yaml,plugin-settings/<plugin_id>.yaml}
+<config-root>/sites/<input-host>/{app.yaml,auth.yaml,plugin-settings/<plugin_id>.yaml}
+<config-root>/profiles/<profile>/sites/<input-host>/{app.yaml,auth.yaml,plugin-settings/<plugin_id>.yaml}
+```
+
+波括弧は配置可能なファイルの一覧で、実際のファイル名ではありません。IDはmanifestと一致させます。
+サイト配下のauth.yamlはplugins.<id>.connectionsとexecutionだけです。bindings/defaults/認証host_groupsは
+共通またはプロファイルへ置きます。endpoint宣言を増やしても利用者の認証許可は増えません。
+認証用host_groupsとconnections.host_groupsは別です。
+
+固有設定のmappingは再帰マージ、リスト等は置換です。同名の認証bindingはプロファイルで全置換されるため、
+loginだけの断片を置かず、必要なorigins/credential_access/loginを揃えます。
+Cookieを使わない場合のephemeral等は設定移行ガイド `docs/v3/how-to/configuration-v2-migration.md`を参照してください。
+
+既存のapp.yaml・共有auth.yamlをこの雛形で置き換えません。対象plugins.<id>を統合し、既存同IDの値と比較します。
+同じキーを追記して重複させないでください。plugin-settingsも配置前に差分を確認します。
+資格情報はcredential plugin set <plugin_id> <reference>で保管庫へ登録し、auth.yamlには参照名だけを書きます。
+設定・登録・実行のdata-root/profileを一致させてください。
+
+```powershell
+image-downloader config validate --config C:\path\to\conf\app.yaml
+# インストール後、実際の設定とプラグインルートを指定して確認する。
+image-downloader doctor --config C:\path\to\conf\app.yaml
+```
+
+設定形式の成功は、プラグイン実装・ロード・選択の成功を保証しません。
+検査・配置の詳細は設定リファレンス `docs/v3/reference/configuration.md`と
+パッケージ仕様 `docs/v3/reference/plugin-package.md`を参照してください。

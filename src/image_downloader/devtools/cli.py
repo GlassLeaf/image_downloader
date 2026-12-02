@@ -101,6 +101,7 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--mode", choices=("preview", "download", "replay"), default="preview")
         if name == "check":
             command.add_argument("--scenario", dest="scenarios", type=Path, action="append")
+            command.add_argument("--static-only", action="store_true")
     sign = subcommands.add_parser("sign")
     sign.add_argument("target", type=Path)
     sign.add_argument("--key", type=Path, required=True)
@@ -254,6 +255,13 @@ def execution_command(args: argparse.Namespace) -> int:
         # Retain link/reparse components for the shared configuration safety check.
         options["app_config"] = str(args.app_config.absolute())
     options["processors"] = [str(Path(path).resolve()) for path in args.processors]
+    if args.command == "check":
+        from .project import inspect_project
+
+        report = inspect_project(options)
+        if args.static_only or not report["valid"]:
+            show({"ok": report["valid"], "result": report}, structured=args.json)
+            return 0 if report["valid"] else 1
     directory = (args.run_root or workspace_for(args.target) / ".plugin-dev/runs").resolve() / uuid.uuid4().hex
     client = WorkerClient(options, directory, args.timeout)
     reply: dict[str, Any] = {}

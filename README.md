@@ -105,8 +105,11 @@ image-downloader plugin uninstall com.example.gallery `
 
 ```powershell
 image-downloader-dev init "C:\work\my-gallery"
-image-downloader-dev load "C:\work\my-gallery"
+image-downloader-dev check "C:\work\my-gallery" --static-only
 ```
+
+生成されるプラグインは説明付きの空実装です。設定一式とサンプル参照を使って実装し、
+その後に`load`・単体呼出し・replayで検証してください。
 
 ```powershell
 python -m pip install -e ".[dev]"

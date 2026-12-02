@@ -1,0 +1,41 @@
+"""Reference scaffold only; implement before returning it from auth_flow()."""
+# 参照パスはimage-downloaderリポジトリのルート基準。
+from __future__ import annotations
+
+from image_downloader import (
+    AuthContext, AuthDecision, AuthLease, AuthVerification, BaseAuthFlow,
+    RequestResponse, RequestSpec,
+)
+
+
+class PluginAuthFlow(BaseAuthFlow):
+    # 契約: docs/v3/reference/plugin-hooks.md#plugin-authentication
+    # OAuth: plugin-sources/oauth-media-api/oauth_media_api.py
+    # CSRF: plugin-sources/csrf-login-gallery/csrf_login_gallery.py
+    async def initialize(self, auth_context: AuthContext) -> AuthLease | None:
+        # 通信なしで既存状態を準備。秘密値はauth_context.credentials.get(name)から取得。
+        # 準備不要ならreturn None。秘密値を公開DTO、設定、ログへコピーしない。
+        raise NotImplementedError("TODO: implement initialize")
+
+    async def login(self, auth_context: AuthContext) -> AuthLease:
+        # auth_context.requestsでログインし、本文も解析して成功を判定する。
+        # 通常context.requests/authへ再入しない。応答ではなくAuthLeaseを返す。
+        raise NotImplementedError("TODO: implement login")
+
+    def apply(self, request: RequestSpec) -> RequestSpec:
+        # 準備済み資格情報を同期で付与。通信せず、origin/authモードを変更しない。
+        raise NotImplementedError("TODO: implement apply")
+
+    def classify_response(self, request: RequestSpec, response: RequestResponse) -> AuthDecision:
+        # 通信なしで認証失敗を分類。403を一律に認証失敗と見なさない。
+        raise NotImplementedError("TODO: implement classify_response")
+
+    async def verify(self, auth_context: AuthContext) -> AuthVerification:
+        # 設定で確認する場合に実装。AuthContext.requestsで確認し、判定を返す。
+        # 確認しない場合はこのoverrideを削除しBaseAuthFlowのUNKNOWNを使える。
+        raise NotImplementedError("TODO: implement verify")
+
+    async def refresh(self, auth_context: AuthContext) -> AuthLease:
+        # 再ログイン・token更新を行いleaseを返す。独自の無制限再試行は行わない。
+        # 更新しない場合はoverrideを削除してBaseAuthFlowの未対応エラーを利用できる。
+        raise NotImplementedError("TODO: implement refresh")

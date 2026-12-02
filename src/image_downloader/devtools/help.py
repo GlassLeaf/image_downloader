@@ -70,12 +70,12 @@ COMMANDS = {
     "init": _command(
         "Generate a plugin project, configuration, fixtures, and tests.",
         "init",
-        variant="--features host,html --non-interactive",
+        variant="--kind image_processor_plugin --non-interactive",
     ),
     "extend": _command(
         "Preview feature additions to an existing generated project; use --apply to write changes.",
         "extend",
-        "--features updates --non-interactive",
+        "--non-interactive",
         "--apply",
     ),
     "load": _command("Load and validate a plugin, then show its identity, class, and methods.", "load"),
@@ -131,8 +131,8 @@ OPTION_HELP = {
     "class": ("Plugin loading", "Select the plugin class by name.", "infer from the target or generation answers"),
     "features": (
         "Generation",
-        "Generate the comma-separated feature IDs listed below.",
-        "uses answers or the interactive wizard",
+        "Legacy extend only: add comma-separated feature IDs. New projects include all applicable scaffolds.",
+        "all applicable scaffolds for new projects",
     ),
     "answers": (
         "Generation",
@@ -152,14 +152,15 @@ OPTION_HELP = {
     ),
     "app-config": (
         "Configuration and profile",
-        "Merge application settings from a YAML or JSON file. "
+        "Select a format-v2 main configuration and its adjacent layers instead of the project app_config. "
         "Development output roots and disabled notifications remain enforced.",
         "uses project settings",
     ),
     "profile": (
         "Configuration and profile",
-        "Read existing credentials on demand and copy cookies from this profile. Changes stay in the development run.",
-        "use development credentials and cookies",
+        "Select configuration profile layers, read existing credentials on demand and copy cookies from this profile. "
+        "Changes stay in the development run.",
+        "configured default profile; use development credentials and cookies",
     ),
     "profile-data-root": (
         "Configuration and profile",
@@ -183,6 +184,11 @@ OPTION_HELP = {
         "Fixtures and simulation",
         "Run a scenario YAML or JSON file containing method calls and expectations.",
         "use configured project scenarios",
+    ),
+    "static-only": (
+        "Generation",
+        "Inspect source and configuration without importing plugin code or executing validation scenarios.",
+        "run scenarios only after static inspection succeeds",
     ),
     "input": (
         "Call arguments",

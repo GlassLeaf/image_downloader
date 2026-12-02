@@ -17,77 +17,100 @@ python -m pip install -e ".[dev,parser]"
 # 対話ウィザード
 image-downloader-dev init C:\work\my-gallery
 
-# 非対話生成。全機能のIDは init --help を参照
+# 非対話生成。種別に適用できる全機能の空実装を生成
 image-downloader-dev init C:\work\my-gallery --non-interactive `
-  --id com.example.gallery --features json,pagination,updates,cleanup
+  --id com.example.gallery --kind site_plugin
 
-image-downloader-dev load C:\work\my-gallery --json
-image-downloader-dev methods C:\work\my-gallery
-image-downloader-dev call C:\work\my-gallery matches --args '["https://example.test/gallery"]'
+# 画像処理用。同期transformと設定検証が必須
+image-downloader-dev init C:\work\my-processor --non-interactive `
+  --id com.example.processor --kind image_processor_plugin
+
+image-downloader-dev check C:\work\my-gallery --static-only --json
+# 実装後にload / methods / call / simulateで検証する
 ```
 
 ## プロジェクトと生成設定
 
-実行用の `plugin/` と、`fixtures/`、`tests/`、`plugin-dev.yaml` を分離します。
+実行用の `plugin/` と、`scaffolds/`、`conf/`、`fixtures/`、`tests/`、`plugin-dev.yaml` を分離します。
 ログ、本文、保管庫、一時出力、生成履歴、差分適用前のバックアップは `.plugin-dev/` に保存します。
 署名対象は `plugin/` です。
 
 `init --answers answers.yaml --non-interactive` は以下の形式を受け付けます。
-ウィザードの回答も同じ形式の `plugin-dev.yaml` に保存します。
+質問は種別・ID・クラス名だけです。ウィザードの回答も同じ形式の `plugin-dev.yaml` に保存します。
 
 ```yaml
 id: com.example.gallery
 kind: site_plugin                 # または image_processor_plugin
 class: GalleryPlugin
-features: [json, pagination, api-key, updates, cleanup]
+generation_format: 2
+app_config: conf/app.yaml         # plugin-dev.yamlの所在から解決
+target: plugin
 sample_url: https://example.test/gallery
-config:
-  hosts: [example.test]
-  endpoint: ''                    # 空なら入力URL
-  images_field: images            # ドット区切りの項目パスも可
-  url_field: url
-  title_field: title
-  next_field: next_cursor
-  cursor_parameter: cursor
-  max_pages: 50
-secret_references:
-  api_token: API_TOKEN
-secrets:
-  api_token: development-token
-cookies:
-  - name: session
-    value: development-cookie
-    domain: example.test
-application:
-  network:
-    max_attempts: 2
-  plugin_settings:
-    com.example.gallery:
-      auth_access:
-        sites:
-          development:
-            origins: https://example.test
-            secrets: {api_token: API_TOKEN}
-            login: allow
 scenarios: []
 ```
 
-設定値は作者既定値、`application.plugin_settings`、開発設定の`config`、`--config`の順に重ねます。
-`--app-config`は開発設定の`application`に重ねます。
+`plugin/plugin.yaml`は作者既定値（最小`config: {}`）、`conf/app.yaml`は形式v2のメイン設定、
+`conf/plugin-settings/<id>.yaml`は利用者の`enabled/config/download_policy`、`conf/auth.yaml`は認証方針です。
+生成直後の利用者設定・認証設定は`{}`で、記述例はコメントです。プロセッサーには認証bindingや
+download_policyの記述例を生成しません。作者設定に利用者設定の`config`、最後に開発CLIの`--config`を重ねます。
+
+明示した`--app-config`を優先し、未指定ならプロジェクトの`app_config`を読みます。
+選択したメイン設定の隣接ファイルとプロファイル・サイトレイヤーを既存ローダーで解決します。
+二つの設定ツリーは統合せず、不正・欠落も黙って無視しません。
+`--profile`は設定レイヤーの選択と従来の資格情報・Cookie読取りに作用します。
+読取元は`--profile-data-root`、省略時は標準データルートです。設定の既定プロファイル選択だけでは読取りを開始しません。
+対話sessionのサイト設定は開始時のsample_urlに基づき固定します。別ホストは個別のsimulateで検証します。
+
+旧プロジェクトの`application`・`config`は従来どおり読み、作者既定値、applicationの設定、
+開発設定のconfig、`--config`の順に重ねます。`--app-config`の実効値は旧applicationに重ねます。
+新規生成では旧項目を二重生成しません。
 開発ツールが読み込むYAML全体（回答設定、fixture、シナリオを含む）で、同じマッピング内の明示キー重複はエラーです。アンカーと通常のマージは利用できます。
 試験用のデータ・プラグインルートと通知の無効化は開発ツールが設定します。
 
-HTML抽出とCSRFログインのCSS解析には `parser` extraが必要です。
-不足しているサイト固有情報は説明付き `NotImplementedError` を生成し、
-`check`で行番号とともに確認できます。
-任意フックは選択時だけ生成します。必須フックには契約に合う空実装を用意します。
-認証方式はAPIキー、Bearer、OAuth更新、CSRFから一つ選択します。
-OAuth認可画面の操作・認可コード取得は含みません。
+全必須フックは型注釈・責務・禁止事項・サンプル参照・説明付きNotImplementedErrorを持ちます。
+`init`・`extend`が生成・更新するサンプル・ドキュメント参照は、image-downloaderリポジトリのルートを基準とした相対パスで表記します。
+任意フックはscaffolds/optional_hooks.pyへ生成し、必要なメソッドだけを実装して入口クラスへ組み込みます。
+参考クラスを丸ごと継承すると未使用フックまで有効になるため避けてください。
+サイトには認証フローの参考用空実装も生成します。利用する場合は実装してplugin/へ移します。
+生成直後のload/replayは成功しません。設定テストの成功と、skipされた実行テストを完成と混同しないでください。
+checkは最初にプラグインをimportせずソースと設定を検査し、未実装を行番号付きで報告します。
+`--static-only`ではフックもシナリオも実行しません。未実装がある場合は通常checkも実行検査へ進みません。
+構造化データやmetadataは利用者が公開DTOへ設定します。
+[フック契約](../reference/plugin-hooks.md)と[移行ガイド](structured-data-and-auth-snapshot-migration.md)を参照してください。
 
-`structured-data`は作品・章・画像のJSONの`plugin_data`をそれぞれのDTOへ取り込みます。
-章のないJSONでは作品データを章へ自動複製せず、章のデータは空です。
-`metadata`は既存の文字列マッピング生成用として併用できます。
-新機能の配置と配布手順は[移行ガイド](structured-data-and-auth-snapshot-migration.md)を参照してください。
+新規initは旧features/config/認証情報等の実装回答を受理しません。`--features`は旧形式プロジェクトのextend用です。
+旧プロジェクトは自動移行せず、従来の実装を保った追加生成を行います。新形式extendは未編集生成物の更新を差分で提示し、
+編集済みコード・設定・コメントは保護します。競合時は適用しません。
+変更前バックアップと差分の削除行は元の内容を保持するため、過去のGitHub URLを含む場合があります。
+
+### 設定の配置と配布
+
+`conf/`は開発プロジェクト内の設定であり、通常CLIはCWDから自動採用しません。
+通常CLIではメインの絶対パスを`--config`に指定します。設定ルートはその親で、保存先のデータルートとは別です。
+通常CLIによるローカル試験では専用の絶対data/plugin rootを指定し、秘密値の登録と実行でprofileも一致させてください。
+署名対象はplugin/だけです。作者plugin.yamlの変更後は再署名・再インストールします。
+利用者conf・fixture・参考用scaffolds・開発ログは実行用パッケージへ含めません。
+
+既存app.yamlや共有auth.yamlを生成物で置き換えず、対象plugins.<id>を差分確認して統合します。
+plugin-settingsのファイル名はmanifest IDに一致させます。config_versionはメインだけに記述します。
+共通・profiles/<name>・sites/<input-host>等の配置と、サイトauthのconnections/execution限定、
+プロファイルの同名binding全置換は[設定形式v2の配置規則](configuration-v2-migration.md)を参照してください。
+資格情報はauth.yamlに参照名だけを置き、credential CLIで保管庫へ登録します。
+配置後はconfig validate、インストール後はdoctor等で確認します。設定形式の成功だけでは実装を検証できません。
+
+### 画像処理用の試験入力
+
+画像処理用には固定PNGと`inputs/transform.yaml`を生成します。`$file`で画像を読み、
+`ImageArtifact`を明示し、`TransformContext`は引数補完を使います。作品・章・画像データを扱う例は
+`inputs/transform-with-resources.yaml`です。必須フックを実装した後に実行してください。
+
+```powershell
+image-downloader-dev call C:\work\my-processor transform --input C:\work\my-processor\inputs\transform.yaml
+```
+
+プロセッサーの通常実行にはインストールと`image_processors.chain`への登録が必要です。
+生の通信メタデータは、`image_processors.transport_metadata_access`でサイトとの組合せを明示した場合だけ利用できます。
+生成時には許可せず、単体試験の人工contextだけではこの権限を検証できません。
 
 ## メソッド単体実行
 
@@ -226,6 +249,9 @@ image-downloader-dev simulate C:\work\my-gallery https://example.test/gallery `
 `preview`でも認証付与や画像URL解決用APIへの通信は行います。
 `--fixture`は`preview`や`call`にも適用できます。
 `--processor PATH`を繰り返すと、その順に画像プロセッサーを追加できます。
+開発CLIのチェーンはこの指定と対象プロセッサーから構成し、通常CLIのapp.yamlのチェーン選択とは異なります。
+結合試験では起点プロジェクトの設定だけを採用し、追加プロセッサー側のconfは自動統合しません。
+作者既定値は読み、利用者による上書きは起点側のplugin-settings/<processor_id>.yamlへ配置します。
 対象自体が画像プロセッサーの場合は、組込みHTML抽出と組み合わせて試験します。
 ホスト不一致のサイトを明示的に試す場合は`--force-plugin`を指定します。
 

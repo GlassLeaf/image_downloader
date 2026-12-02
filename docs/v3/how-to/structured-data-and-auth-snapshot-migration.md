@@ -106,7 +106,8 @@ VALIDな`verify()`はlease省略なら期限と公開情報を維持し、lease�
 ## 開発・配布・切り戻し
 
 1. 対応本体を先に導入します。既存の署名済みプラグインは変更せず検証します。
-2. 新規生成では`--features json,chapters,structured-data`を選べます。既存の`metadata`生成機能も残ります。
+2. 新規生成は両種別に対応する全フックの空実装と参考コードを用意します。構造化データやmetadataの
+   抽出・DTOへの設定は作者が実装します。`--features`は旧形式プロジェクトの追加生成だけで利用します。
 3. [開発ツール](plugin-devtools.md)の単体呼び出しで、`resources.manifest`・`resources.chapter`を明示します。
    変換では`resources.image`も指定します。指定しない階層は空で、以前のinspect結果からの暗黙推定はありません。
 4. fixtureによるscenario・replayで認証、回復、並行章、サイト変換とプロセッサーを確認します。

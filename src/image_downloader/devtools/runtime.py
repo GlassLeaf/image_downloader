@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import inspect
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -13,8 +12,6 @@ import httpx
 from ..application.dependencies import _RuntimeDependencies
 from ..application.requests import DownloadRequest, InspectRequest
 from ..application.service import DownloadService
-from ..configuration.layers import load_application_config
-from ..configuration.merging import deep_merge
 from ..configuration.models import AppConfig
 from ..configuration.paths import default_data_root, resolve_paths
 from ..credentials.access import resolve_auth_access
@@ -49,6 +46,7 @@ from ..transport.gateway import RequestGateway
 from .inputs import DevelopmentInputError, decode_input
 from .loading import OFFICIAL_HOOKS, DevelopmentLoader, describe_methods, resolve_target, workspace_for
 from .output import RawOutput, read_document
+from .project import development_config, source_report
 from .transport import FixtureTransport, TraceTransport
 
 
@@ -202,39 +200,7 @@ class DevelopmentSession:
         return trace
 
     def _config(self) -> AppConfig:
-        application = dict(self.settings.get("application", {}))
-        if self.options.get("app_config"):
-            from urllib.parse import urlparse
-
-            loaded = load_application_config(
-                Path(self.options["app_config"]),
-                site=urlparse(self.options.get("url") or self.settings.get("sample_url", "")).hostname,
-                require_config=True,
-            )
-            application = deep_merge(application, loaded.model_dump(by_alias=True, warnings=False))
-        application = deep_merge(
-            application,
-            {
-                "storage": {"data_root": str(self.output.directory / "data")},
-                "plugins": {"root": str(self.output.directory / "plugins")},
-                "logging": {"console": {"enabled": False}},
-                "notification": {"enabled": False},
-                "security": {"plugin_verification": "off"},
-            },
-        )
-        chain = [record.id for record in self.records if record.kind == "image_processor_plugin"]
-        application["image_processors"] = {**application.get("image_processors", {}), "chain": chain}
-        settings = application.setdefault("plugin_settings", {})
-        for record in self.records:
-            private = settings.setdefault(record.id, {})
-            configured = dict(private.get("config", {}))
-            if record.id == self.record.id:
-                configured = deep_merge(configured, self.settings.get("config", {}))
-                if self.options.get("config"):
-                    supplied = read_document(Path(self.options["config"])) or {}
-                    configured = deep_merge(configured, supplied.get("config", supplied))
-            private["config"] = configured
-        return AppConfig.model_validate(application)
+        return development_config(self.options, self.settings, self.workspace, self.records, self.output.directory)
 
     async def open(self) -> None:
         self.config = self._config()
@@ -523,22 +489,10 @@ class DevelopmentSession:
         return result
 
     async def check(self) -> dict[str, Any]:
+        report = source_report(self.record, generated=self.settings.get("generation_format") == 2)
+        if not report["valid"]:
+            return {**report, "scenarios": [], "runtime_validated": False}
         instance = self.ensure_instance()
-        source = self.record.manifest.directory / self.record.manifest.value["entry"]["file"]
-        tree = ast.parse(source.read_text(encoding="utf-8-sig"))
-        pending = [
-            {"line": node.lineno, "message": ast.get_source_segment(source.read_text(encoding="utf-8-sig"), node)}
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Raise)
-            and node.exc is not None
-            and (
-                isinstance(node.exc, ast.Name)
-                and node.exc.id == "NotImplementedError"
-                or isinstance(node.exc, ast.Call)
-                and isinstance(node.exc.func, ast.Name)
-                and node.exc.func.id == "NotImplementedError"
-            )
-        ]
         scenarios = []
         for scenario in self.settings.get("scenarios", []):
             path = (self.workspace / scenario).resolve()
@@ -549,11 +503,12 @@ class DevelopmentSession:
                     raise AssertionError(f"scenario expectation failed: {path}: {step['method']}")
             scenarios.append(str(path))
         return {
-            "valid": not pending,
+            "valid": True,
             "plugin_id": self.record.id,
-            "unimplemented": pending,
+            "unimplemented": [],
             "methods": describe_methods(instance),
             "scenarios": scenarios,
+            "runtime_validated": True,
         }
 
     async def close(self) -> None:

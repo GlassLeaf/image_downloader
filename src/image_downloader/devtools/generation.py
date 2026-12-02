@@ -23,7 +23,8 @@ from ..configuration.yaml_input import safe_load_unique
 from ..models import AdditionalFileHookPoint
 from ..plugins.plugin_files import canonical_jcs
 from ..transport.endpoint_rules import EndpointRules
-from .catalog import AUTH, CATALOG, FEATURES, select_features
+from . import scaffolding
+from .catalog import AUTH, CATALOG, select_features
 from .fixture_generation import build_fixture
 from .loading import SITE_HOOKS, resolve_target, workspace_for
 from .output import read_document
@@ -90,28 +91,10 @@ def wizard(spec: dict[str, Any]) -> dict[str, Any]:
     spec["kind"] = kind
     default_id = "com.example.gallery" if kind == "site_plugin" else "com.example.processor"
     spec["id"] = input(f"プラグインID [{spec.get('id', default_id)}]: ").strip() or spec.get("id", default_id)
-    names: list[str] = []
-    config = dict(spec.get("config", {}))
-    for feature in FEATURES:
-        if kind not in feature.kinds:
-            continue
-        default = feature.id in spec.get("features", ["host", "html", "request", "cleanup"])
-        answer = input(f"{feature.label}は必要ですか? [{'Y/n' if default else 'y/N'}]: ").strip().lower()
-        if answer in {"y", "yes"} or not answer and default:
-            for family in ({"html", "json"}, AUTH):
-                if feature.id in family:
-                    names = [name for name in names if name not in family]
-            names.append(feature.id)
-            for key, question in feature.questions:
-                current = config.get(key, feature.defaults.get(key, ""))
-                answer = input(f"{question} [{current}]: ").strip()
-                if answer:
-                    config[key] = (
-                        [item.strip() for item in answer.split(",") if item.strip()]
-                        if isinstance(current, list)
-                        else answer
-                    )
-    spec.update(features=names, config=config)
+    default_class = "GalleryPlugin" if kind == "site_plugin" else "ImageProcessorPlugin"
+    spec["class"] = (
+        input(f"クラス名 [{spec.get('class', default_class)}]: ").strip() or spec.get("class", default_class)
+    )
     return spec
 
 
@@ -209,7 +192,8 @@ def imports_for(methods: dict[str, str]) -> str:
     )
 
 
-def render_project(spec: dict[str, Any]) -> dict[str, str | bytes]:
+def render_legacy_project(spec: dict[str, Any]) -> dict[str, str | bytes]:
+    """Retain the original renderer for extensions of existing projects."""
     spec = normalize_spec(spec)
     methods = blocks(spec)
     entry = '"""Generated local plugin API v3 entry.\nSee plugin-dev.yaml for selected features.\n"""\n'
@@ -331,6 +315,10 @@ def test_generated_contract():
     }
 
 
+def render_project(spec: dict[str, Any]) -> dict[str, str | bytes]:
+    return scaffolding.render_project(spec, SIGNATURES, PNG)
+
+
 def create_project(directory: Path, spec: dict[str, Any]) -> dict[str, Any]:
     directory = directory.resolve()
     if directory.exists() and any(directory.iterdir()):
@@ -340,11 +328,15 @@ def create_project(directory: Path, spec: dict[str, Any]) -> dict[str, Any]:
         path = directory / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-    state = generation_state(files)
+    state = {name: value for name, value in files.items() if isinstance(value, str)}
     state_path = directory / ".plugin-dev/generation.json"
     state_path.parent.mkdir(exist_ok=True)
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"directory": str(directory), "files": list(files), "unimplemented": pending_features(normalize_spec(spec))}
+    return {
+        "directory": str(directory), "files": list(files),
+        "generation_format": scaffolding.FORMAT_VERSION,
+        "unimplemented": scaffolding.pending_hooks(scaffolding.normalize_spec(spec)["kind"]),
+    }
 
 
 def generation_state(files: dict[str, str | bytes]) -> dict[str, str]:
@@ -498,7 +490,7 @@ def apply_changes(workspace: Path, changes: dict[Path, bytes], before: dict[Path
     return backup
 
 
-def extend_project(target: Path, updates: dict[str, Any], *, apply: bool = False) -> dict[str, Any]:
+def extend_legacy_project(target: Path, updates: dict[str, Any], *, apply: bool = False) -> dict[str, Any]:
     workspace = workspace_for(target)
     spec_path = workspace / "plugin-dev.yaml"
     record = resolve_target(target)
@@ -524,7 +516,7 @@ def extend_project(target: Path, updates: dict[str, Any], *, apply: bool = False
         if incoming:
             selected = [name for name in selected if name not in family or name in incoming]
     spec = normalize_spec(deep_merge(original, {**updates, "features": selected}))
-    files = render_project(spec)
+    files = render_legacy_project(spec)
     state_path = workspace / ".plugin-dev/generation.json"
     baseline = read_document(state_path) if state_path.exists() else {}
     candidates: dict[Path, bytes] = {}
@@ -617,4 +609,91 @@ def extend_project(target: Path, updates: dict[str, Any], *, apply: bool = False
             name: blocks(spec).get(name.split(":")[-1], files.get(name, files.get("plugin/" + name, "")))
             for name in conflicts
         },
+    }
+
+
+def merge_scaffold_source(current: str, previous: str, desired: str, spec: dict[str, Any]) -> tuple[str, list[str]]:
+    patched, conflicts = _replace_blocks(
+        current, previous, desired, class_name=spec["class"], preserve=scaffolding.required_hooks(spec["kind"]),
+    )
+    pattern = re.compile(r"^# devtools:imports:begin\n.*?^# devtools:imports:end\n", re.M | re.S)
+    old_imports, new_imports, imports = pattern.search(previous), pattern.search(desired), pattern.search(patched)
+    if old_imports and new_imports and old_imports.group() != new_imports.group():
+        if imports is None or imports.group() not in {old_imports.group(), new_imports.group()}:
+            conflicts.append("imports")
+        else:
+            patched = patched[:imports.start()] + new_imports.group() + patched[imports.end():]
+    ast.parse(patched)
+    return patched, conflicts
+
+
+def extend_project(target: Path, updates: dict[str, Any], *, apply: bool = False) -> dict[str, Any]:
+    workspace = workspace_for(target)
+    spec_path = workspace / "plugin-dev.yaml"
+    original = read_document(spec_path) if spec_path.exists() else {}
+    if "generation_format" not in original:
+        if "generation_format" in updates:
+            raise ValueError("extend does not migrate legacy projects to a different generation format")
+        return extend_legacy_project(target, updates, apply=apply)
+    if original["generation_format"] != scaffolding.FORMAT_VERSION:
+        raise ValueError("unsupported generation_format")
+    record = resolve_target(target)
+    spec = scaffolding.normalize_spec(deep_merge(original, updates))
+    for key, expected in (("id", record.id), ("kind", record.kind), ("class", record.manifest.value["entry"]["class"])):
+        if spec[key] != expected:
+            raise ValueError(f"extend cannot change plugin {key}")
+    files = render_project(spec)
+    state_path = workspace / ".plugin-dev/generation.json"
+    baseline = read_document(state_path) if state_path.exists() else {}
+    changes: dict[Path, bytes] = {}
+    before: dict[Path, bytes | None] = {}
+    conflicts = []
+    for relative, content in files.items():
+        path = workspace / relative
+        current = path.read_bytes() if path.exists() else None
+        desired = content if isinstance(content, bytes) else content.encode("utf-8")
+        if current == desired:
+            continue
+        if isinstance(content, bytes) and current is not None:
+            continue
+        previous = baseline.get(relative)
+        # A template that did not change never overwrites a user's implementation.
+        if isinstance(content, str) and previous == content:
+            continue
+        if relative == "plugin/plugin.py" and current is not None and previous is not None:
+            current_text = current.decode("utf-8-sig").replace("\r\n", "\n")
+            patched, hooks = merge_scaffold_source(current_text, previous, str(content), spec)
+            if hooks:
+                conflicts.append(relative)
+                continue
+            if patched != current_text:
+                changes[path], before[path] = patched.encode("utf-8"), current
+            continue
+        if current is not None and (
+            previous is None or current.decode("utf-8", errors="replace").replace("\r\n", "\n") != previous
+        ):
+            conflicts.append(relative)
+            continue
+        changes[path], before[path] = desired, current
+    state = {name: content for name, content in files.items() if isinstance(content, str)}
+    desired_state = json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8")
+    current_state = state_path.read_bytes() if state_path.exists() else None
+    if desired_state != current_state:
+        changes[state_path], before[state_path] = desired_state, current_state
+    diff = "".join(
+        "".join(difflib.unified_diff(
+            (before[path] or b"").decode("utf-8", errors="replace").splitlines(keepends=True),
+            content.decode("utf-8", errors="replace").splitlines(keepends=True),
+            fromfile=str(path), tofile=str(path),
+        )) for path, content in changes.items() if path != state_path
+    )
+    backup = apply_changes(workspace, changes, before) if apply and changes and not conflicts else None
+    from .project import source_report
+
+    pending = {item["method"]: item["message"] for item in source_report(record, generated=True)["unimplemented"]}
+    return {
+        "diff": diff, "conflicts": conflicts, "applied": bool(apply and not conflicts),
+        "backup": str(backup) if backup else None,
+        "unimplemented": pending,
+        "suggestions": {name: files[name] for name in conflicts},
     }

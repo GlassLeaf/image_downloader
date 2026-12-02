@@ -8,10 +8,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from support.development import create_project
 
 from image_downloader.devtools.cli import WorkerClient, main, parser
 from image_downloader.devtools.display import DisplayPolicy
-from image_downloader.devtools.generation import create_project
 from image_downloader.devtools.output import CapturedStream, RawLogHandler, RawOutput
 from image_downloader.devtools.transport import FixtureTransport, TraceTransport
 
