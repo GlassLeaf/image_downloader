@@ -111,7 +111,12 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
         "devtools/display.py",
         "devtools/worker.py",
         "devtools/generation.py",
+        "devtools/project.py",
+        "devtools/scaffolding.py",
         "devtools/templates/support.py.txt",
+        "devtools/templates/auth_flow.py.txt",
+        "devtools/templates/project.md.txt",
+        "devtools/templates/tests.py.txt",
     )
     for module in required_modules:
         if not any(name.endswith(f"image_downloader/{module}") for name in names):
@@ -120,16 +125,129 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
         raise RuntimeError("historical documentation unexpectedly entered the source distribution")
 
 
-def _run(*arguments: str) -> str:
+def _run(*arguments: str, expected_exit: int = 0) -> str:
     try:
         result = subprocess.run(arguments, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
+        if exc.returncode == expected_exit:
+            return exc.stdout
         if exc.stdout:
             print(exc.stdout, end="", file=sys.stderr)
         if exc.stderr:
             print(exc.stderr, end="", file=sys.stderr)
         raise
+    if expected_exit != 0:
+        raise RuntimeError(f"command succeeded but expected exit status {expected_exit}: {arguments!r}")
     return result.stdout
+
+
+def _verify_development(python: Path, executable: Path, base: Path) -> None:
+    for kind, class_name, sample, url, config in (
+        (
+            "site_plugin",
+            "PublicGalleryPlugin",
+            "public-gallery/public_gallery.py",
+            "https://public-gallery.example.test/gallery",
+            {},
+        ),
+        (
+            "image_processor_plugin",
+            "ResizeProcessor",
+            "resize-processor/resize_processor.py",
+            "https://example.test/gallery",
+            {"max_width": 1, "max_height": 1},
+        ),
+    ):
+        development = base / kind
+        answers = base / f"{kind}-answers.json"
+        answers.write_text(json.dumps({"kind": kind, "class": class_name, "sample_url": url}), encoding="utf-8")
+        generated = json.loads(
+            _run(
+                str(python),
+                "-m",
+                "image_downloader.devtools",
+                "init",
+                str(development),
+                "--answers",
+                str(answers),
+                "--non-interactive",
+                "--json",
+            )
+        )
+        checked = json.loads(
+            _run(
+                str(executable),
+                "check",
+                str(development),
+                "--static-only",
+                "--json",
+                expected_exit=1,
+            )
+        )
+        report = checked["result"]
+        if (
+            checked["ok"]
+            or report["runtime_validated"]
+            or not report["configuration"]["valid"]
+            or {item["method"] for item in report["unimplemented"]} != set(generated["unimplemented"])
+            or not report["unimplemented"]
+        ):
+            raise RuntimeError(f"installed development CLI did not detect unimplemented {kind} hooks")
+        extended = json.loads(
+            _run(
+                str(executable),
+                "extend",
+                str(development),
+                "--non-interactive",
+                "--apply",
+                "--json",
+            )
+        )
+        if not extended["applied"] or extended["conflicts"] or extended["diff"]:
+            raise RuntimeError(f"installed development CLI could not extend its generated {kind}")
+
+        # Generation intentionally leaves every hook unimplemented. Install a
+        # handwritten reference implementation before testing execution.
+        (development / "plugin/plugin.py").write_bytes((REPOSITORY / "plugin-sources" / sample).read_bytes())
+        (development / "plugin/plugin.yaml").write_text(json.dumps({"config": config}), encoding="utf-8")
+        loaded = json.loads(_run(str(executable), "load", str(development), "--json"))
+        if not loaded["ok"] or loaded["result"]["class"] != class_name:
+            raise RuntimeError(f"installed development CLI could not load the implemented {kind}")
+        if kind == "image_processor_plugin":
+            transformed = json.loads(
+                _run(
+                    str(executable),
+                    "call",
+                    str(development),
+                    "transform",
+                    "--input",
+                    str(development / "inputs/transform.yaml"),
+                    "--json",
+                )
+            )
+            if not transformed["ok"] or transformed["result"]["history"] != ["resize:1x1"]:
+                raise RuntimeError("installed development CLI could not transform its local image input")
+        replay = json.loads(
+            _run(
+                str(python),
+                "-m",
+                "image_downloader.devtools",
+                "simulate",
+                str(development),
+                url,
+                "--mode",
+                "replay",
+                "--fixture",
+                str(development / "fixtures/replay.yaml"),
+                "--log-level",
+                "WARNING",
+                "--exclude-event",
+                "http_*",
+                "--json",
+            )
+        )
+        if not replay["ok"] or replay["result"]["chapters"][0]["outcomes"][0]["kind"] != "saved":
+            raise RuntimeError(f"installed development CLI could not replay the implemented {kind}")
 
 
 def verify(*, offline: bool) -> None:
@@ -241,45 +359,10 @@ def verify(*, offline: bool) -> None:
             item["name"] == "local.image-downloader.public-gallery" and item["loaded"] for item in installed["plugins"]
         ):
             raise RuntimeError("installed signed plugin was not loaded in strict mode")
-        development = base / "development"
-        _run(
-            str(python),
-            "-m",
-            "image_downloader.devtools",
-            "init",
-            str(development),
-            "--features",
-            "json,cleanup",
-            "--non-interactive",
-            "--json",
-        )
         executable = environment / (
             "Scripts/image-downloader-dev.exe" if sys.platform == "win32" else "bin/image-downloader-dev"
         )
-        loaded = json.loads(_run(str(executable), "load", str(development), "--json"))
-        if not loaded["ok"]:
-            raise RuntimeError("installed development CLI could not load its generated plugin")
-        replay = json.loads(
-            _run(
-                str(python),
-                "-m",
-                "image_downloader.devtools",
-                "simulate",
-                str(development),
-                "https://example.test/gallery",
-                "--mode",
-                "replay",
-                "--fixture",
-                str(development / "fixtures/replay.yaml"),
-                "--log-level",
-                "WARNING",
-                "--exclude-event",
-                "http_*",
-                "--json",
-            )
-        )
-        if not replay["ok"] or replay["result"]["chapters"][0]["outcomes"][0]["kind"] != "saved":
-            raise RuntimeError("installed development CLI could not replay a generated fixture")
+        _verify_development(python, executable, base)
     print(f"release smoke passed: {version}")
 
 

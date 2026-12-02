@@ -34,9 +34,14 @@ def test_archive_accepts_current_modules_and_rejects_obsolete_roots(source_archi
         "commands/help_catalog.py",
         "commands/option_help.py",
         "devtools/help.py",
+        "devtools/project.py",
+        "devtools/scaffolding.py",
+        "devtools/templates/auth_flow.py.txt",
+        "devtools/templates/project.md.txt",
+        "devtools/templates/tests.py.txt",
     ],
 )
-def test_archives_require_the_help_runtime_modules(source_archive: bool, module: str) -> None:
+def test_archives_require_cli_runtime_modules_and_templates(source_archive: bool, module: str) -> None:
     repository = Path(__file__).resolve().parents[3]
     source = repository / "src"
     prefix = "image_downloader-0.0.0.1b0/src/" if source_archive else ""
@@ -51,10 +56,13 @@ def test_archives_require_the_help_runtime_modules(source_archive: bool, module:
         _check_archive_names(names, source_archive=source_archive)
 
 
-def test_failed_command_preserves_output_and_exit_status(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("expected_exit", [0, 1])
+def test_failed_command_preserves_output_and_exit_status(
+    capsys: pytest.CaptureFixture[str], expected_exit: int
+) -> None:
     script = "import sys; print('smoke output'); print('smoke error', file=sys.stderr); sys.exit(4)"
     with pytest.raises(subprocess.CalledProcessError) as caught:
-        _run(sys.executable, "-c", script)
+        _run(sys.executable, "-c", script, expected_exit=expected_exit)
     assert caught.value.returncode == 4
     captured = capsys.readouterr()
     assert "smoke output" in captured.err
@@ -66,3 +74,15 @@ def test_successful_command_returns_output_without_printing(capsys: pytest.Captu
     assert _run(sys.executable, "-c", "print('smoke passed')").strip() == "smoke passed"
     captured = capsys.readouterr()
     assert captured.out == captured.err == ""
+
+
+def test_expected_static_check_failure_returns_its_report(capsys: pytest.CaptureFixture[str]) -> None:
+    script = "import sys; print('unimplemented hooks'); sys.exit(1)"
+    assert _run(sys.executable, "-c", script, expected_exit=1).strip() == "unimplemented hooks"
+    captured = capsys.readouterr()
+    assert captured.out == captured.err == ""
+
+
+def test_expected_static_check_failure_rejects_unexpected_success() -> None:
+    with pytest.raises(RuntimeError, match="expected exit status 1"):
+        _run(sys.executable, "-c", "pass", expected_exit=1)
