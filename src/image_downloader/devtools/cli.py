@@ -170,6 +170,9 @@ class WorkerClient:
                 elif self.process.stdin:
                     self.process.stdin.write('{"command":"quit"}\n')
                     self.process.stdin.flush()
+                if self.process.stdin:
+                    # EOF also releases the worker's asyncio.to_thread(readline)
+                    # during interruption, so executor shutdown can finish.
                     self.process.stdin.close()
                 self.process.wait(timeout=3)
             except (OSError, subprocess.TimeoutExpired):

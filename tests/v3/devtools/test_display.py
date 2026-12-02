@@ -319,3 +319,29 @@ def test_interrupt_keeps_final_exit_code_and_cleanup_with_all_events_hidden(tmp_
     reply = json.loads(captured.out)
     assert reply["error"] == "interrupted" and Path(reply["run_directory"]).is_dir()
     assert source.with_suffix(".cleanup").read_text(encoding="utf-8") == "closed"
+
+
+def test_interrupt_closes_worker_input_so_an_idle_worker_can_finish_cleanup(tmp_path):
+    project = tmp_path / "project"
+    create_project(project, {"features": ["cleanup"]})
+    source = project / "plugin/plugin.py"
+    source.write_text(source.read_text(encoding="utf-8") + '''
+    def ignore_interrupts(self):
+        import signal
+        for name in ("SIGINT", "SIGBREAK"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), signal.SIG_IGN)
+        return True
+
+    async def cleanup_after_use(self):
+        from pathlib import Path
+        Path(__file__).with_suffix(".cleanup").write_text("closed", encoding="utf-8")
+''', encoding="utf-8")
+    client = WorkerClient({"target": str(project)}, tmp_path / "run", timeout=30)
+    try:
+        assert client.receive()["ok"]
+        assert client.request({"command": "call", "method": "ignore_interrupts"})["result"] is True
+    finally:
+        client.close(interrupt=True)
+    assert client.process.returncode == 0
+    assert source.with_suffix(".cleanup").read_text(encoding="utf-8") == "closed"
