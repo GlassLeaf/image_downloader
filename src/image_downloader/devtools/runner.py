@@ -18,7 +18,10 @@ def _interrupt(process: subprocess.Popen[Any]) -> None:
     if process.poll() is not None:
         return
     try:
-        process.send_signal(signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGINT)
+        if sys.platform == "win32":
+            process.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            process.send_signal(signal.SIGINT)
     except OSError:
         if process.poll() is None:
             raise
@@ -65,11 +68,14 @@ def run_command(args: argparse.Namespace, argv: list[str]) -> int:
         str(Path(__file__).resolve().parents[2]) + os.pathsep + environment.get("PYTHONPATH", "")
     )
     environment["PYTHONIOENCODING"] = "utf-8"
+    creationflags = 0
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP
     try:
         process = subprocess.Popen(
             [sys.executable, "-u", "-m", "image_downloader.devtools.run_worker", str(path)],
             env=environment,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
+            creationflags=creationflags,
         )
     except OSError as error:
         (directory / "run.json").write_text(
