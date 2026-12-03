@@ -1,5 +1,90 @@
 # プラグイン開発支援CLI
 
+## 通常CLIのコマンドを開発環境で実行する
+
+`run PROJECT -- CLI_ARGUMENTS...`は通常CLIと同じparser・ハンドラー・実行処理を使います。
+更新確認、download、inspect、workflow、state、verify、doctorと、config、plugin、credential、
+vault、cookieの管理操作を実行できます。既存の`call`・`simulate`・`session`は単体試験用として残ります。
+
+```powershell
+# 更新確認。取得結果と前回の状態を比較し、スナップショットを保存する
+image-downloader-dev run C:\work\my-gallery -- download https://example.test/gallery --refresh-update-snapshot --json
+
+# 更新確認から取得までを通常のworkflowとして実行する
+image-downloader-dev run C:\work\my-gallery -- workflow https://example.test/gallery
+image-downloader-dev run C:\work\my-gallery -- state workflow list --json
+
+# 通常ログを検証。生の診断ディレクトリではなく通常ログ・画像の保存先を渡す
+image-downloader-dev run C:\work\my-gallery -- verify logs C:\work\my-gallery\.plugin-dev\env\data\profiles\default
+image-downloader-dev run C:\work\my-gallery -- verify workflow RUN_ID --source-dir C:\work\my-gallery\.plugin-dev\env\data\profiles\default\downloads
+
+# 開発側のオプションは -- より前。通常CLIのオプションは後ろ
+image-downloader-dev run C:\work\my-gallery --fixture C:\work\my-gallery\fixtures\replay.yaml --log-view all -- download https://example.test/gallery
+
+# インストール・署名・信頼・失効を通常の経路で検証
+image-downloader-dev run C:\work\my-gallery --installed-only -- plugin install C:\packages\gallery --yes
+image-downloader-dev run C:\work\my-gallery --installed-only -- doctor
+```
+
+最初の`--`以降を引数配列のまま渡します。`--config`は通常CLIのメイン設定、`--profile`は
+実行先のプロファイル、`--json`は通常CLIのJSON出力です。開発側の`--json`は実行では受理しません。
+両側のヘルプ表示ではworker起動、プラグイン読込み、開発ファイル生成を行いません。
+
+既定のメイン設定は`plugin-dev.yaml`の`app_config`（そのファイルからの相対パス）、未指定なら
+`PROJECT/conf/app.yaml`です。直接この設定を使い、コピーやOS標準利用者設定の自動読込みはしません。
+通常CLIで明示した`--config`を優先し、選んだ設定の隣接・profile・siteレイヤーを通常どおり解決します。
+設定ファイルが未作成なら通常の既定設定・初期化規則に従います。
+
+未指定またはnullのdata/plugin rootは、それぞれ`PROJECT/.plugin-dev/env/data`と`env/plugins`です。
+引数や設定レイヤーで明示した非nullの保存先を優先します。資格情報、Cookie、状態、通常ログ、
+画像は実行間で保持します。`run`はOS領域への書込みを禁止するサンドボックスではありません。
+既定の開発保管庫の鍵は`env/keys`に保存し、外部data rootを指定した場合は通常のOS鍵ストアを使います。
+資格情報は`run ... -- credential ...`で登録し、`--stdin`や対話入力も利用できます。
+単体試験用の`plugin-dev.yaml`の`config`・旧`application`・`secrets`・`cookies`は自動投入しません。
+
+既定ではプロジェクトの`target`（省略時`plugin`）のソースを直接読みます。`--source PATH`を
+繰り返すと追加でき、同じIDのインストール済み版より開発ソースを優先します。
+enabled設定、URLのマッチング、プロセッサーチェーン、認証許可は通常設定に従い、ソースの指定だけで
+強制選択やチェーンへの追加はしません。設定・保管庫・検証等ではソースを読み込みません。
+plugin管理操作は実際のカタログを操作し、ソースを自動インストールしません。
+配布状態を確認するときは`--installed-only`を使います。`--source`との併用はエラーです。
+
+プラグインを使うコマンドで`target`が存在せず、追加の`--source`もない場合は、
+`development_sources_missing`のWARNINGを実行ごとに1回記録します。探索した絶対パスと
+対処方法を既定の要約表示でstderrへ出し、通常のプラグイン選定を続けます。
+警告自体は終了コードを変えません。表示フィルターで隠しても`events.jsonl`には残ります。
+有効な`--source`、`--installed-only`、ソースを使わないコマンド、ヘルプ表示では警告しません。
+存在しない`--source`や不正なmanifestなどは従来どおりエラーです。
+
+`PROJECT`直下の`manifest.json`は自動認識しません。プラグイン一式を直下に置いた場合は、
+`plugin-dev.yaml`に次のように指定します。
+
+```yaml
+target: .
+```
+
+または、manifestを開発側の追加ソースとして明示します。
+
+```powershell
+image-downloader-dev run C:\work\my-gallery --source C:\work\my-gallery\manifest.json -- doctor --json
+```
+
+通知は既定で無効です。実送信まで試す場合は開発側に`--enable-notifications`を指定します。
+タイムアウトは既定ではありません。必要なら開発側の`--timeout SECONDS`を指定します。
+`--fixture`と`--record`は既存のHTTP記録・再生と同じで、未登録要求を実通信へ切り替えません。
+プラグイン独自の通信やbrowser-import等の外部処理はfixtureの対象外です。
+
+通常の章ログ・debug.log・workflow記録には通常の伏字を適用します。それとは別に、実行ごとの
+`.plugin-dev/runs/<実行ID>`へ伏字前のイベント・通信・traceback・Pythonログ・直接出力を保存します。
+既定の要約表示でも`print()`等の直接出力はstderrに表示します。表示フィルターは保存内容を減らしません。
+通常CLIの結果だけをstdoutへ出し、開発用JSONでは包みません。
+
+`events.jsonl`・`stdout.log`・`stderr.log`は生の診断、`command.stdout.log`・`command.stderr.log`は
+コマンド出力、`result.json`は通常CLIの構造化された結果、`run.json`は有効な設定先・保存先・
+通常CLIの終了コード・診断保存の完了状況です。通常CLIの終了コードを維持し、runnerや診断保存のみの
+失敗は終了コード1として別途記録します。Ctrl+Cは130、開発側のタイムアウトは1です。
+保存状態や過去の通常ログは削除しないため、`verify`では以前の失敗も通常どおり検出します。
+
 `image-downloader-dev` はローカルプラグインAPI v3の開発用CLIです。
 サイトプラグインと画像プロセッサーの生成、読込み、単体呼出し、試験実行に対応します。
 `python -m image_downloader.devtools` でも同じ機能を起動できます。

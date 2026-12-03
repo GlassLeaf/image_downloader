@@ -27,6 +27,7 @@ from ..models import (
 from ..privacy.log_safety import safe_url
 from ..storage.transactions import settle_operation
 from ..storage.workflow_targets import change_result
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import StateArguments
 from .setup import _config_for, _plugin_root
@@ -124,6 +125,7 @@ async def _query_targets_plan(
         config_root=config_root,
         plugin_root=_plugin_root(args, config),
         plugin_verification_override=args.plugin_verification_override,
+        **execution_context().runtime_options,
     )._compose_for_workflow_plan()
     plan = None
     async with outcome.closing(service.close, handled=True):

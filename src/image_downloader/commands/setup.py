@@ -19,6 +19,7 @@ from ..configuration.paths import plugin_root as configured_plugin_root
 from ..diagnostics import argument_error, configuration_error, configuration_source
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
+from .context import execution_context
 from .prepared import ConfigurationArguments, DoctorArguments, SiteArguments
 
 
@@ -27,7 +28,7 @@ def _bundled_config_path() -> Path:
 
 
 def _user_config_path() -> Path:
-    return default_user_config_path()
+    return execution_context().user_config or default_user_config_path()
 
 
 def _user_config_payload(data_root: Path | None = None, plugins_root: Path | None = None) -> dict[str, object]:
@@ -357,6 +358,9 @@ def _resolved_config_for(
         source=source,
         rewrite_user_layers=rewrite_user_layers,
     )
+    context = execution_context()
+    if context.configure is not None:
+        resolved = context.configure(resolved)
     _bind_configuration_diagnostics(resolved)
     paths = resolve_paths(resolved.config)
     if source == "user":

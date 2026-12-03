@@ -36,6 +36,7 @@ from ..models import (
 )
 from ..privacy.log_safety import safe_exception_name, safe_locator, safe_relative_path, safe_url
 from ..storage.transactions import settle_operation
+from .context import execution_context
 from .download_payload import download_errors
 from .outcome import CommandOutcome
 from .prepared import PreparedCommand, WorkflowArguments
@@ -214,6 +215,7 @@ class WorkflowCommandHandler:
             plugin_root=_plugin_root(args, config),
             output_root=output_root,
             plugin_verification_override=args.plugin_verification_override,
+            **execution_context().runtime_options,
         ).compose()
         result: WorkflowResult | None = None
         async with outcome.closing(service.close, handled=True):
@@ -368,6 +370,7 @@ async def _plan_command(
             plugin_root=_plugin_root(args, config),
             output_root=_output_root(args),
             plugin_verification_override=args.plugin_verification_override,
+            **execution_context().runtime_options,
         )._compose_for_workflow_plan()
     except (Exception, asyncio.CancelledError) as error:
         outcome.fail(error, handled=True)

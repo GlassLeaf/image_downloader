@@ -10,6 +10,7 @@ from typing import cast
 
 from ..bootstrap import main as main
 from .config import ConfigCommandHandler
+from .context import CommandExecutionContext, execution_context
 from .cookie import CookieCommandHandler
 from .credentials import CredentialCommandHandler, VaultCommandHandler
 from .doctor import DoctorCommandHandler
@@ -45,12 +46,13 @@ async def run(args: argparse.Namespace) -> int:
 
 
 async def _execute(args: argparse.Namespace) -> CommandOutcome:
+    context = execution_context()
     outcome = CommandOutcome(
         _operation_name((), args),
         json_output=json_mode(args),
         pretty=not bool(getattr(args, "json_output", False)),
     )
-    with outcome.diagnostics():
+    with context.execution_scope(), outcome.diagnostics():
         try:
             command = validate_arguments(args)
             outcome.no_shutdown()
@@ -58,6 +60,8 @@ async def _execute(args: argparse.Namespace) -> CommandOutcome:
             if outcome.execution.result is None and outcome.execution.failure is None:
                 outcome.set_result({}, status)
         except BaseException as error:
+            if context.error is not None:
+                context.error(error)
             outcome.fail(error)
     return outcome
 
@@ -69,10 +73,16 @@ def _operation_name(argv: Sequence[str], parsed: argparse.Namespace | None = Non
     return "cli"
 
 
-def _main(argv: Sequence[str] | None = None) -> int:
+def _main(argv: Sequence[str] | None = None, *, context: CommandExecutionContext | None = None) -> int:
+    with (context or execution_context()).activate():
+        return _main_in_context(argv)
+
+
+def _main_in_context(argv: Sequence[str] | None = None) -> int:
     from .._cli_context import output_context
 
     source = tuple(sys.argv[1:] if argv is None else argv)
+    context = execution_context()
     parsed: argparse.Namespace | None = None
     initial_operation, json_output = output_context(source)
     parser: _CliArgumentParser | None = None
@@ -85,12 +95,16 @@ def _main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except Exception as exc:
+        if context.error is not None:
+            context.error(exc)
         outcome = CommandOutcome(
             _operation_name(source, parsed) if parsed is not None else getattr(parser, "operation", initial_operation),
             json_output=json_output or getattr(parser, "json_error_mode", False),
         )
         outcome.fail(exc)
     try:
+        if context.outcome is not None:
+            context.outcome(outcome)
         return outcome.finish()
     except KeyboardInterrupt:
         return 130

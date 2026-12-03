@@ -76,6 +76,14 @@ def test_examples_parse_without_running_them(capsys, no_execution):
                 cli.parser().parse_args(words)
 
 
+def test_run_help_explains_missing_sources_and_flat_plugin_layout(capsys, no_execution):
+    text = " ".join(show(["help", "run"], capsys).split())
+    assert "default: PROJECT/plugin" in text
+    assert "set target: . or pass --source PROJECT/manifest.json" in text
+    assert "warn on stderr" in text and "continue normal plugin selection" in text
+    assert "valid --source suppresses the missing-target warning" in text
+
+
 @pytest.mark.parametrize("words", [["help", "private-value"], ["help", "call", "private-value"]])
 def test_invalid_alias_targets_do_not_echo_values(words, capsys, no_execution):
     with pytest.raises(SystemExit) as stopped:

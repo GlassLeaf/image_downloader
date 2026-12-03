@@ -13,5 +13,6 @@ htmlcov/
 venv/
 profiles/
 .runtime/
+.plugin-dev/
 .local/
 .codex-path-matrix/

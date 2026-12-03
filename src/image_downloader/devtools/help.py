@@ -37,7 +37,7 @@ GROUPS = (
 ROOT_GROUPS = (
     ("Generate and sign", ("init", "extend", "sign")),
     ("Inspect and check", ("load", "methods", "check")),
-    ("Run and debug", ("call", "simulate", "session")),
+    ("Run and debug", ("call", "simulate", "session", "run")),
 )
 
 
@@ -63,6 +63,26 @@ def _command(
 
 
 COMMANDS = {
+    "run": CommandHelp(
+        "Run any ordinary CLI command with persistent development data and raw diagnostics.",
+        (
+            f"{PROGRAM} run {TARGET} -- download {URL} --refresh-update-snapshot",
+            f"{PROGRAM} run {TARGET} --installed-only -- doctor --json",
+        ),
+        (("TARGET", "Project directory whose configuration and persistent development data will be used."),),
+        (
+            "Separate development options from ordinary CLI arguments with --. "
+            "Put --config, --profile and --json after the separator. "
+            "Defaults use PROJECT/.plugin-dev/env; explicitly configured paths take precedence.",
+            "Sources are editable by default. Use --installed-only to test the installed catalog and signatures. "
+            "Notifications are disabled unless --enable-notifications is supplied. "
+            "Standard input remains available for prompts and secrets. No timeout is imposed by default.",
+            "Sources use plugin-dev.yaml target (default: PROJECT/plugin). A manifest in PROJECT is not "
+            "discovered automatically; set target: . or pass --source PROJECT/manifest.json. "
+            "If the target is missing and no --source is supplied, warn on stderr, record the warning, "
+            "and continue normal plugin selection. A valid --source suppresses the missing-target warning.",
+        ),
+    ),
     "": CommandHelp(
         "Generate, inspect, run, and debug local API v3 plugins in isolated development workers.",
         (f"{PROGRAM} init {TARGET}", f"{PROGRAM} help simulate", f"{PROGRAM} load {TARGET} --json"),
@@ -126,6 +146,17 @@ COMMANDS = {
 }
 
 OPTION_HELP = {
+    "installed-only": ("Plugin loading", "Use installed plugins without editable source overlays.", "disabled"),
+    "source": (
+        "Plugin loading",
+        "Add an editable plugin source. Cannot combine with --installed-only.",
+        "project target only",
+    ),
+    "enable-notifications": (
+        "Configuration and profile",
+        "Apply ordinary notification settings, including delivery.",
+        "notifications disabled",
+    ),
     "id": ("Generation", "Set the generated plugin identifier.", "uses answers or the generation default"),
     "kind": ("Plugin loading", "Select the plugin kind.", "infer from the target or generation answers"),
     "class": ("Plugin loading", "Select the plugin class by name.", "infer from the target or generation answers"),
@@ -264,6 +295,12 @@ def _options(parser: argparse.ArgumentParser, command: str) -> list[HelpSection]
             continue
         name = action.option_strings[0].removeprefix("--")
         group, description, omitted = OPTION_HELP.get(name, ("Other options", action.help or "Additional option.", ""))
+        if command == "run" and name == "json":
+            description = "Use --json after -- for ordinary CLI JSON output; before -- it is only accepted for help."
+        if command == "run" and name == "timeout":
+            omitted = "no timeout"
+        if command == "run" and name == "log-source":
+            omitted = "event, python, stdout and stderr"
         if command in {"init", "extend"} and name in {"id", "kind", "class"}:
             group = "Generation"
         if name == "features":
@@ -326,6 +363,8 @@ def format_help(parser: argparse.ArgumentParser, path: tuple[str, ...]) -> str:
         )
         return render_help(f"{PROGRAM} COMMAND [arguments] [options]", spec.summary, sections)
     usage, arguments = argument_sections(parser, spec)
+    if name == "run":
+        usage = [*usage, "-- CLI_ARGUMENTS..."]
     required = [option_label(a) for a in parser._actions if a.option_strings and a.required]
     options = _options(parser, name)
     sections = [
@@ -349,9 +388,19 @@ class DevelopmentArgumentParser(argparse.ArgumentParser):
 
     def parse_args(self, args=None, namespace=None):
         source = list(sys.argv[1:] if args is None else args)
+        forwarded: list[str] = []
         if self.help_path == ():
             source = self._help_alias(source)
-        return super().parse_args(source, namespace)
+            index = 0
+            while index < len(source) and source[index] == "--json":
+                index += 1
+            if source[index : index + 1] == ["run"] and "--" in source:
+                boundary = source.index("--")
+                source, forwarded = source[:boundary], source[boundary + 1 :]
+        result = super().parse_args(source, namespace)
+        if self.help_path == () and result.command == "run":
+            result.ordinary_argv = forwarded
+        return result
 
     def _help_alias(self, source: list[str]) -> list[str]:
         index = 0

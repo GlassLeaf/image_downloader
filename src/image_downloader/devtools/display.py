@@ -18,7 +18,7 @@ _INFO_EVENTS = {
 }
 _WARNING_EVENTS = {
     "http_error", "runtime_request_retry", "runtime_workflow_retry_wait", "runtime_workflow_retry_started",
-    "runtime_download_cancelled",
+    "runtime_download_cancelled", "development_sources_missing",
 }
 _SUMMARY_FIELDS = {
     "sequence", "event", "source", "level", "method", "url", "status", "logger", "plugin_id",

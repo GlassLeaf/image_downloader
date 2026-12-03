@@ -229,6 +229,7 @@ def test_representative_signatures_and_result_dtos_are_stable() -> None:
         "output_root",
         "plugin_verification_override",
         "login_approver",
+        "infrastructure",
     )
     assert tuple(signature(DownloadService.download).parameters) == ("self", "request")
     assert tuple(signature(DownloadService.inspect).parameters) == ("self", "request")

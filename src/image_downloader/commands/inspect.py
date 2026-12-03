@@ -20,6 +20,7 @@ from ..models import (
     RequestSpec,
 )
 from .constants import EXIT_PARTIAL, EXIT_SUCCESS
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import DownloadArguments, InspectArguments, PreparedCommand
 from .setup import _config_for, _fallback, _plugin_root
@@ -52,6 +53,7 @@ async def inspect_command(command: PreparedCommand, outcome: CommandOutcome) -> 
             config_root=config_root,
             plugin_root=_plugin_root(args, config),
             plugin_verification_override=args.plugin_verification_override,
+            **execution_context().runtime_options,
         )._compose_for_inspection()
     async with outcome.closing(service.close):
         # Plugin output must not mix with the one structured command result.

@@ -11,7 +11,7 @@ import os
 import sys
 import threading
 import traceback
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime
@@ -201,7 +201,7 @@ class BinaryCapturedStream:
 
 
 @contextmanager
-def capture_native_streams(output: RawOutput) -> Iterator[None]:
+def capture_native_streams(output: RawOutput, *, on_incomplete: Callable[[], None] | None = None) -> Iterator[None]:
     """Keep os.write, native extensions and plugin subprocesses off the IPC channel."""
     streams: list[tuple[int, int, threading.Thread]] = []
 
@@ -228,3 +228,5 @@ def capture_native_streams(output: RawOutput) -> Iterator[None]:
             os.close(saved)
         for _, _, thread in streams:
             thread.join(timeout=1)
+        if on_incomplete is not None and any(thread.is_alive() for _, _, thread in streams):
+            on_incomplete()

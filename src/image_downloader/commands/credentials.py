@@ -15,6 +15,7 @@ from ..exceptions import ConfigurationError, VaultError
 from ..storage.path_safety import canonical_path
 from ..storage.transactions import finish_transaction
 from .constants import EXIT_SUCCESS
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import CredentialArguments, PreparedCommand, VaultArguments
 from .setup import _config_for
@@ -61,7 +62,9 @@ class CredentialCommandHandler:
             if args.credential_kind == "plugin":
                 plugin_name(plugin or "")
         config, _, _, _ = _config_for(args, None)
-        store = CredentialVault.from_config(config).profile(config.profile.default)
+        infrastructure = execution_context().infrastructure
+        vault = infrastructure.vault(config) if infrastructure is not None else CredentialVault.from_config(config)
+        store = vault.profile(config.profile.default)
         kind, action = args.credential_kind, args.credential_action
         if action == "list":
             entries = await finish_transaction(partial(store.list_entries, kind))
@@ -103,7 +106,8 @@ class VaultCommandHandler:
         if target is not None:
             target = canonical_path(target, "vault backup path")
         config, _, _, _ = _config_for(args, None)
-        vault = CredentialVault.from_config(config)
+        infrastructure = execution_context().infrastructure
+        vault = infrastructure.vault(config) if infrastructure is not None else CredentialVault.from_config(config)
         action = args.vault_action
         if action == "status":
             return _result(outcome, await finish_transaction(vault.status))

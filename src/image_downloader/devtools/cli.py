@@ -39,19 +39,24 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if name == "extend":
             command.add_argument("--apply", action="store_true")
-    for name in ("load", "methods", "call", "simulate", "session", "check"):
+    for name in ("load", "methods", "call", "simulate", "session", "check", "run"):
         command = subcommands.add_parser(name)
         command.add_argument("target", type=Path)
-        command.add_argument("--class", dest="class_name")
-        command.add_argument("--kind", choices=("site_plugin", "image_processor_plugin"))
-        command.add_argument("--config", type=Path)
-        command.add_argument("--app-config", type=Path)
+        if name == "run":
+            command.add_argument("--installed-only", action="store_true")
+            command.add_argument("--source", dest="sources", type=Path, action="append", default=[])
+            command.add_argument("--enable-notifications", action="store_true")
+        else:
+            command.add_argument("--class", dest="class_name")
+            command.add_argument("--kind", choices=("site_plugin", "image_processor_plugin"))
+            command.add_argument("--config", type=Path)
+            command.add_argument("--app-config", type=Path)
+            command.add_argument("--processor", dest="processors", action="append", default=[])
+            command.add_argument("--profile")
+            command.add_argument("--profile-data-root", type=Path)
         command.add_argument("--fixture", type=Path)
-        command.add_argument("--processor", dest="processors", action="append", default=[])
-        command.add_argument("--profile")
-        command.add_argument("--profile-data-root", type=Path)
         command.add_argument("--binary", choices=("file", "hex", "base64"), default="file")
-        command.add_argument("--timeout", type=float, default=120)
+        command.add_argument("--timeout", type=float, default=None if name == "run" else 120)
         command.add_argument("--run-root", type=Path)
         command.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         command.add_argument(
@@ -93,8 +98,9 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--kwargs", default="{}")
             command.add_argument("--save-as", default="last")
             command.add_argument("--url")
-        if name in {"simulate", "session"}:
+        if name in {"simulate", "session", "run"}:
             command.add_argument("--record", action="store_true")
+        if name in {"simulate", "session"}:
             command.add_argument("--force-plugin", action="store_true")
         if name == "simulate":
             command.add_argument("url")
@@ -309,7 +315,14 @@ def execution_command(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     try:
-        args = parser().parse_args(argv)
+        source = list(sys.argv[1:] if argv is None else argv)
+        args = parser().parse_args(source)
+        if args.command == "run":
+            from .runner import run_command
+
+            if not args.ordinary_argv:
+                raise ValueError("run requires PROJECT -- followed by ordinary CLI arguments")
+            return run_command(args, args.ordinary_argv)
         if args.command in {"init", "extend"}:
             result = generation_command(args)
             show(result, structured=args.json)

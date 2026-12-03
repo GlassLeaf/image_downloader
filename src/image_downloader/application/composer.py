@@ -31,6 +31,7 @@ from ..storage.state import UpdateState
 from ..transport.gateway import RequestGateway
 from .construction import _ConstructionGuard
 from .dependencies import _RuntimeDependencies
+from .infrastructure import RuntimeInfrastructure
 from .service import DownloadService
 
 
@@ -44,6 +45,7 @@ class RuntimeComposer:
         output_root: Path | None = None,
         plugin_verification_override: PluginVerificationOverride | None = None,
         login_approver: LoginApprover | None = None,
+        infrastructure: RuntimeInfrastructure | None = None,
     ) -> None:
         config_root = existing_directory(config_root, "configuration root", required=True)
         plugin_root = existing_directory(plugin_root, "plugin root")
@@ -54,6 +56,7 @@ class RuntimeComposer:
         self.output_root = output_root
         self.plugin_verification_override = plugin_verification_override
         self.login_approver = login_approver
+        self.infrastructure = infrastructure
 
     def compose(self) -> DownloadService:
         validate_notification_delivery(self.config.notification)
@@ -89,7 +92,10 @@ class RuntimeComposer:
         self, guard: _ConstructionGuard, *, inspection: bool, planning: bool
     ) -> _RuntimeDependencies:
         paths = resolve_paths(self.config)
-        credentials = CredentialVault.from_config(self.config).profile(self.config.profile.default)
+        vault = (
+            self.infrastructure.vault(self.config) if self.infrastructure else CredentialVault.from_config(self.config)
+        )
+        credentials = vault.profile(self.config.profile.default)
         outputs = FileSystem(self.output_root or paths["downloads"])
         logs = FileSystem(paths["logs"])
         state = UpdateState(FileSystem(paths["state"]))
@@ -103,7 +109,7 @@ class RuntimeComposer:
             console = ConsoleSink()
             sink_cleanups.append(guard.async_callback("logging", console.close))
             logger_sinks.append(console)
-        logger = DownloadLogger(logger_sinks)
+        logger = self.infrastructure.logger(logger_sinks) if self.infrastructure else DownloadLogger(logger_sinks)
         guard.async_callback("logging", logger.close)
         for cleanup in sink_cleanups:
             guard.discard(cleanup)
@@ -119,7 +125,11 @@ class RuntimeComposer:
             default_notification_senders(self.config.notification, credentials),
         )
         cookie_store = CookieStore(FileSystem(paths["cookie"]), store=credentials)
-        gateway = RequestGateway(self.config, logger=logger, cookie_loader=cookie_store.load)
+        gateway = (
+            self.infrastructure.gateway(self.config, logger=logger, cookie_loader=cookie_store.load)
+            if self.infrastructure
+            else RequestGateway(self.config, logger=logger, cookie_loader=cookie_store.load)
+        )
         guard.async_callback("http", gateway.close)
         cookie_baseline = gateway.cookie_baseline
         image_processor = ImageProcessor()
@@ -152,7 +162,11 @@ class RuntimeComposer:
         """Build the local plugin snapshot without opening runtime data stores."""
         mode = effective_verification_mode(self.config.security.plugin_verification, self.plugin_verification_override)
         with _ConstructionGuard() as guard:
-            registry = PluginRuntime(self.config, self.plugin_root, mode=mode)
+            registry = (
+                self.infrastructure.registry(self.config, self.plugin_root, mode=mode)
+                if self.infrastructure
+                else PluginRuntime(self.config, self.plugin_root, mode=mode)
+            )
             guard.callback("plugins", registry.close)
             registry.register_builtin(GenericHtmlPlugin)
             registry.prepare()

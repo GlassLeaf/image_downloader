@@ -117,6 +117,7 @@ def test_summary_saves_details_debug_bytes_and_exception_chain_before_filtering(
     ("call_finished", {}, "DEBUG"),
     ("runtime_request_retry", {"debug": True}, "WARNING"),
     ("runtime_workflow_retry_wait", {"debug": True}, "WARNING"),
+    ("development_sources_missing", {"path": "PROJECT/plugin"}, "WARNING"),
     ("http_response", {"status": 401}, "WARNING"),
     ("http_response", {"status": 200}, "DEBUG"),
     ("http_error", {"error": httpx.ConnectError("VISIBLE")}, "WARNING"),

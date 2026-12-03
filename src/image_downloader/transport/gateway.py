@@ -133,6 +133,25 @@ class RequestGateway:
             classified(error, dependency.kind if dependency is not None else kind, phase="http_client_initialization")
             raise
 
+    def _wrap_transports(self, wrapper: Callable[[httpx.AsyncBaseTransport], httpx.AsyncBaseTransport]) -> None:
+        """Observe the configured pools without changing proxy routing or limits.
+
+        Forks use _SharedTransport and reach these same pools, so observation is
+        installed once on the owning gateway rather than again on every fork.
+        """
+        wrapped: dict[int, httpx.AsyncBaseTransport] = {}
+
+        def once(transport: httpx.AsyncBaseTransport) -> httpx.AsyncBaseTransport:
+            key = id(transport)
+            if key not in wrapped:
+                wrapped[key] = wrapper(transport)
+            return wrapped[key]
+
+        self.client._transport = once(self.client._transport)
+        for pattern, transport in self.client._mounts.items():
+            if transport is not None:
+                self.client._mounts[pattern] = once(transport)
+
     def _ensure_cookies(self) -> None:
         if not self.cookies_loaded:
             from ..storage.cookies import CookieStore

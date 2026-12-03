@@ -18,6 +18,7 @@ from ..exceptions import ConfigurationError
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
 from . import setup as cli_setup
 from .constants import EXIT_SUCCESS
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import ConfigArguments, PreparedCommand
 from .reporting import _authentication_selection, _doctor_redact
@@ -36,13 +37,14 @@ class ConfigCommandHandler:
 
 
 def _path_payload() -> dict[str, object]:
-    user_config = default_user_config_path()
+    context = execution_context()
+    user_config = context.user_config or default_user_config_path()
     return {
         "user_config": str(user_config),
         "user_config_exists": existing_regular_file(user_config, "configuration file", required=False) is not None,
         "package_baseline": str(Path(__file__).parents[1] / "app.yaml"),
-        "default_data_root": str(default_data_root()),
-        "default_plugin_root": str(default_plugin_root()),
+        "default_data_root": str(context.data_root or default_data_root()),
+        "default_plugin_root": str(context.plugin_root or default_plugin_root()),
     }
 
 

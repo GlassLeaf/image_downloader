@@ -13,6 +13,7 @@ from ..configuration.paths import resolve_paths
 from ..exceptions import ConfigurationError, PluginError
 from ..plugins.plugin_manifest import effective_verification_mode
 from .constants import EXIT_PLUGIN, EXIT_SUCCESS
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import DoctorArguments, PreparedCommand
 from .reporting import (
@@ -80,6 +81,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
         config_root=config_root,
         plugin_root=_plugin_root(args, config),
         plugin_verification_override=args.plugin_verification_override,
+        **execution_context().runtime_options,
     ).compose_registry()
     with outcome.closing_sync(registry.close):
         overrides = command.plugin_config

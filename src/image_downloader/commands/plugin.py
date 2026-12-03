@@ -16,6 +16,7 @@ from ..exceptions import ConfigurationError, error_info_for
 from ..plugins.management import install_plugin, revoke_plugin, trust_plugin, uninstall_plugin
 from ..plugins.runtime import PluginRuntime
 from .constants import EXIT_SUCCESS
+from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import PluginArguments, PreparedCommand
 from .reporting import _plugin_diagnostic_payload
@@ -73,7 +74,12 @@ def _plugin_list(args: PluginArguments, words: list[str], outcome: CommandOutcom
         info = error_info_for(exc)
         catalog, catalog_warning = PluginCatalog(()), concrete(info.code, info.diagnostic)["message"]
     mode = effective_verification_mode(config.security.plugin_verification, args.plugin_verification_override)
-    registry = PluginRuntime(config, root, mode=mode)
+    infrastructure = execution_context().infrastructure
+    registry = (
+        infrastructure.catalog_registry(config, root, mode=mode)
+        if infrastructure
+        else PluginRuntime(config, root, mode=mode)
+    )
     with outcome.closing_sync(registry.close):
         payload = {
             "plugin_root": str(root),

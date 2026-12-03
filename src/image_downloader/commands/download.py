@@ -11,6 +11,7 @@ from ..configuration.paths import resolve_paths
 from ..diagnostic_rendering import print_errors
 from ..models import UpdateChangeKind
 from .constants import EXIT_FAILURE, EXIT_PARTIAL, EXIT_SUCCESS
+from .context import execution_context
 from .download_payload import download_errors, download_payload
 from .inspect import inspect_command
 from .outcome import CommandOutcome
@@ -50,6 +51,7 @@ class DownloadCommandHandler:
             plugin_root=_plugin_root(args, config),
             output_root=custom_output_root,
             plugin_verification_override=args.plugin_verification_override,
+            **execution_context().runtime_options,
         ).compose()
         status = EXIT_FAILURE
         async with outcome.closing(service.close):
