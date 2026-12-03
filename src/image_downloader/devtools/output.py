@@ -8,6 +8,7 @@ import inspect
 import json
 import logging
 import os
+import select
 import sys
 import threading
 import traceback
@@ -204,10 +205,23 @@ class BinaryCapturedStream:
 def capture_native_streams(output: RawOutput, *, on_incomplete: Callable[[], None] | None = None) -> Iterator[None]:
     """Keep os.write, native extensions and plugin subprocesses off the IPC channel."""
     streams: list[tuple[int, int, threading.Thread]] = []
+    stopping = threading.Event()
 
     def pump(reader: int, name: str) -> None:
         try:
-            while data := os.read(reader, 64 * 1024):
+            while True:
+                if sys.platform != "win32":
+                    # POSIX multiprocessing helpers can retain a writer after
+                    # service cleanup. Drain this scope's bytes without waiting
+                    # for those interpreter-owned processes to exit.
+                    ready, _, _ = select.select([reader], [], [], 0.05)
+                    if not ready:
+                        if stopping.is_set():
+                            break
+                        continue
+                data = os.read(reader, 64 * 1024)
+                if not data:
+                    break
                 output.write_stream(name, data)
         finally:
             os.close(reader)
@@ -226,6 +240,7 @@ def capture_native_streams(output: RawOutput, *, on_incomplete: Callable[[], Non
         for descriptor, saved, _ in streams:
             os.dup2(saved, descriptor)
             os.close(saved)
+        stopping.set()
         for _, _, thread in streams:
             thread.join(timeout=1)
         if on_incomplete is not None and any(thread.is_alive() for _, _, thread in streams):

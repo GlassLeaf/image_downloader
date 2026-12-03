@@ -20,6 +20,7 @@ from image_downloader.commands.dispatch import _main
 from image_downloader.configuration.models import AppConfig
 from image_downloader.devtools.cli import main, parser
 from image_downloader.devtools.generation import PNG
+from image_downloader.devtools.output import RawOutput, capture_native_streams
 from image_downloader.devtools.run_environment import RunInfrastructure
 from image_downloader.devtools.run_worker import RunLogHandler, RunOutput, execute
 from image_downloader.devtools.signing import sign
@@ -440,8 +441,57 @@ def test_recording_failure_keeps_core_outcome(tmp_path, monkeypatch):
         stderr,
     )
     assert status == 1 and json.loads(stdout.getvalue())["exit_code"] == 0
+    assert "OSError: recorder unavailable" in stderr.getvalue()
     metadata = json.loads((directory / "run.json").read_text(encoding="utf-8"))
     assert metadata["core_exit_code"] == 0 and not metadata["diagnostics_complete"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX multiprocessing helpers inherit pipe writers")
+def test_spawn_helpers_do_not_make_diagnostics_incomplete(project, capfd):
+    directory, source = project
+    entry = source / "entry.source"
+    entry.write_text(
+        'import multiprocessing\nmultiprocessing.set_start_method("spawn", force=True)\n'
+        + entry.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    status, _, stderr = invoke(directory, capfd, ["download", URL, "--refresh-update-snapshot"])
+    assert status == 0 and "diagnostics could not be completely saved" not in stderr
+    metadata = json.loads(next((directory / ".plugin-dev/runs").glob("*/run.json")).read_text())
+    assert metadata["diagnostics_complete"] and metadata["diagnostic_errors"] == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes support readiness polling and pass_fds")
+def test_native_capture_drains_scope_output_when_a_child_keeps_writers_open(tmp_path):
+    output = RawOutput(tmp_path / "run", stream=io.StringIO())
+    incomplete = []
+    reader, writer = os.pipe()
+    process = None
+    try:
+        with capture_native_streams(output, on_incomplete=lambda: incomplete.append(True)):
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    "import os,sys; os.write(1,b'captured stdout'); os.write(2,b'captured stderr'); "
+                    "os.write(int(sys.argv[1]),b'OK'); sys.stdin.buffer.read(1)",
+                    str(writer),
+                ],
+                stdin=subprocess.PIPE,
+                pass_fds=(writer,),
+            )
+            os.close(writer)
+            writer = -1
+            assert os.read(reader, 2) == b"OK"
+        assert process.poll() is None and incomplete == []
+        assert (output.directory / "stdout.log").read_bytes() == b"captured stdout"
+        assert (output.directory / "stderr.log").read_bytes() == b"captured stderr"
+    finally:
+        os.close(reader)
+        if writer != -1:
+            os.close(writer)
+        if process is not None:
+            process.communicate(b"x", timeout=10)
 
 
 def test_context_restores_defaults_and_notification_policy(tmp_path):

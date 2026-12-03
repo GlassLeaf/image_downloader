@@ -184,6 +184,8 @@ def execute(options: dict[str, Any], stdout: Any, stderr: Any) -> int:
             status = status or 1
         if output.failures:
             stderr.write("development diagnostics could not be completely saved\n")
+            for failure in output.failures:
+                stderr.write(f"  {failure}\n")
     return status
 
 
