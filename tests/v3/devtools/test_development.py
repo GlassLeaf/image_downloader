@@ -359,13 +359,14 @@ def test_mock_auth_snapshot_sample_reauth_updates_identity_and_expiry(tmp_path):
             context = session.execution_context()
             initial = context.auth.snapshot()
             assert initial.generation == 1 and initial.public_data == {"user_id": "user-1"}
-            assert 3500 < initial.remaining_seconds <= 3600
+            # Adding and subtracting monotonic timestamps can round above the TTL.
+            assert 3500 < initial.remaining_seconds <= 3600 + 1e-6
             spec = await session.call("create_image_request", {"args": [work.chapters[0].images[0]]})
             response = await context.requests.execute(spec)
             assert response.status == 200
             updated = context.auth.snapshot()
             assert updated.generation == 2 and updated.public_data == {"user_id": "user-2"}
-            assert 7100 < updated.remaining_seconds <= 7200
+            assert 7100 < updated.remaining_seconds <= 7200 + 1e-6
             assert updated.last_verified_status is AuthStatus.UNKNOWN
             assert all(item["remaining"] == 0 for item in session.fixture.remaining())
 
