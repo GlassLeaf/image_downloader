@@ -28,7 +28,6 @@ SITE_HOOKS = {
 }
 OPTIONAL_HOOKS = {
     "image_save_options",
-    "matches_with_config",
     "check_updates",
     "output_format_values",
     "cleanup_after_use",

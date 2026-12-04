@@ -8,13 +8,12 @@
 
 <a id="plugin-selection"></a>
 
-選択処理では、有効なサイトプラグインの`matches_with_config()`（実装されている場合）と`matches()`を評価し、`selection_priority`が最も高い候補を選びます。最高優先順位の候補が複数ある場合は、曖昧な選択として`PluginError`にします。`matches_with_config`が依存できるのはプラグイン固有設定だけであり、通信・秘密情報・ファイルシステムへはアクセスしません。
+選択処理では、有効なサイトプラグインの `matches(url, config, app_settings)` を評価します。`match_priority`、次にカタログの `selection_priority` が最も高い候補を選び、最高順位の候補が複数あれば `PluginError` にします。判定はURL、プラグイン固有設定、秘密情報を除去したアプリ設定に依存できます。通信・秘密情報取得・ファイル操作は行いません。API版番号は `"3"` のまま契約を改訂しています。[移行手順](../maintenance/configured-matching.md)を参照してください。
 
 | フック | シグネチャ | 契約 |
 | --- | --- | --- |
 | 検証 | `validate_config(self, config: Mapping[str, object], app_settings: Mapping[str, object]) -> None` | 同期処理で副作用なし。不正なプラグイン固有設定は `ValueError`。 |
-| 任意の選択処理 | `matches_with_config(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool` | 同期処理で副作用なし。不正なプラグイン固有設定にも対応する。要求・秘密情報・ファイルシステムを使わない。 |
-| 選択 | `matches(self, url: str) -> bool` | 同期処理で真偽値を返す。例外や真偽値以外の返却値は、不一致扱いにはせず `PluginError`。 |
+| 選択 | `matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool` | 同期・副作用なし。完全な設定検証より前に呼ばれるため、判定に必要な設定の欠落・型不正は安全に `False` とする。設定は読み取り専用で、状態を後続処理へ保存しない。予期しない例外とbool以外の戻り値は `PluginError`。 |
 | 検査 | `async inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest` | operation ごとに一回、有限で完全な manifest。pagination はここで完結し、JS/DOM/browser execution はない。画像の論理的な元名が分かる site plugin は `ImageResource.original_filename` に非秘密な単一ファイル名を設定できる。 |
 | 画像要求 | `async create_image_request(self, image: ImageResource, context: PluginExecutionContext) -> RequestSpec | ImageFetchRequest` | image fetch 直前に一回。`image.url` の locator（canonical URL、ID、placeholder のいずれでもよい）と `image_id` から header/referer/直前 API 解決を行い、実際に送信する absolute HTTP(S) `RequestSpec.url` を返す。request-time の transform data が必要なら `ImageFetchRequest(request, plugin_data)` を返せる。locator 自体は transport に送られない。 |
 | 回復 | `async recover_image_request(self, image: ImageResource, failed: RequestSpec, response: RequestResponse, context: PluginExecutionContext) -> RequestSpec | ImageFetchRequest | None` | AuthFlow refresh 後にも HTTP `status >=400` が残るときだけ最大一回。transport failure には呼ばれない。short-lived URL を再発行するか `None`。bare `RequestSpec` は直前の `plugin_data` を維持し、`ImageFetchRequest` はそれを置換する。 |
@@ -364,7 +363,7 @@ all_cookies = context.get_cookies()  # domain -> path -> name -> value
 
 | フックのグループ | 成功時に許可する戻り値 | 作者側の検証・エラー | 呼出し結果と操作への影響 |
 | --- | --- | --- | --- |
-| `validate_config`, `matches_with_config`, `matches` | 順に`None`, `bool`, `bool` | `validate_config`では不正な固有設定に`ValueError`を使います。選択フックは通信・秘密情報・ファイルシステムを使いません。 | 不正な戻り値・通常の例外は`PluginError`になります。検証・選択の失敗は、単なる不一致として無視せず、操作または診断の失敗として扱います。 |
+| `validate_config`, `matches` | 順に`None`, `bool` | `validate_config`では不正な固有設定に`ValueError`を使います。選択フックは通信・秘密情報・ファイルシステムを使いません。 | 不正な戻り値・通常の例外は`PluginError`になります。検証・選択の失敗は、単なる不一致として無視せず、操作または診断の失敗として扱います。 |
 | `inspect`, `check_updates` | 完全な`DownloadManifest`、完全な`UpdateSnapshot` | ページの一部や部分差分は返しません。画像・取得元のlocatorは空でない値、要求・更新URLはHTTP(S)にします。 | 不正な戻り値・通常の例外は`PluginError`になり、その操作の結果は返しません。 |
 | `auth_flow`, `initialize`, `apply`, `classify_response`, `verify`, `refresh` | `AuthFlow|None`, `AuthLease`, `RequestSpec`, `AuthDecision`, `AuthVerification`, `AuthLease` | secret欠落は `SecretNotFoundError`、認証拒否は `AuthenticationError`、確認不能は `AuthStateUnknownError`。 | 不正な戻り値・通常の例外は `PluginError`。 |
 | `create_image_request`, `recover_image_request` | `RequestSpec|ImageFetchRequest`, `RequestSpec|ImageFetchRequest|None` | 有効な絶対HTTP(S) URLを持つ要求DTOを返します。プラグインデータは不変の文字列マッピングです。 | 不正な戻り値・通常の例外は`PluginError`になります。要求・認証・ステータスの失敗はライフサイクルの規則に従い、通常の継続が適用される場合だけ画像単位の取得結果になり得ます。 |

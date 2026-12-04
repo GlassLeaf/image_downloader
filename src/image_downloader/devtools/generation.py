@@ -35,8 +35,7 @@ SIGNATURES = {
     "-> ImageSaveOptions | None",
     "validate_config": "def validate_config(self, config: Mapping[str, object], "
     "app_settings: Mapping[str, object]) -> None",
-    "matches": "def matches(self, url: str) -> bool",
-    "matches_with_config": "def matches_with_config(self, url: str, config: Mapping[str, object], "
+    "matches": "def matches(self, url: str, config: Mapping[str, object], "
     "app_settings: Mapping[str, object]) -> bool",
     "inspect": "async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest",
     "create_image_request": "async def create_image_request(self, image: ImageResource, "
@@ -158,8 +157,6 @@ def blocks(spec: dict[str, Any]) -> dict[str, str]:
         if hook in pending:
             body = f"raise NotImplementedError({pending[hook]!r})"
         elif hook == "matches":
-            body = "return self._dev_support().matches(url, DEFAULT_CONFIG)"
-        elif hook == "matches_with_config":
             body = "return self._dev_support().matches(url, config)"
         elif (
             hook == "recover_image_request"
@@ -188,7 +185,6 @@ def imports_for(methods: dict[str, str]) -> str:
         "from collections.abc import Mapping\n"
         + ("from image_downloader import (\n    " + ",\n    ".join(public) + ",\n)\n" if public else "")
         + "from ._generated_support import GeneratedSupport\n"
-        + ("from ._generated_config import DEFAULT_CONFIG\n" if "matches" in methods else "")
     )
 
 

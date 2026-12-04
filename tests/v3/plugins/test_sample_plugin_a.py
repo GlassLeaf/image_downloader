@@ -201,7 +201,7 @@ def test_initial_login_inspects_rented_chapter_and_fetches_cdn_for_every_support
         site = _Site()
         url = f"{scheme}://{host}{WORK}"
         async with operation(site, url=url) as (plugin, context, _gateway, _session, secrets):
-            assert plugin.matches(url)
+            assert plugin.matches(url, {}, {})
             manifest = await plugin.inspect(url, context)
             assert manifest.title == "Work"
             assert len(manifest.chapters) == 1

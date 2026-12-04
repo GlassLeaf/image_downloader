@@ -21,9 +21,9 @@
     "file_tree": {
       "plugin-metadata.json": "8d6a48aecbce89d79083acad65799c6b3874c5dda09cf5ada4ec27196cc99669",
       "plugin.yaml": "009c4672fda30d3313d1e114efe92407bd27fdbf08ca7f85b781afacad87e96a",
-      "public_gallery.py": "b738511563a991ca099a0f07ea080f2b3a9b78c57af05af5aad03628c8103b4f"
+      "public_gallery.py": "c8c74db49b739b075b2b51e1f473e0a8411d5accbcc3a796b0c615efbfce4f60"
     },
-    "file_tree_sha256": "411333d952bae72c7493ebdcbc2e9fde2d0379d0922ac9fb9ac5c275280786ba"
+    "file_tree_sha256": "95011b21fe3cc00faa70ea31b4b9d53c0409a202a1d4e99cac987f57d2e9af94"
   },
-  "signature": "er7/+LqcdGGs5/bBfrx99jjna61pn/4vvR5iq/tUodUCTv4JwpfR592Vu2nJptgrFA07Ak7DPCTQWv8oWemcAQ=="
+  "signature": "4bAU5u9SA1XKR94Af7IBr4V5uumFd8OG0SuRK+f1UT67aaSJqlRivhuovd1f+12DLc0gCWykVZsgSCydECv0CA=="
 }

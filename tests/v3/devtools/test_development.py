@@ -24,6 +24,7 @@ from image_downloader.devtools.transport import FixtureMismatchError, FixtureTra
 from image_downloader.models import AdditionalFileSpec, AuthSnapshot, AuthStatus, ImageResource
 from image_downloader.plugins.plugin_manifest import read_manifest
 from image_downloader.plugins.plugin_verification import verify_signed_plugin_source
+from image_downloader.plugins.runtime import safe_app_settings
 
 
 def project(tmp_path: Path, features=None, config=None, **extra) -> Path:
@@ -131,6 +132,43 @@ def test_development_uses_the_users_existing_site_without_overriding_denials(tmp
             assert not access.sites["user_site"].provides_credentials
             assert access.sites["user_site"].login_policy == "deny"
             assert access.sites["user_site"].mode == "anonymous"
+
+    asyncio.run(scenario())
+
+
+def test_matching_call_injects_effective_config_and_app_settings(tmp_path):
+    directory = project(tmp_path, ["host"], user_auth=False)
+    source = directory / "plugin/plugin.py"
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            "return self._dev_support().matches(url, config)",
+            'return (app_settings["download"]["image_concurrency_per_chapter"] == 3 '
+            "and self._dev_support().matches(url, config))",
+        ),
+        encoding="utf-8",
+    )
+    record = resolve_target(directory)
+    user_config = tmp_path / "user.yaml"
+    write_config(user_config, {
+        "plugin_settings": {record.id: {"config": {"hosts": ["user.test"]}}},
+        "download": {"image_concurrency_per_chapter": 3},
+    })
+    private_config = tmp_path / "matching.yaml"
+    private_config.write_text(yaml.safe_dump({"config": {"hosts": ["custom.test"]}}), encoding="utf-8")
+
+    async def scenario():
+        async with opened(directory, tmp_path, app_config=str(user_config), config=str(private_config)) as session:
+            assert await session.call("matches", {"args": ["https://custom.test/gallery"]}) is True
+            assert await session.call("matches", {"args": ["https://example.test/gallery"]}) is False
+            assert await session.call("matches", {"args": ["https://user.test/gallery"]}) is False
+            instance = session.ensure_instance()
+            app_settings = safe_app_settings(session.config)
+            for config in (
+                {}, {"hosts": None}, {"hosts": "custom.test"}, {"hosts": [1]},
+                {"hosts": ["custom.test"], "path_prefix": None},
+            ):
+                assert instance.matches("https://custom.test/gallery", config, app_settings) is False
+            assert instance.matches("https://[invalid", {"hosts": ["custom.test"]}, app_settings) is False
 
     asyncio.run(scenario())
 
@@ -897,7 +935,7 @@ def test_manual_generated_method_remains_manual_after_subsequent_extensions(tmp_
     source = directory / "plugin/plugin.py"
     source.write_text(
         source.read_text(encoding="utf-8").replace(
-            "return self._dev_support().matches(url, DEFAULT_CONFIG)", "return True  # manual matching"
+            "return self._dev_support().matches(url, config)", "return True  # manual matching"
         ),
         encoding="utf-8",
     )

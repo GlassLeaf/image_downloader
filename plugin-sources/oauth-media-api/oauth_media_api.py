@@ -77,7 +77,7 @@ class OAuthMediaApiPlugin:
         if config:
             raise ValueError("OAuth media API does not accept configuration")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         p = urlparse(url)
         return p.scheme in {"http", "https"} and p.hostname == "oauth-media.example.test"
 

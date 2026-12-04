@@ -128,7 +128,7 @@ def test_transport_metadata_reaches_site_and_only_authorized_processors(tmp_path
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -221,7 +221,7 @@ def test_site_cleanup_after_use_is_optional_and_preserves_primary_failure(tmp_pa
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -281,7 +281,7 @@ def test_site_cleanup_failure_is_plugin_error_on_normal_completion(tmp_path: Pat
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -321,7 +321,7 @@ def test_site_cleanup_runs_after_update_check(tmp_path: Path) -> None:
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -378,7 +378,7 @@ def test_site_cleanup_after_use_runs_after_auth_failure(tmp_path: Path) -> None:
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, context: object) -> DownloadManifest:
@@ -420,7 +420,7 @@ def test_site_cleanup_after_use_runs_after_image_transform_failure(tmp_path: Pat
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -473,7 +473,7 @@ def test_site_cleanup_after_use_runs_on_cancellation(tmp_path: Path) -> None:
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -520,7 +520,7 @@ def test_site_cleanup_after_use_skips_unselected_matcher_instances(tmp_path: Pat
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return False
 
             async def inspect(self, *_args: object) -> DownloadManifest:
@@ -542,7 +542,7 @@ def test_site_cleanup_after_use_skips_unselected_matcher_instances(tmp_path: Pat
                 calls.append("unmatched")
 
         class SelectedSite(UnmatchedSite):
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, *_args: object) -> DownloadManifest:
@@ -584,7 +584,7 @@ def test_transport_metadata_tracks_auth_retry_redirect_and_duplicate_response_he
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -659,7 +659,7 @@ def test_recovery_bare_request_keeps_plugin_data_and_dto_replaces_it(tmp_path: P
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -726,7 +726,7 @@ def test_manifest_original_filename_survives_an_artifact_replacement(tmp_path: P
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:

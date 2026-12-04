@@ -20,10 +20,10 @@
     "key_id": "6861a70e3992291678e776ca440f0ced984b1e4d43755551c1ff3f5a2773fb41",
     "file_tree": {
       "plugin-metadata.json": "8ee3b8bde91d9ad4544a0d88ed5389bdc0edcfa71aa91c4313056793b37876fa",
-      "plugin.py": "7ecbc62135cda1c69187164ede2ae3fe2c9c78dc5457dc7db0282120191ce866",
+      "plugin.py": "cd09392813c33e7d03c1e4c9421d123937d1f807d6e8da7c3b0d3117bdf5290e",
       "plugin.yaml": "7acfca81db4254a575863a8ca3c434b3ec8daa5176b47e140299ea12e4702db8"
     },
-    "file_tree_sha256": "3272762cf72b72a208ff2ca9e1b61e53fa2677d4903f3fa566df08623d4d2ae6"
+    "file_tree_sha256": "4d669d0185294d21c00a4825dbca133335ac94bd19ac859db8e648c62ae7216d"
   },
-  "signature": "5tGBS/sYCi9N4mqFi5i1v5pUyxOX6kCbuwy3FYR9N8OdGj/lr7MYeie0ZhXt9YjVbTXgYbmtoRO/b5yILIX+CQ=="
+  "signature": "CK4RVkI34+g7+lCIo4vSNEkQnZt4M6AnNP0smZdffGAvME/ZD7kYqwzdAyXS8AiDpbvWuvVaUtEGu1cQqCgsCw=="
 }

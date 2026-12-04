@@ -59,7 +59,7 @@ class ChapteredCatalogPlugin:
         if config:
             raise ValueError("chaptered catalog does not accept configuration")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         parsed = urlparse(url)
         return parsed.scheme in {"http", "https"} and parsed.hostname == "catalog.example.test"
 

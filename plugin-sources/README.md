@@ -160,3 +160,9 @@ OAuth例で更新したaccess tokenはAuthFlowのメモリー内だけに保持�
 ## 同期画像変換への移行
 
 ベータv3の画像変換契約を同期メソッドへ改訂しました。全変換は同一インスタンスへのスレッド並行呼出しに対応してください。[移行手順](../docs/v3/maintenance/synchronous-image-transforms.md)を参照してください。画像プロセッサー2個も既存サイト用ローカル鍵で再署名したため、再インストール時は鍵IDとカタログpinの変更を確認してください。
+
+## 設定付き選択への移行
+
+ベータv3の選択契約を `matches(url, config, app_settings)` に統一しました。旧形式は互換対応せず、ロード時にエラーになります。ソース修正後に元の鍵で再署名し、必要な環境へ再インストールしてください。[移行手順](../docs/v3/maintenance/configured-matching.md)を参照してください。
+
+今回、元の鍵が不明だった`csrf-login-gallery`、`cursor-api-gallery`、`oauth-media-api`は、利用者の承認に基づき既存のローカル鍵へ揃えて再署名しています。再インストール時は鍵IDとカタログpinの変更を確認してください。

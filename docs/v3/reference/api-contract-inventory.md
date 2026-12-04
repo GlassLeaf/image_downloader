@@ -79,7 +79,6 @@ AuthStateUnknownError
 AuthenticationError
 Chapter
 ChapterResult
-ConfigurableSitePlugin
 CookieProvider
 ConfigurationError
 ArgumentError

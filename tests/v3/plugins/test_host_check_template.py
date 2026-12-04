@@ -37,7 +37,7 @@ def test_unsigned_template_matches_hosts_without_using_context(tmp_path: Path, u
         runtime.prepare()
         assert not [item for item in runtime.diagnostics if not item.loaded]
         plugin = runtime.site_instance(runtime.records[PLUGIN_ID])
-        assert plugin.matches(url) is matched
+        assert plugin.matches(url, {}, {}) is matched
         # An unusable context catches any attempt to request network or secrets.
         manifest = asyncio.run(plugin.inspect(url, None))
         assert manifest.chapters == ()

@@ -239,22 +239,20 @@ def test_development_loader_and_configured_host_selection(plugin_record, plugin_
         ("ftp://example.com/episodes/abc123", False),
         ("https://[broken", False),
     ):
-        assert invoker.matches(plugin, url, config=plugin_record.author_defaults, app_settings={}) == (
-            expected,
-            "configured",
-        )
-    assert plugin.matches_with_config("https://custom.test/episodes/1", {"supported_hosts": ["custom.test"]}, {})
-    assert not plugin.matches_with_config(DOMAIN + EPISODE, {"supported_hosts": ["custom.test"]}, {})
+        assert invoker.matches(plugin, url, config=plugin_record.author_defaults, app_settings={}) is expected
+    assert plugin.matches("https://custom.test/episodes/1", {"supported_hosts": ["custom.test"]}, {})
+    assert not plugin.matches(DOMAIN + EPISODE, {"supported_hosts": ["custom.test"]}, {})
     assert invoker.matches(
         plugin,
         "https://EXAMPLE.CO.JP/episodes/abc123",
         config={"supported_hosts": ["example.co.jp"]},
         app_settings={},
-    ) == (True, "configured")
+    ) is True
 
 
 @pytest.mark.parametrize("hosts", ["example.com", None, [1], [""]])
 def test_invalid_host_configuration_is_rejected(plugin_class, hosts):
+    assert not plugin_class().matches(DOMAIN + EPISODE, {"supported_hosts": hosts}, {})
     with pytest.raises(ValueError, match="supported_hosts"):
         plugin_class().validate_config({"supported_hosts": hosts}, {})
 

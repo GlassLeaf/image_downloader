@@ -116,7 +116,7 @@ class PaginatedCatalogSitePlugin:
         if type(value) is not int or not 1 <= value <= 50:
             raise ValueError("paginated catalog max_pages must be an integer from 1 to 50")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         parsed = urlparse(url)
         return (
             parsed.scheme in {"http", "https"}

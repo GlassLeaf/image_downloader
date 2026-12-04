@@ -26,7 +26,7 @@ class HostCheckPlugin:
         if config:
             raise ValueError("HostCheckPlugin does not accept configuration")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         try:
             parsed = urlsplit(url)
             return parsed.scheme in {"http", "https"} and parsed.hostname in SUPPORTED_HOSTS

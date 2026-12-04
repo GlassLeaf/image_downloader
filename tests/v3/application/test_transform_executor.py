@@ -153,7 +153,7 @@ def test_legacy_coroutine_hooks_are_rejected_at_load_and_awaitable_returns_at_ca
     loader = PluginClassLoader()
     monkeypatch.setattr(loader, "construct", lambda _: Legacy())
     with pytest.raises(PluginError, match="replace async def with def"):
-        loader.site_instance(SimpleNamespace(kind="site_plugin"))
+        loader.site_instance(SimpleNamespace(kind="site_plugin", id="test.legacy"))
     loader.close()
 
     class Disguised:

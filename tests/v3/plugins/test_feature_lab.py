@@ -174,9 +174,9 @@ def test_configured_matcher_and_forced_output(lab, tmp_path, artificial_stores):
                 record = service.registry.records[lab.plugin_id("configured-host-gallery")]
                 plugin = service.registry.site_instance(record)
                 url = f"{site.origin}/samples/configured-host-gallery/work"
-                assert plugin.matches_with_config(url, {"origin": site.origin}, {})
-                assert not plugin.matches_with_config(url, {"origin": "http://127.0.0.1:1"}, {})
-                assert not plugin.matches_with_config(url, {"origin": "bad"}, {})
+                assert plugin.matches(url, {"origin": site.origin}, {})
+                assert not plugin.matches(url, {"origin": "http://127.0.0.1:1"}, {})
+                assert not plugin.matches(url, {"origin": "bad"}, {})
                 with pytest.raises(ValueError):
                     plugin.validate_config({"origin": "bad"}, {})
                 result = await service.download(

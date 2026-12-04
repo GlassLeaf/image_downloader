@@ -59,7 +59,7 @@ def independent_runtime(tmp_path, monkeypatch):
     monkeypatch.setattr(html_encoding, "_decode_html", forbidden)
 
     class IndependentPlugin(GenericHtmlPlugin):
-        def matches(self, url):
+        def matches(self, url, config, app_settings):
             return url.startswith(URL)
 
         async def inspect(self, url, context):

@@ -28,6 +28,18 @@ from image_downloader.devtools.scaffolding import FEATURE_REFERENCES, GUIDANCE, 
 
 KINDS = ("site_plugin", "image_processor_plugin")
 
+
+@pytest.mark.parametrize("render", [render_project, render_legacy_project])
+def test_generated_matching_uses_one_configured_contract(render):
+    files = render({"features": ["configured-host"]} if render is render_legacy_project else {})
+    source = files["plugin/plugin.py"]
+    plugin = next(node for node in ast.parse(source).body if isinstance(node, ast.ClassDef))
+    matches = [node for node in plugin.body if isinstance(node, ast.FunctionDef) and node.name == "matches"]
+    assert len(matches) == 1
+    assert [arg.arg for arg in matches[0].args.args] == ["self", "url", "config", "app_settings"]
+    assert "matches_with_config" not in source
+    assert "DEFAULT_CONFIG" not in source
+
 PROCESSOR = """from dataclasses import replace
 from image_downloader import ImageArtifact, TransformContext
 
@@ -57,7 +69,7 @@ class GalleryPlugin:
     def validate_config(self, config, app_settings):
         return None
 
-    def matches(self, url):
+    def matches(self, url, config, app_settings):
         return urlparse(url).hostname == "example.test"
 
     async def inspect(self, url, context):

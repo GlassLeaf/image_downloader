@@ -37,7 +37,7 @@ class GenericCssSelector:
         except SelectorSyntaxError as exc:
             raise ValueError("GenericCssSelector selector is invalid") from exc
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         return urlparse(url).scheme in {"http", "https"}
 
     async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest:

@@ -441,7 +441,7 @@ def test_request_and_auth_hooks_use_the_shared_invocation_boundary() -> None:
 
 def test_sync_matching_and_configuration_hooks_use_the_shared_boundary() -> None:
     class BrokenMatchPlugin:
-        def matches(self, _url: str) -> bool:
+        def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
             raise RuntimeError("match failed")
 
     class BrokenConfigPlugin:

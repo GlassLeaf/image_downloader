@@ -17,14 +17,14 @@
     },
     "config_file": "plugin.yaml",
     "api_version": "3",
-    "public_key": "5sovEl2T8izY3Pak8kv4imlXf8j2xYY+yzgtAHBPdRk=",
-    "key_id": "3c903f78c196945408283eff44652e7904843b1da75f1994463d7c004b732bb1",
+    "public_key": "nXreC2mAtFSh+eqWrRPeKM4Aps7QLf4UUQ7TE3tCCmQ=",
+    "key_id": "6861a70e3992291678e776ca440f0ced984b1e4d43755551c1ff3f5a2773fb41",
     "file_tree": {
-      "oauth_media_api.py": "89ff2ba21743ee68955f32b2af202e63a8e857c731e7a4b9a6b1518639707a21",
+      "oauth_media_api.py": "68dcdc588483874ea0ad37af99cda96643c6a977f3141fa9ce8d8f022d82dbfd",
       "plugin-metadata.json": "35f1eedb1a7a719339406fe9e4ccfdaab080cf27b960d7e6531e782b99ba637c",
       "plugin.yaml": "009c4672fda30d3313d1e114efe92407bd27fdbf08ca7f85b781afacad87e96a"
     },
-    "file_tree_sha256": "84ea1e4ee34d3f83ce8d6271445190d17e52274523ec92db5a0bb3921de52071"
+    "file_tree_sha256": "eb610b51c58725f05ae2317b859a6343203f107c617c021dab16996ca4c63b30"
   },
-  "signature": "LvxtYZfHU5YyhJwXxRUM2hLhxCdYkWz4AS1u+8+svKyA9wPNe0CgEHER+WpTsBwkq9gkMr5aZet76awr4sXiAg=="
+  "signature": "IHbT2DMV3wH0HFaQFOiIQwSBP6faMiy7ObXCbUtOv/YGYxJgAQR49HYWS8IqKHp3aqzcLaPf0kRDBPa8ZMZ5CQ=="
 }

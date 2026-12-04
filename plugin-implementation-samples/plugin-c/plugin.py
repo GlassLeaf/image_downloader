@@ -126,8 +126,10 @@ class CDownloadPlugin:
         if not isinstance(hosts, (list, tuple)) or any(not isinstance(host, str) or not host for host in hosts):
             raise ValueError("supported_hosts must be a list of non-empty host names")
 
-    def matches_with_config(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         hosts = config.get("supported_hosts", ())
+        if not isinstance(hosts, (list, tuple)) or any(not isinstance(host, str) or not host for host in hosts):
+            return False
         try:
             parsed = urlsplit(url)
             return (
@@ -137,10 +139,6 @@ class CDownloadPlugin:
             )
         except ValueError:
             return False
-
-    def matches(self, url: str) -> bool:
-        # Selection uses matches_with_config; there is no separate hard-coded host list.
-        return False
 
     async def get_params(self, url: str, context: PluginExecutionContext) -> BeautifulSoup:
         try:

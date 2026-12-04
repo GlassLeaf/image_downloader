@@ -26,7 +26,7 @@ class PublicGalleryPlugin:
         if config:
             raise ValueError("public gallery does not accept configuration")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         p = urlparse(url)
         return p.scheme in {"http", "https"} and p.hostname == "public-gallery.example.test"
 

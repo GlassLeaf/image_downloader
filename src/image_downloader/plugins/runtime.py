@@ -98,13 +98,13 @@ class PluginSelector:
             if record.kind != "site_plugin" or record.builtin or not enabled(record):
                 continue
             instance = self.loader.site_instance(record)
-            matched, matcher = PluginInvoker(record.id).matches(
+            matched = PluginInvoker(record.id).matches(
                 instance,
                 url,
                 config=effective_config(record, overrides),
                 app_settings=app_settings,
             )
-            diagnostics.append({"id": record.id, "matcher": matcher, "matched": matched})
+            diagnostics.append({"id": record.id, "matcher": "matches", "matched": matched})
             if matched:
                 matches.append((record, instance))
         if matches:
@@ -112,7 +112,7 @@ class PluginSelector:
         elif fallback_enabled:
             record = self._fallback(records)
             instance = self.loader.site_instance(record)
-            matched, _ = PluginInvoker(record.id).matches(instance, url, config={}, app_settings=app_settings)
+            matched = PluginInvoker(record.id).matches(instance, url, config={}, app_settings=app_settings)
             if not matched:
                 raise classified(
                     PluginError("no plugin can handle URL"),
@@ -476,9 +476,8 @@ class PluginRuntime:
     def validate_candidate_overrides(self, overrides: PluginConfigOverrides | None) -> None:
         """Validate override shape before configuration-aware site matching.
 
-        A configured match may make a plugin eligible for a host that its standard
-        ``matches`` hook would reject, so candidate validation cannot wait until
-        after a winner has been selected.
+        An override may change the hosts accepted by ``matches``, so candidate
+        validation cannot wait until after a winner has been selected.
         """
         if not overrides:
             return
@@ -637,13 +636,13 @@ class PluginRuntime:
             if force_plugin:
                 diagnostics = ({"id": record.id, "matcher": "forced", "matched": True},)
             else:
-                matched, matcher = PluginInvoker(record.id).matches(
+                matched = PluginInvoker(record.id).matches(
                     instance,
                     url,
                     config=self.effective_config(record, overrides),
                     app_settings=app_settings,
                 )
-                diagnostics = ({"id": record.id, "matcher": matcher, "matched": matched},)
+                diagnostics = ({"id": record.id, "matcher": "matches", "matched": matched},)
                 if not matched:
                     self.selection_diagnostics = diagnostics
                     raise classified(

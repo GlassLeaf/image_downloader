@@ -42,7 +42,6 @@ _HOOKS = frozenset(
         "additional_file_hook_points",
         "additional_files",
         "validate_config",
-        "matches_with_config",
         "recover_image_request",
         "transform_image",
         "cleanup_after_use",

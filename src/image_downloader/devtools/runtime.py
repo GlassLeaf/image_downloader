@@ -126,7 +126,7 @@ def validate_return(method: str, value: Any, invoker: PluginInvoker) -> None:
         validation.validate_save_options(invoker.plugin_id, method, value)
     elif method in {"transform", "transform_image"}:
         validation.validate_artifact(invoker.plugin_id, method, value)
-    elif method in {"matches", "matches_with_config"}:
+    elif method in {"matches"}:
         if not isinstance(value, bool):
             raise invoker._error(method, "matcher must return bool")
     elif method == "auth_flow":
@@ -307,7 +307,7 @@ class DevelopmentSession:
         return self.context
 
     def defaults(self, method: str) -> dict[str, Any]:
-        if method in {"validate_config", "matches", "matches_with_config", "cleanup_after_use"}:
+        if method in {"validate_config", "matches", "cleanup_after_use"}:
             return {
                 "config": self.registry.effective_config(self.record),
                 "app_settings": safe_app_settings(self.config),
@@ -385,7 +385,6 @@ class DevelopmentSession:
                     in {
                         "validate_config",
                         "matches",
-                        "matches_with_config",
                         "auth_flow",
                         "output_format_values",
                         "additional_file_hook_points",

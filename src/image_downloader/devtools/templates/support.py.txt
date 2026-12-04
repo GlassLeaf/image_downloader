@@ -117,9 +117,18 @@ class GeneratedSupport:
             AdditionalFileHookPoint(point)
 
     def matches(self, url, config):
-        parsed = urlparse(url)
-        return (parsed.scheme in {"http", "https"} and parsed.hostname in config.get("hosts", ())
-                and parsed.path.startswith(config.get("path_prefix", "/")))
+        hosts = config.get("hosts", ())
+        prefix = config.get("path_prefix", "/")
+        if (not isinstance(hosts, (list, tuple))
+                or any(not isinstance(host, str) or not host for host in hosts)
+                or not isinstance(prefix, str)):
+            return False
+        try:
+            parsed = urlparse(url)
+            return (parsed.scheme in {"http", "https"} and parsed.hostname in hosts
+                    and parsed.path.startswith(prefix))
+        except ValueError:
+            return False
 
     async def inspect(self, url, context):
         if "csrf" in self.features and not await context.auth.request_login("Inspect protected content"):

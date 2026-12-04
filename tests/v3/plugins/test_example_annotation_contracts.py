@@ -10,7 +10,11 @@ PYTHON_FENCE = re.compile(r"```python\s*\n(?P<source>.*?)```", re.DOTALL)
 
 SITE_HOOKS: dict[str, tuple[bool, tuple[tuple[str, str], ...], str]] = {
     "validate_config": (False, (("config", "Mapping[str, object]"), ("app_settings", "Mapping[str, object]")), "None"),
-    "matches": (False, (("url", "str"),), "bool"),
+    "matches": (
+        False,
+        (("url", "str"), ("config", "Mapping[str, object]"), ("app_settings", "Mapping[str, object]")),
+        "bool",
+    ),
     "inspect": (True, (("url", "str"), ("context", "PluginExecutionContext")), "DownloadManifest"),
     "create_image_request": (
         True,

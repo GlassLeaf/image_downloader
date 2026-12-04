@@ -43,7 +43,7 @@ workflow専用の画像ディレクトリは作らない。専用記録は`<prof
 
 ### Q1. plugin ID を指定して実行できるか？
 
-できる。CLI は `--plugin ID`、library は `plugin_id="ID"` を指定する。これは enabled な non-builtin site plugin を一つに限定するが、通常の `matches()`／`matches_with_config()` が URL を受理しなければ失敗する。matcher を明示的に bypass する必要がある運用・テストだけは `--force-plugin ID` または `force_plugin=True` を使う。fallback の明示 override と組み合わせることはできない。[plugin selection](../reference/plugin-hooks.md#plugin-selection) と [CLI options](../reference/cli.md#cli-options) を参照する。
+できる。CLI は `--plugin ID`、library は `plugin_id="ID"` を指定する。これは enabled な non-builtin site plugin を一つに限定するが、通常の `matches(url, config, app_settings)` が URL を受理しなければ失敗する。matcher を明示的に bypass する必要がある運用・テストだけは `--force-plugin ID` または `force_plugin=True` を使う。fallback の明示 override と組み合わせることはできない。[plugin selection](../reference/plugin-hooks.md#plugin-selection) と [CLI options](../reference/cli.md#cli-options) を参照する。
 
 ### Q2. plugin 固有のユーザー設定を渡すには？
 
@@ -66,7 +66,7 @@ author default、永続設定、operation override の順に deep merge され�
 
 ### Q3. plugin 側はユーザー設定をどう受け取るか？
 
-`validate_config(config, app_settings)` でまず検証する。`inspect`、`create_image_request`、`recover_image_request`、`auth_flow` では `PluginExecutionContext.config`、site `transform_image` では `TransformContext.config` を読む。設定対応の選択 hook `matches_with_config` は引数 `config` を直接受け取る。これらは読み取り専用 snapshot であり、plugin が変更してはならない。[capability contexts](../reference/plugin-hooks.md#plugin-contexts) を参照する。
+設定全体は、選択後の `validate_config(config, app_settings)` で検証する。`inspect`、`create_image_request`、`recover_image_request`、`auth_flow` では `PluginExecutionContext.config`、site `transform_image` では `TransformContext.config` を読む。選択 hook `matches(url, config, app_settings)` は設定検証より前に、設定を引数で直接受け取る。これらは読み取り専用 snapshot であり、plugin が変更してはならない。[capability contexts](../reference/plugin-hooks.md#plugin-contexts) を参照する。
 
 ### Q4. `inspect()` が遅いと画像ダウンロードの開始も遅れるか？
 
@@ -445,7 +445,7 @@ await service.download(DownloadRequest(url="https://example.test/gallery", plugi
 
 ### 1. config によって URL matcher を変えられるか？
 
-`matches_with_config(url, config, app_settings)` を任意で実装できる。これは同期・副作用なしで、private config だけに依存し、network、secret、filesystem を使ってはならない。通常の `matches(url)` も bool を同期で返す。設定値は `validate_config()` で検証する。[selection contract](../reference/plugin-hooks.md#plugin-selection) を参照する。
+`matches(url, config, app_settings)` を実装する。URL・固有config・秘密情報を除去したapp_settingsに依存できる。同期・副作用なしで、network、secret取得、filesystemを使ってはならない。判定に必要な不正設定は安全にFalseとし、完全な設定検証は選択後の `validate_config()` で行う。不一致なら汎用fallbackへ進む場合があるため、設定不正はdoctorの設定診断も確認する。[selection contract](../reference/plugin-hooks.md#plugin-selection) と [移行手順](../maintenance/configured-matching.md)を参照する。
 
 ### 2. `inspect()` はどこまで仕事をするべきか？
 

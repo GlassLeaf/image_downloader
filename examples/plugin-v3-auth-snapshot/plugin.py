@@ -59,7 +59,7 @@ class AuthSnapshotGallery:
         if "auth_snapshot" not in getattr(plugin_api, "PLUGIN_API_FEATURES", ()):
             raise ValueError("This plugin requires an image-downloader runtime with auth_snapshot support")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         parsed = urlparse(url)
         return parsed.scheme == "https" and parsed.hostname == "auth-snapshot.example.test"
 

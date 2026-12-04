@@ -1,6 +1,12 @@
 """Core-owned templates and explicit publication policies. No external messages."""
 
 DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
+    "plugin_matches_contract": (
+        "plugin class does not implement revised v3: "
+        "matches must be synchronous and accept (url, config, app_settings)",
+        (),
+        None,
+    ),
     "argument_conflict": ("cannot combine {options}", (("options", "options_join"),), "option_conflict"),
     "argument_invalid_choice": (
         "invalid value for {option}; choose from: {choices}",

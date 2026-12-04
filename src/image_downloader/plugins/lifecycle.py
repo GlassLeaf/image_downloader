@@ -489,6 +489,7 @@ class PluginClassLoader:
                 phase="plugin_import",
             )
         value = self.construct(record)
+        self._require_matching(value, record.id)
         if not is_site_plugin(value):
             raise classified(
                 PluginError("plugin class does not implement the v3 contract"),
@@ -519,6 +520,30 @@ class PluginClassLoader:
         self._require_sync_transform(value, "transform")
         self._require_save_options(value)
         return value
+
+    @staticmethod
+    def _require_matching(value: object, plugin_id: str) -> None:
+        callback = getattr(value, "matches", None)
+        call = inspect.getattr_static(callback, "__call__", None)
+        message = (
+            "plugin class does not implement revised v3: "
+            "matches must be synchronous and accept (url, config, app_settings)"
+        )
+        try:
+            if not callable(callback) or any(
+                inspect.iscoroutinefunction(item) or inspect.isasyncgenfunction(item) for item in (callback, call)
+            ):
+                raise TypeError(message)
+            inspect.signature(callback).bind("https://example.test/", {}, {})
+        except (TypeError, ValueError) as exc:
+            raise classified(
+                PluginError(message),
+                "plugin_matches_contract",
+                {},
+                phase="plugin_import",
+                plugin_id=plugin_id,
+                hook="matches",
+            ) from exc
 
     @classmethod
     def _require_save_options(cls, value: object) -> None:

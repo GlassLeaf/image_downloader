@@ -20,7 +20,7 @@ class SamplePlugin:
     def validate_config(self, config: Mapping[str, object], app_settings: Mapping[str, object]) -> None:
         return None
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         return False
 
     async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest:

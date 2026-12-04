@@ -31,7 +31,6 @@ from ..observability.logging import DownloadLogger
 from ..ports import (
     AuthContext,
     AuthFlow,
-    ConfigurableSitePlugin,
     ImageProcessor,
     PluginExecutionContext,
     PluginFormatContext,
@@ -296,23 +295,19 @@ class PluginInvoker:
         *,
         config: Mapping[str, object],
         app_settings: Mapping[str, object],
-    ) -> tuple[bool, str]:
-        if isinstance(plugin, ConfigurableSitePlugin):
-            hook = "matches_with_config"
-            matched = self._invoke_sync(hook, lambda: plugin.matches_with_config(url, config, app_settings))
-            matcher = "configured"
-        else:
-            hook = "matches"
-            matched = self._invoke_sync(hook, lambda: plugin.matches(url))
-            matcher = "matches"
+    ) -> bool:
+        hook = "matches"
+        matched = self._invoke_sync(hook, lambda: plugin.matches(url, config, app_settings))
         if not isinstance(matched, bool):
+            if inspect.iscoroutine(matched):
+                matched.close()
             raise classified(
                 self._error(hook, "plugin match hook must return bool"),
                 "plugin_plugin_match_hook_must_return_bool_336b77d2",
                 {},
                 phase="plugin_hook",
             )
-        return matched, matcher
+        return matched
 
     async def inspect(
         self,

@@ -46,7 +46,7 @@ def _composer(tmp_path: Path) -> RuntimeComposer:
     (directory / "entry.py").write_text(
         "class Entry:\n"
         "    def validate_config(self, config, app_settings): pass\n"
-        "    def matches(self, url): return True\n"
+        "    def matches(self, url, config, app_settings): return True\n"
         "    async def inspect(self, url, context): pass\n"
         "    async def create_image_request(self, image, context): pass\n"
         "    async def recover_image_request(self, image, failed, response, context): pass\n"

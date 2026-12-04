@@ -75,7 +75,7 @@ def test_site_and_processor_values_are_collected_once_before_inspection_and_reus
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             def output_format_values(self, context: object) -> dict[str, str]:
@@ -156,7 +156,7 @@ def test_output_format_value_exception_fails_before_inspection(tmp_path: Path) -
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             def output_format_values(self, _context: object) -> dict[str, str]:
@@ -202,7 +202,7 @@ def test_missing_plugin_hook_or_key_keeps_the_safe_literal_token(tmp_path: Path)
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             async def inspect(self, _url: str, _context: object) -> DownloadManifest:
@@ -251,7 +251,7 @@ def test_invalid_output_format_values_fail_before_inspection(tmp_path: Path, val
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
-            def matches(self, _url: str) -> bool:
+            def matches(self, _url: str, _config: object, _app_settings: object) -> bool:
                 return True
 
             def output_format_values(self, _context: object) -> object:

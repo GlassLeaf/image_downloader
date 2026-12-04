@@ -25,7 +25,7 @@ FEATURES = (
         defaults={"hosts": ["example.test"], "path_prefix": "/"},
         questions=(("hosts", "対応ホスト（カンマ区切り）"), ("path_prefix", "URLパスの接頭辞")),
     ),
-    Feature("configured-host", "設定によるホスト判定", ("matches_with_config",), ("host",)),
+    Feature("configured-host", "設定によるホスト判定", ("matches",), ("host",)),
     Feature(
         "html",
         "HTML・CSSセレクターによる抽出",

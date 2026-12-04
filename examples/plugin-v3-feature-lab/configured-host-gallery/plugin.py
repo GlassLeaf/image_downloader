@@ -9,7 +9,7 @@ from .base import BaseGallery, local_origin
 class LabPlugin(BaseGallery):
     slug = "configured-host-gallery"
 
-    def matches_with_config(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         try:
             origin = urlsplit(local_origin(config.get("origin")))
             parsed = urlsplit(url)

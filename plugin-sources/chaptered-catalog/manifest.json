@@ -20,11 +20,11 @@
     "public_key": "nXreC2mAtFSh+eqWrRPeKM4Aps7QLf4UUQ7TE3tCCmQ=",
     "key_id": "6861a70e3992291678e776ca440f0ced984b1e4d43755551c1ff3f5a2773fb41",
     "file_tree": {
-      "chaptered_catalog.py": "178166eb7e906f86cafec96949b4469461715a8bcca721ed3576a3b110a48490",
+      "chaptered_catalog.py": "421fcdf5a19da7dc34329a7afb7dbdcf0835fad71ea63942eee17df42b96bb6e",
       "plugin-metadata.json": "82ace31d8b1d37eb58064b9cdb9259a0530e1863d48a71d6320991ab1d68d4ee",
       "plugin.yaml": "009c4672fda30d3313d1e114efe92407bd27fdbf08ca7f85b781afacad87e96a"
     },
-    "file_tree_sha256": "f2292ca010d1399bf901b0582dae917225e24e409bd8b43ebbb799a25bdb5f29"
+    "file_tree_sha256": "16346fcf1caa6228f7ec93854e2e1c26369f7b8827f9a9b296f3a715e1d3acf0"
   },
-  "signature": "Q+LauVAOCXh0pYCts87tx8V6h8fK3T/R5bOEaxODjNV+sbONLXF6z+Hju6vNyb6Mt2ZWt3Ch2Qu1HB2yPnAaAQ=="
+  "signature": "G71JOz7H3JOFrx9mgNDKEFVSpKXxRn8MiAd2K5NoiYDJ1hsLCYWyBF3pe+mLLfWhfhVMRLwcfEhVuVSWHPCVDA=="
 }

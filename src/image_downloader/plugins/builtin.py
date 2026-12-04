@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -117,7 +118,7 @@ class GenericHtmlPlugin:
         # no private user configuration.
         return None
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         return urlparse(url).scheme in {"http", "https"}
 
     async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest:

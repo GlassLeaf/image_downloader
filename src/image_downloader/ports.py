@@ -512,7 +512,11 @@ class OutputFormatValueProvider(Protocol):
 class SitePlugin(Protocol):
     def validate_config(self, config: Mapping[str, object], app_settings: Mapping[str, object]) -> None: ...
 
-    def matches(self, url: str) -> bool: ...
+    def matches(
+        self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]
+    ) -> bool:
+        """Match before validation using immutable, non-secret settings, without side effects."""
+        ...
     async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest: ...
     async def create_image_request(
         self, image: ImageResource, context: PluginExecutionContext
@@ -522,20 +526,6 @@ class SitePlugin(Protocol):
     ) -> RequestSpec | ImageFetchRequest | None: ...
     def auth_flow(self, context: PluginExecutionContext) -> AuthFlow | None: ...
     def transform_image(self, artifact: ImageArtifact, context: TransformContext) -> ImageArtifact: ...
-
-
-@runtime_checkable
-class ConfigurableSitePlugin(Protocol):
-    """Optional site-selection extension for host-specific private configuration.
-
-    The hook runs before ``validate_config`` and must therefore be synchronous,
-    side-effect free, and tolerant of an invalid private configuration.  It has
-    no access to secrets, filesystem, or request capabilities.
-    """
-
-    def matches_with_config(
-        self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]
-    ) -> bool: ...
 
 
 @runtime_checkable

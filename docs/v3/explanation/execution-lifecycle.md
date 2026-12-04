@@ -6,7 +6,7 @@
 
 ```text
 URL
-  -> 候補の matches / matches_with_config
+  -> 候補の matches(url, config, app_settings)
   -> 選択したサイトのインスタンス + 設定検証
   -> auth_flow(context)                         [操作ごとに1回]
   -> inspect(url, context)                      [操作ごとに1回]

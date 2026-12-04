@@ -51,7 +51,7 @@ EXPECTED_EXPORTS = {
         WorkflowPruneResult WorkflowStateService AppConfig apply_overrides AuthFlow AuthContext AuthPort
         BaseAuthFlow Endpoint AuthMode AuthDecision AuthStatus AuthLease AuthVerification AuthReceipt
         AuthScopeError AuthReentryError AuthStateUnknownError AuthenticationError Chapter ChapterResult
-        ConfigurableSitePlugin CookieProvider ConfigurationError ArgumentError DownloadManifest
+        CookieProvider ConfigurationError ArgumentError DownloadManifest
         DownloadResult DownloadService EffectiveRequestPreview ExistingFileConflictError FailureKind
         HttpStatusError HttpTransportError ImageArtifact ImageFetchRequest ImageRequestResolution
         ImageRequestResolutionFailure ImageRequestResolutionStatus ImageContentTypeError ImageDecodeError

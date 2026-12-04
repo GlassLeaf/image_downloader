@@ -46,7 +46,7 @@ class BaseGallery:
         local_origin(config["origin"])
         local_origin(config["asset_origin"])
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         try:
             parsed = urlsplit(url)
             return (

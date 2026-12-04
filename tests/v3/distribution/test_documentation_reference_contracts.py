@@ -229,7 +229,7 @@ def test_configuration_plugin_and_runtime_references_cover_high_risk_semantics(
     assert "検証を迂回するモードで使う緩和manifest" in package
     assert "match_priority`がなければ実行時に`0`を補完" in package
     assert "未知のフィールドもフィールドの欠落も許さない厳密なオブジェクト" in package
-    for hook in ("matches_with_config", "recover_image_request", "cleanup_after_use()", "inspect"):
+    for hook in ("matches(self, url: str, config:", "recover_image_request", "cleanup_after_use()", "inspect"):
         assert hook in hooks
     for topic in ("AES-256-GCM", "legacy_records", "cross-origin", "max_response_bytes"):
         assert topic in runtime

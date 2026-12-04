@@ -53,14 +53,9 @@ GUIDANCE = {
         "plugin-sources/resize-processor/resize_processor.py",
     ),
     "matches": (
-        "対応するURLを判定してboolを返す。未対応URLにはFalse。",
+        "URL・固有config・app_settingsで判定してboolを返す。判定に必要な不正設定にはFalse。",
         "同期・副作用なし。通信や認証、リソース確保を行わない。",
         "plugin-sources/public-gallery/public_gallery.py",
-    ),
-    "matches_with_config": (
-        "固有configを使ってURL判定。不正設定にも対応する。この定義がmatchesより優先する。",
-        "同期・副作用なし。通信・秘密情報・ファイルシステムを利用しない。",
-        "examples/plugin-v3-feature-lab/configured-host-gallery/plugin.py",
     ),
     "inspect": (
         "HTML/JSON解析、ページ分割、重複排除・上限・停止条件を実装し、有限で完全なDownloadManifestを返す。",

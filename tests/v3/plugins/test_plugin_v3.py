@@ -352,7 +352,7 @@ def test_configured_match_can_enable_an_alternate_host_and_reports_selection(tmp
     record, _ = registry.resolve("https://alternate.test/item", fallback_enabled=False)
 
     assert record.id == "com.example.gallery"
-    assert registry.selection_diagnostics == ({"id": "com.example.gallery", "matcher": "configured", "matched": True},)
+    assert registry.selection_diagnostics == ({"id": "com.example.gallery", "matcher": "matches", "matched": True},)
 
 
 def test_doctor_uses_configured_matching_for_a_bare_host(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -383,7 +383,7 @@ def test_doctor_uses_configured_matching_for_a_bare_host(tmp_path: Path, capsys:
     assert asyncio.run(doctor(args)) == EXIT_SUCCESS
     report = json.loads(capsys.readouterr().out)["execution"]["result"]
     assert report["configuration"]["selection"] == [
-        {"id": "com.example.gallery", "matcher": "configured", "matched": True}
+        {"id": "com.example.gallery", "matcher": "matches", "matched": True}
     ]
 
 

@@ -38,6 +38,14 @@ def make_plugin(
         "        return None\n"
     )
     if kind == "site_plugin":
+        match_source = (
+            "    def matches(self, url, config, app_settings):\n"
+            "        from urllib.parse import urlsplit\n"
+            "        host = config.get('alternate_host')\n"
+            "        return isinstance(host, str) and bool(host) and urlsplit(url).hostname == host\n"
+            if configured_match
+            else "    def matches(self, url, config, app_settings): return 'example.test' in url\n"
+        )
         inspect_source = (
             "    async def inspect(self, url, context):\n"
             "        logging.getLogger(__name__).warning('plugin-operation-marker')\n"
@@ -46,18 +54,13 @@ def make_plugin(
             else "    async def inspect(self, url, context): raise AssertionError('not used')\n"
         )
         source += (
-            "    def matches(self, url): return 'example.test' in url\n"
+            match_source
             + inspect_source
             + "    async def create_image_request(self, image, context): raise AssertionError('not used')\n"
             "    async def recover_image_request(self, image, failed, response, context): return None\n"
             "    def auth_flow(self, context): return None\n"
             "    def transform_image(self, artifact, context): return artifact\n"
         )
-        if configured_match:
-            source += (
-                "    def matches_with_config(self, url, config, app_settings):\n"
-                "        return str(config.get('alternate_host', '')) in url\n"
-            )
         if update_provider:
             source += (
                 "    async def check_updates(self, url, context):\n"

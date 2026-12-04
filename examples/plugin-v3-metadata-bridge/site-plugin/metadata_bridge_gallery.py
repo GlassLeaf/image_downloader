@@ -80,7 +80,7 @@ class MetadataBridgeGalleryPlugin:
         if config:
             raise ValueError("metadata bridge gallery does not accept configuration")
 
-    def matches(self, url: str) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         parsed = urlparse(url)
         return parsed.scheme in {"http", "https"} and parsed.hostname == "metadata-bridge.example.test"
 
