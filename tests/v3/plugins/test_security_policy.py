@@ -602,10 +602,15 @@ def test_user_layers_replace_order_and_scope_without_operation_retargeting(tmp_p
     for override in (
         {"site_plugins": {"order": [second]}},
         {"plugin_settings": {first: {"selection": {"origins": ["https://other.test"]}}}},
-        {"plugin_settings": {first: {"host_groups": {"input": ["other.test"]}}}},
     ):
         with pytest.raises(ConfigurationError, match="routing"):
             load_application_config(main, runtime_override=override)
+    # File selection groups were resolved independently before runtime overrides.
+    overridden = load_application_config(
+        main, runtime_override={"plugin_settings": {first: {"host_groups": {"input": ["other.test"]}}}}
+    )
+    assert overridden.plugin_settings[first].selection.origins == ("https://common.test:443",)
+    assert plan_selection(overridden, "https://common.test", fallback_enabled=True).plugin_id == first
 
 
 def test_failed_overlapping_acquisition_releases_import_after_last_peer(tmp_path):

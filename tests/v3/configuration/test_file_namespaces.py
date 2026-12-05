@@ -5,7 +5,7 @@ import yaml
 
 from image_downloader.configuration.document_layers import resolve_documents
 from image_downloader.configuration.file_view import configuration_view, diagnosed_view, unused_variables
-from image_downloader.configuration.layers import resolve_application_config
+from image_downloader.configuration.layers import apply_overrides, resolve_application_config
 from image_downloader.configuration.models import AppConfig, PluginConnections
 from image_downloader.credentials.access import compile_auth_access
 from image_downloader.diagnostics import diagnostic_for
@@ -166,6 +166,8 @@ def test_programmatic_api_retains_legacy_expressions_and_model_fields():
         }
     )
     assert plan_selection(config, "https://legacy.example.com", fallback_enabled=True).plugin_id == PLUGIN
+    with pytest.raises(ConfigurationError, match="routing"):
+        apply_overrides(config, {"plugin_settings": {PLUGIN: {"host_groups": {"same": ["changed.example.com"]}}}})
 
 
 def test_legacy_intermediate_exception_cannot_read_physical_files(tmp_path):
