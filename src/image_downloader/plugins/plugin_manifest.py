@@ -21,6 +21,8 @@ from image_downloader.plugins.plugin_files import (
 )
 
 from .._diagnostic import classified
+from ..configuration.yaml_input import DuplicateYamlKeyError, safe_load_unique
+from ..diagnostics import configuration_error, configuration_source
 from ..exceptions import ConfigurationError, PluginError
 from ..immutable import freeze_json
 from ..storage.path_safety import existing_directory
@@ -541,7 +543,15 @@ def author_settings(
         from .source_loader import _SourceContext
 
         source = _SourceContext(manifest.directory, source_hashes).read_source(path)
-        value = yaml.safe_load(source.decode("utf-8"))
+        value = safe_load_unique(source.decode("utf-8"))
+    except DuplicateYamlKeyError as exc:
+        raise configuration_error(
+            "plugin author YAML contains a duplicate explicit key",
+            "configuration_duplicate_key",
+            source=configuration_source(path, "plugin_author"),
+            line=exc.problem_mark.line + 1,
+            column=exc.problem_mark.column + 1,
+        ) from exc
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise classified(
             PluginError("plugin author YAML is invalid"),
