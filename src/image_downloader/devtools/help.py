@@ -245,6 +245,7 @@ OPTION_HELP = {
         "required",
     ),
     "create-key": ("Signing", "Create the signing key if it does not already exist.", ""),
+    "passphrase-stdin": ("Signing", "Read the encrypted signing key passphrase from standard input.", ""),
     "run-root": (
         "Output location and data",
         "Create the isolated run directory under this parent directory.",

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -181,7 +182,7 @@ def test_unsupported_updates_cli_returns_one_safe_document_and_exit_four(tmp_pat
         service = runtime._compose_for_workflow_plan() if dry_run else runtime.compose()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(auth_flow=lambda context: None)
-        service.registry.resolve = lambda *args, **kwargs: (record, plugin)
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kwargs: (record, plugin))
         return SimpleNamespace(compose=lambda: service, _compose_for_workflow_plan=lambda: service)
 
     monkeypatch.setattr(command, "RuntimeComposer", composer)

@@ -5,11 +5,11 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from support.plugins import install_fixture, resolve_fixture, routed_config
 
-from image_downloader.config import AppConfig
 from image_downloader.models import RequestResponse, RequestSpec
 from image_downloader.ports import PluginExecutionContext
-from image_downloader.security import PluginRuntime, install_plugin
+from image_downloader.security import PluginRuntime
 
 GENERIC_ID = "local.image-downloader.generic-css-selector"
 CATALOG_ID = "local.image-downloader.paginated-catalog"
@@ -33,13 +33,18 @@ class _Secrets:
 def _registry(tmp_path: Path, plugin_sources: Path) -> PluginRuntime:
     root = (tmp_path / "plugin-root").resolve()
     for name in ("generic-css-selector", "paginated-catalog"):
-        install_plugin(root, (plugin_sources / name).resolve())
-    config = AppConfig.model_validate(
+        install_fixture(root, (plugin_sources / name).resolve())
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
             "security": {"plugin_verification": "strict"},
-        }
+            "plugin_settings": {
+                CATALOG_ID: {"selection": {"origins": ["https://catalog.example.test"]}},
+                GENERIC_ID: {"selection": {"origins": ["https://generic.example.test"]}},
+            },
+        },
+        ids=(CATALOG_ID, GENERIC_ID),
     )
     registry = PluginRuntime(config, root, mode="strict")
     from image_downloader.plugins.builtin import GenericHtmlPlugin
@@ -75,8 +80,10 @@ def installed_registry(tmp_path_factory: pytest.TempPathFactory, plugin_sources:
 def test_signed_units_load_strictly_and_specific_catalog_wins(installed_registry: PluginRuntime) -> None:
     registry = installed_registry
 
-    catalog_record, _ = registry.resolve("https://catalog.example.test/collections/summer", fallback_enabled=True)
-    generic_record, _ = registry.resolve("https://generic.example.test/gallery", fallback_enabled=True)
+    catalog_record, _ = resolve_fixture(
+        registry, "https://catalog.example.test/collections/summer", fallback_enabled=True
+    )
+    generic_record, _ = resolve_fixture(registry, "https://generic.example.test/gallery", fallback_enabled=True)
 
     assert catalog_record.id == CATALOG_ID
     assert generic_record.id == GENERIC_ID
@@ -95,7 +102,7 @@ def test_paginated_catalog_collects_unique_work_chapters_in_page_order(
         "https://catalog.example.test/works/two": _fixture(local_plugin_fixtures, "catalog-work-two.html"),
         "https://catalog.example.test/works/three": _fixture(local_plugin_fixtures, "catalog-work-three.html"),
     }
-    record, plugin = registry.resolve(url, fallback_enabled=True)
+    record, plugin = resolve_fixture(registry, url, fallback_enabled=True)
     requests = _Requests(responses)
     manifest = asyncio.run(plugin.inspect(url, _context(registry, record, requests)))
 
@@ -120,7 +127,7 @@ def test_generic_css_selector_uses_dom_order_and_only_http_src_values(
 ) -> None:
     registry = installed_registry
     url = "https://generic.example.test/gallery/page"
-    record, plugin = registry.resolve(url, fallback_enabled=True)
+    record, plugin = resolve_fixture(registry, url, fallback_enabled=True)
     requests = _Requests({url: _fixture(local_plugin_fixtures, "generic-page.html")})
     manifest = asyncio.run(
         plugin.inspect(
@@ -143,7 +150,7 @@ def test_generic_css_selector_rejects_invalid_or_unknown_configuration(
     installed_registry: PluginRuntime, config: Mapping[str, object]
 ) -> None:
     registry = installed_registry
-    _, plugin = registry.resolve("https://generic.example.test/gallery", fallback_enabled=True)
+    _, plugin = resolve_fixture(registry, "https://generic.example.test/gallery", fallback_enabled=True)
 
     with pytest.raises(ValueError):
         plugin.validate_config(config, {})

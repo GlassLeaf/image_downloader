@@ -70,7 +70,7 @@ def development_config(
             "plugins": {"root": str(run_directory / "plugins")},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
         },
     )
     application["image_processors"] = {
@@ -78,8 +78,12 @@ def development_config(
         "chain": [record.id for record in records if record.kind == "image_processor_plugin"],
     }
     private_settings = application.setdefault("plugin_settings", {})
+    application.setdefault("site_plugins", {"order": [record.id for record in records if record.kind == "site_plugin"]})
     for record in records:
         private = private_settings.setdefault(record.id, {})
+        if record.kind == "site_plugin" and "selection" not in private:
+            parsed = urlparse(settings.get("sample_url", "https://example.test/"))
+            private["selection"] = {"origins": [f"{parsed.scheme}://{parsed.netloc}"]}
         configured = dict(private.get("config", {}))
         if record is records[0]:
             configured = deep_merge(configured, settings.get("config", {}))

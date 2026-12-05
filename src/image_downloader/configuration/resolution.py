@@ -260,6 +260,12 @@ def _validate_layer_values(raw: Mapping[str, Any], path: Path, role: str) -> Non
 
 def _reject_profile_override(override: Mapping[str, Any], source: str) -> None:
     """Keep profile selection ahead of every profile-dependent configuration layer."""
+    settings = override.get("plugin_settings", {})
+    if "site_plugins" in override or (
+        isinstance(settings, Mapping)
+        and any(isinstance(value, Mapping) and "selection" in value for value in settings.values())
+    ):
+        raise ConfigurationError("site plugin routing must be configured in user files, not operation overrides")
     if "profile" in override:
         raise classified(
             ConfigurationError(
@@ -270,6 +276,22 @@ def _reject_profile_override(override: Mapping[str, Any], source: str) -> None:
             {},
             phase="configuration",
         )
+
+
+def _reject_selection_host_overrides(config: Mapping[str, Any], override: Mapping[str, Any]) -> None:
+    """Keep origin-template dependencies as stable as the selection declaration."""
+    from .endpoint_origins import referenced_host_groups
+
+    settings, incoming = config.get("plugin_settings", {}), override.get("plugin_settings", {})
+    if not isinstance(incoming, Mapping):
+        return
+    for plugin_id, values in incoming.items():
+        if not isinstance(values, Mapping) or not isinstance(values.get("host_groups"), Mapping):
+            continue
+        origins = settings.get(plugin_id, {}).get("selection", {}).get("origins", ())
+        references = referenced_host_groups(origins if isinstance(origins, str) else tuple(origins))
+        if references.intersection(values["host_groups"]):
+            raise ConfigurationError("site plugin routing host groups must be configured in user files")
 
 
 def _read_layer(
@@ -403,4 +425,5 @@ def apply_overrides(config: AppConfig, override: Mapping[str, Any]) -> AppConfig
         plugin_id: setting.model_dump(exclude_unset=True, warnings=False)
         for plugin_id, setting in config.plugin_settings.items()
     }
+    _reject_selection_host_overrides(base, override)
     return _validate_effective_auth_access(validate_config(deep_merge(base, override)))

@@ -88,6 +88,7 @@ def test_missing_alternate_profile_is_classified_before_any_cookie_read(runner, 
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
             }

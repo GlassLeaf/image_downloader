@@ -6,6 +6,7 @@ import smtplib
 import threading
 from datetime import UTC, datetime
 from email.message import EmailMessage
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -329,7 +330,7 @@ def test_smtp_refusal_preserves_saved_results_and_cli_status(tmp_path, monkeypat
             config, config_root=tmp_path.resolve(), plugin_root=(tmp_path / "plugins").resolve()
         ).compose()
         record = service.registry.records["core.generic-html"]
-        service.registry.resolve = lambda *_args, **_kwargs: (record, Gallery())
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, Gallery()))
         data = io.BytesIO()
         Image.new("RGB", (2, 2), "red").save(data, "PNG")
         await service.gateway.client.aclose()

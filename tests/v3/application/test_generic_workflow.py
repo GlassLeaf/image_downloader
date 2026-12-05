@@ -5,6 +5,7 @@ import io
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -295,7 +296,7 @@ def test_non_update_plugin_returns_specific_safe_error(tmp_path, operation):
     async def scenario():
         async with compose(tmp_path) as service:
             record = service.registry.records["core.generic-html"]
-            service.registry.resolve = lambda *args, **kwargs: (record, DownloadOnly())
+            service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kwargs: (record, DownloadOnly()))
             request_type = {
                 "check_updates": UpdateCheckRequest,
                 "workflow": WorkflowRequest,

@@ -109,7 +109,7 @@ image-downloader workflow https://example.test/gallery --fallback-generic enable
 ```
 既定の`--candidate-scope updated`は、追加・変更された候補と、現在も存在する未完了候補を選びます。`--candidate-scope all`は現在のスナップショット全体を選びます。初回実行は全候補を選びます。削除候補は取得せず、再出現した候補は再度追加として扱います。比較には専用のワークフロー履歴を使い、`--refresh-update-snapshot`の履歴から独立しています。
 
-設定・プロファイル・ルート・セキュリティ、プラグイン設定・選択・フォールバック・取得方針、出力先、ディレクトリ形式、既存ファイル、画像形式・画像品質、JSON、コンソールの指定はワークフローにも適用します。既存の優先順位と排他条件、つまりORIGINAL形式と品質指定、pluginとforce-plugin、明示的なプラグイン選択と明示的なフォールバックの排他を維持します。明示的なプラグイン選択はフィードと全対象へ適用します。サイト設定はフィードに対して解決し、Cookie・接続を含めて対象間で共有します。`--yes`は受理しますが、新たな確認は追加しません。`--candidate-scope`は`workflow`の前後で受理し、`state workflow targets/set/reset`でも問い合わせ指定時に受理します。その他の操作では拒否します。更新一覧、検査、Cookie操作、`--host`、`--selection-priority`は、コマンド前に指定した場合も拒否します。
+設定・プロファイル・ルート・セキュリティ、プラグイン設定・選択・フォールバック・取得方針、出力先、ディレクトリ形式、既存ファイル、画像形式・画像品質、JSON、コンソールの指定はワークフローにも適用します。既存の優先順位と排他条件、つまりORIGINAL形式と品質指定、pluginとforce-plugin、明示的なプラグイン選択と明示的なフォールバックの排他を維持します。明示的なプラグイン選択はフィードと全対象へ適用します。サイト設定はフィードに対して解決し、Cookie・接続を含めて対象間で共有します。`--yes`は受理しますが、新たな確認は追加しません。`--candidate-scope`は`workflow`の前後で受理し、`state workflow targets/set/reset`でも問い合わせ指定時に受理します。その他の操作では拒否します。更新一覧、検査、Cookie操作、`--host`、`--allow-unsigned`は、コマンド前に指定した場合も拒否します。
 
 出力や設定を変えただけでは、完了済み候補を更新扱いにしません。新しい出力設定で再取得する場合は`all`を使ってください。`skip`でも取得・加工を先に行う点を含め、既存ファイル方針は維持します。再試行可能な失敗がある未完了URLは、初回周回後に再試行します。各再試行でフィードと対象manifestを取り直し、消えたURLを除外して、残った失敗と追加・変更URLを処理します。同じ呼び出し内では、`all`であっても変更のない成功・skip画像結果を保持します。次の呼び出しではURL単位の未完了状態と通常の既存ファイル方針を使います。
 
@@ -168,7 +168,7 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 
 `--json`は全コマンドで受理します。**受理される指定でも効果があるとは限りません**。適用できないオプションは、設定解決前に`ArgumentError`となります。オプションはコマンド前、サブコマンド間、位置引数の後に置くことができ、受理条件と診断の優先順位は同じです。完全なオプション名と文書化した別名だけを受理し、`--j`や`--list`のような省略形は拒否します。
 
-単一値のオプションは最後の指定を使います。繰り返し可能なJSON・ファイル指定は順序を保ち、すべてのファイル上書きを先に、その後でインライン指定を合成します。既定値と同じ値の明示指定も指定済みとして扱うため、`plugin list --selection-priority 0`は不正です。`--`でオプション認識を終了し、それ以降の文字列を位置引数として扱います。
+単一値のオプションは最後の指定を使います。繰り返し可能なJSON・ファイル指定は順序を保ち、すべてのファイル上書きを先に、その後でインライン指定を合成します。既定値と同じ値の明示指定も指定済みとして扱うため、`plugin list --allow-unsigned`は不正です。`--`でオプション認識を終了し、それ以降の文字列を位置引数として扱います。
 
 位置引数だけでdownloadを選ぶのは、ホストを持つ絶対HTTP(S) URLの場合だけです。明示的なdownload・inspect・workflowにも同じURL条件を適用します。その他の単語は未知のコマンドです。
 
@@ -199,13 +199,19 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 | `--inspection-data url\|http\|all` | inspect、`download URL --inspect-only` | 標準出力に含める検査情報の段階。既定値`url`。通常downloadでは拒否 |
 | `--host` | doctor、config explain | その他では拒否 |
 | `--chrome-user-data-dir ABSOLUTE_PATH` | cookie browser-import | 専用Chrome Defaultプロファイルを明示。他のCookie操作・旧形式・その他コマンドでは拒否 |
-| `--selection-priority INT` | plugin install/trust | その他では拒否 |
+| `--expected-key-id SHA256` | plugin install/trust | 初回署名付き承認・鍵変更に必要な期待fingerprint |
+| `--allow-key-change` | plugin install/trust | 新fingerprintを併記して鍵変更を承認 |
+| `--allow-downgrade` | plugin install/trust | 最高承認版を保持してdowngradeを承認 |
+| `--restore-trust` | plugin install/trust | 失効解除を明示 |
+| `--allow-unsigned` | plugin install | 配置だけを行い、承認・失効を変更しない |
+| `--content-digest SHA256` | plugin trust | 内容を固定してbypass-signature用に承認 |
+| `--forget-trust` | plugin uninstall | 信頼・失効・版履歴を明示的に削除 |
 
 `--plugin-config`は繰り返し指定できる`ID=<JSON-object>`です。`--plugin-config-file`は、絶対パスの既存の通常JSONファイルを繰り返し指定する形式で、リンクは不可です。オブジェクトは正確に`{"plugin_id": "…", "config": {…}}`の形にします。ファイルのマッピングをコマンドラインのファイル順に再帰的に合成し、その後でインラインの`--plugin-config`を出現順に再帰的に合成します。このオプションはYAMLを受け付けません。
 
 `--plugin-download-policy`は繰り返し指定できる`ID=<JSON-object>`です。`--plugin-download-policy-file`は、絶対パスの既存の通常JSONファイルを繰り返し指定する形式で、リンクは不可です。オブジェクトは正確に`{"plugin_id": "…", "download_policy": {…}}`の形にします。選択したサイトプラグインだけを対象にフィールドごとに合成し、コアが所有する`download_policy`スキーマで検証します。永続化はしません。`request_concurrency`、`chapter_concurrency`、`image_concurrency_per_chapter`、`preserve_image_start_order`は[設定](configuration.md#config-plugin-settings)を参照してください。
 
-`--plugin-verification-override`の値は`bypass-all`、`bypass-catalog`、`bypass-signature`です。一時的な上書きであり、永続設定`security.plugin_verification`の値ではありません。永続設定の選択肢は`strict`・`warn`・`off`です。`plugin list`でも、`diagnostics`のためのソース発見・検証には上書きを**適用します**。カタログの登録内容である`plugins`一覧は変更せず、永続設定・カタログも書き込みません。
+`--plugin-verification-override`は`strict`・`bypass-all`・`bypass-catalog`・`bypass-signature`を受理します。同じ四モードを共通・profileの`security.plugin_verification`に保存でき、一時指定を優先します。`warn`・`off`は受理しません。`plugin list`は静的診断へモードを適用し、正常なcatalogの登録一覧も表示します。bypass-allで不正catalogを無視した場合は警告と空の一覧を返します。list・doctorは外部コードを実行せず、永続設定やcatalogを書き換えません。
 
 プラグイン配置を使用しない操作では、設定済み`plugins.root`の実在・ディレクトリ種別・アクセス可否を検査しません。保存済み状態・履歴、Cookie、資格情報、保管庫の操作はプラグイン配置から独立しています。設定の型・絶対パスの検証と、明示した`--plugin-root`の安全性検証は維持します。`config explain`は設定値と由来を表示し、実際のプラグイン配置・検証結果は`doctor`で確認します。
 
@@ -401,14 +407,14 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 | config init | `{"created_config": string}` |
 | config profile init | `{"main_config": string, "created_main_config": boolean, "profile_config": string}` |
 | cookieの各操作 | `{"operation":"cookie", "action":"export"|"import"|"browser-import", "target":string}` |
-| plugin list | `plugin_root`, `plugins`, `diagnostics`, `catalog_warning` |
-| plugin install/trust/revoke | 通常のpinまたはcontent pinの `CatalogEntryJson` |
-| plugin uninstall | `plugin_id`, `removed_installation`, `removed_catalog` |
+| plugin list | `plugin_root`, `plugins`, `diagnostics`, `catalog_warning`, `verification_policy`, `plugin_code_executed` |
+| plugin install/trust/revoke | 通常のpinまたはcontent pinの `CatalogEntryJson`。未署名installは`id, version, approved: false` |
+| plugin uninstall | `id`, `removed_directory`, `removed_catalog_entry`。履歴削除は`--forget-trust`時だけ |
 | doctor | `healthy`, `application`, `library`, `plugin_root`, `verification`, `configuration`, `paths`, `loaded_plugins`, `plugins` |
 
 `ImageFailureJson`は、`kind`（`fetch|process|save`）、`exception`、`message`、`code`、`reason`、`output_path`、`response_url`、`http_status`、`transport`を持ちます。コア診断がある場合は`details`も持ちます。画像単位で該当しないフィールドは`null`です。saved・skippedのパスは絶対パス文字列です。失敗の`output_path`が設定済みのダウンロードルート内に由来する場合は、安全な相対パスとして表示し、ホストの絶対パスは出しません。`null`の場合もあります。
 
-通常の固定情報を持つ`CatalogEntryJson`のフィールドは`id, kind, publisher, version, public_key, key_id, manifest_digest, file_tree_sha256, selection_priority, revoked`です。内容固定の場合は`id, kind, manifest_digest, content_digest, selection_priority, revoked`だけです。`diagnostics[]`の各項目は`{name, source, loaded, detail, warning}`を持ち、コア診断がある場合は`details`も持ちます。`detail`は検証済みのコア文面から生成し、任意の外部例外本文は表示しません。`warning=true`はロード失敗を意味しません。
+`CatalogEntryJson`は[カタログ仕様](plugin-package.md#plugin-catalog)のsigned/content pinを返します。`selection_priority`はありません。`diagnostics[]`は`{name, source, loaded, detail, warning}`と、必要に応じて安全な`details`を持ちます。`loaded`は静的な受理状態で、コードのimportを意味しません。`verification_policy`は`mode, source, skipped, revocation_checked`を持ち、`plugin_code_executed`はfalseです。
 
 <a id="cli-doctor-json"></a>
 
@@ -416,7 +422,7 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 
 `configuration`は、`config_file: string|null`、`source: string`、`main_config_kind: string`、`config_root: string`、`selected_profile: string`、`target_host: string|null`、`target_has_url_path: bool`、`effective: object`、`runtime: object`、`selection: object[]`、`layers: object[]`、`origins: {dotted_key: source_label}`を正確に持ちます。`effective`は専用の固定doctorスキーマではなく、[設定スキーマ](configuration.md#config-schema)の動的なマッピングに従います。`runtime`は`application_overrides: object`、`plugin_overrides: object`、`fallback_generic: "auto"|"enabled"|"disabled"`、`plugin_verification_override: string|null`です。`layers[]`の各要素は`{role: string, path: string|null, status: string}`です。`selection[]`は`id`・`matcher`・`matched`などを含む実行時の選択診断であり、カタログ項目ではありません。
 
-`loaded_plugins[]`の各要素は、`id`、`kind`、`publisher`、`version`、`api_version`、`source`、`enabled`、`status`、`match_priority`、`capabilities`、`entry`、`config_file`、`key_id`、`manifest_digest`、`file_tree_sha256`、`verification`、`catalog`、`author_defaults`、`effective_config`を持ちます。`entry`は`{file: string, class: string}`、`catalog`は`null`または`{selection_priority, revoked, key_id, manifest_digest, file_tree_sha256}`です。最小manifestを許す検証モードでは、省略された`publisher`・`version`・`api_version`・`config_file`・`key_id`・`file_tree_sha256`は`null`、`capabilities`は空配列になります。`author_defaults`と`effective_config`は秘匿化された動的なマッピングです。`plugins[]`は`{name: string, source: string, loaded: bool, detail: string, warning: bool}`を持ち、コア診断がある場合は任意の`details`を追加します。受理前に失敗したソース単位も含みます。機密値は置換しますが、置換後の固定文字列は保証しません。`null`は明示的にnull許容としたフィールドだけに使い、処理済みエラーの未知フィールドは後述のとおり省略します。
+`loaded_plugins[]`は`id, kind, publisher, version, api_version, source, enabled, status, matches, capabilities, entry, config_file, key_id, manifest_digest, file_tree_sha256, verification, catalog, endpoints, author_defaults, effective_config`を持ちます。旧`match_priority`は表示・選択に使用しません。`status`は静的検証の状態、`matches`は`not-executed`です。`verification`は`builtin`・`verified`・`bypassed`で、bypassを署名検証成功として表示しません。catalog要約は`approval_type, revoked, key_id, manifest_digest, file_tree_sha256`です。最小manifestの省略情報とcatalog未使用はnullになり、`capabilities`は空配列になります。設定と診断は従来どおり秘匿化します。
 
 検査JSONの`inspection_data`は`url`・`http`・`all`のいずれかです。既定の`url`はmanifestの件数概要と、各要求の1始まりの`chapter_position`・`image_position`・`status`・AuthFlowとクエリとCookie jarの合成後の`effective_url`だけを含めます。実効要求の構築に失敗した場合はURLを推測しません。`http`は、返された完全な`RequestSpec`（`url`、`method`、`headers`、`cookies`、`referer`、`query`、`form`、`json`、`auth`、`retry_non_idempotent`）と`effective_request`（method、完全URL、順序・重複を保つヘッダー、実送信Cookie、Base64本文とバイト数）を追加します。`all`は、locator、referer、画像ヘッダー、保存設定、`original_filename`、メタデータを含む完全なmanifest・画像情報と、秘匿化前の`plugin_data`を追加します。作品・章・画像の構造化`plugin_data`は非空の階層だけ追加し、既存の空データでは項目を増やしません。`failed`と`partially_resolved`は、安定した`failure.code`・`failure.reason`・`failure.exception`・`failure.phase`に加え、安全な具体文の`failure.message`と任意の`failure.details`を持ちます。後者の元の要求データは`http`・`all`だけで表示します。
 

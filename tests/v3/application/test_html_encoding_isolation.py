@@ -85,7 +85,7 @@ def independent_runtime(tmp_path, monkeypatch):
         registry = compose_registry(composer)
         manifest = _builtin_manifest()
         manifest = replace(manifest, value=freeze_json({**manifest.value, "id": PLUGIN_ID}))
-        record = PluginRecord(manifest, {}, None)
+        record = PluginRecord(manifest, {}, None, builtin=True)
         registry.loader.register_class(record, IndependentPlugin)
         registry.registry = PluginRegistry({**registry.records, PLUGIN_ID: record}, catalog=registry.catalog)
         return registry
@@ -109,17 +109,28 @@ def independent_runtime(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", client)
     config_path = tmp_path / "app.yaml"
     config_path.write_text(
-        f"config_version: 2\nstorage:\n  data_root: '{tmp_path / 'data'}'\nplugins:\n  root: '{tmp_path / 'plugins'}'\n"
+        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n"
+        f"plugins:\n  root: '{tmp_path / 'plugins'}'\n"
         "logging:\n  console:\n    enabled: false\n",
         encoding="utf-8",
     )
     config = AppConfig.model_validate(
         {
+            "site_plugins": {"order": [PLUGIN_ID]},
+            "plugin_settings": {PLUGIN_ID: {"selection": {"origins": ["https://example.test"]}}},
             "storage": {"data_root": str(tmp_path / "data")},
             "plugins": {"root": str(tmp_path / "plugins")},
             "logging": {"console": {"enabled": False}},
         }
     )
+    import yaml
+
+    raw = yaml.safe_load(config_path.read_text())
+    raw["site_plugins"] = {"order": [PLUGIN_ID]}
+    config_path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    private = tmp_path / "plugin-settings" / (PLUGIN_ID + ".yaml")
+    private.parent.mkdir()
+    private.write_text("selection:\n  origins: [https://example.test]\n", encoding="utf-8")
     return config, config_path, data, calls, fetched
 
 

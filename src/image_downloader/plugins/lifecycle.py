@@ -99,8 +99,12 @@ class PluginRecord(_RecordSourceBinding):
         return self.manifest.kind
 
 
-def _record_with_settings(manifest: PluginManifest, catalog: CatalogEntry | None) -> PluginRecord:
-    settings = author_settings(manifest)
+def _record_with_settings(
+    manifest: PluginManifest,
+    catalog: CatalogEntry | None,
+    hashes: Mapping[str, str] | None = None,
+) -> PluginRecord:
+    settings = author_settings(manifest, source_hashes=hashes)
     return PluginRecord(
         manifest,
         settings["config"],
@@ -225,7 +229,7 @@ class PluginVerificationResult:
 
 
 class PluginManifestVerifier:
-    """Apply strict, warn, or off trust policy to discovered manifests."""
+    """Apply the selected verification policy without importing plugin code."""
 
     def __init__(self, plugin_root: Path, *, mode: PluginVerificationMode) -> None:
         self.plugin_root = plugin_root
@@ -239,23 +243,9 @@ class PluginManifestVerifier:
             manifest = candidate.manifest
             try:
                 pin, hashes = _verify_manifest_with_tree(manifest, catalog, mode=self.mode)
-                records.append(_bind_record_sources(_record_with_settings(manifest, pin), hashes))
+                records.append(_bind_record_sources(_record_with_settings(manifest, pin, hashes), hashes))
                 diagnostics.append(PluginDiagnostic(manifest.id, str(candidate.directory), True))
             except Exception as exc:
-                if self.mode == "warn" and isinstance(exc, PluginError):
-                    try:
-                        hashes = _verified_plugin_tree(manifest)
-                        records.append(_bind_record_sources(_record_with_settings(manifest, None), hashes))
-                        diagnostics.append(
-                            bind_plugin_diagnostic(
-                                PluginDiagnostic(manifest.id, str(candidate.directory), True, "", True),
-                                exc,
-                                manifest.id,
-                            )
-                        )
-                        continue
-                    except Exception as nested:
-                        exc = nested
                 diagnostics.append(
                     bind_plugin_diagnostic(
                         PluginDiagnostic(manifest.id, str(candidate.directory), False, ""),
@@ -279,18 +269,12 @@ class PluginManifestVerifier:
         return PluginVerificationResult(tuple(records), catalog, tuple(diagnostics))
 
     def _load_catalog(self, diagnostics: list[PluginDiagnostic]) -> PluginCatalog | None:
-        if self.mode in {"off", "bypass-all", "bypass-catalog"}:
+        if self.mode == "bypass-all":
             return None
         path = catalog_path(self.plugin_root)
         if not path.exists():
             return None
-        try:
-            return PluginCatalog.load(path)
-        except ConfigurationError as exc:
-            if self.mode == "strict":
-                raise
-            diagnostics.append(bind_plugin_diagnostic(PluginDiagnostic("catalog", str(path), True, "", True), exc))
-            return None
+        return PluginCatalog.load(path)
 
 
 class PluginRegistry:
@@ -366,8 +350,8 @@ class PluginClassLoader:
             source = record.manifest.directory / filename
             _require_regular(source, "plugin entry must be a regular non-link file")
             context = _SourceContext(record.manifest.directory, _record_source_hashes(record))
-            plugin_name = re.sub(r"[^a-zA-Z0-9_]", "_", record.id)
-            namespace = f"{_PLUGIN_MODULE_ROOT}.{plugin_name}_{record.manifest.digest[:12]}_{self._instance_token}"
+            namespace = self.planned_namespace(record)
+            assert namespace is not None
             self._install_namespace_package(namespace, record.manifest.directory)
             try:
                 _NAMESPACE_FINDER.register(namespace, context)
@@ -441,6 +425,13 @@ class PluginClassLoader:
             loaded = self._cache.get(self._key(record))
             return loaded.module_namespace if loaded else None
 
+    def planned_namespace(self, record: PluginRecord) -> str | None:
+        """Name log capture can subscribe to before a lazy import occurs."""
+        if record.builtin:
+            return None
+        plugin_name = re.sub(r"[^a-zA-Z0-9_]", "_", record.id)
+        return f"{_PLUGIN_MODULE_ROOT}.{plugin_name}_{record.manifest.digest[:12]}_{self._instance_token}"
+
     def unload(self, record: PluginRecord) -> None:
         with self._lock:
             loaded = self._cache.pop(self._key(record), None)
@@ -488,8 +479,11 @@ class PluginClassLoader:
                 {},
                 phase="plugin_import",
             )
-        value = self.construct(record)
-        self._require_matching(value, record.id)
+        return self.validate_site_instance(self.construct(record), record)
+
+    @classmethod
+    def validate_site_instance(cls, value: object, record: PluginRecord) -> SitePlugin:
+        cls._require_matching(value, record.id)
         if not is_site_plugin(value):
             raise classified(
                 PluginError("plugin class does not implement the v3 contract"),
@@ -497,8 +491,8 @@ class PluginClassLoader:
                 {},
                 phase="plugin_import",
             )
-        self._require_sync_transform(value, "transform_image")
-        self._require_save_options(value)
+        cls._require_sync_transform(value, "transform_image")
+        cls._require_save_options(value)
         return value
 
     def processor_instance(self, record: PluginRecord) -> ImageProcessor:
@@ -509,7 +503,10 @@ class PluginClassLoader:
                 {},
                 phase="plugin_import",
             )
-        value = self.construct(record)
+        return self.validate_processor_instance(self.construct(record))
+
+    @classmethod
+    def validate_processor_instance(cls, value: object) -> ImageProcessor:
         if not is_image_processor(value):
             raise classified(
                 PluginError("plugin class does not implement the v3 contract"),
@@ -517,8 +514,8 @@ class PluginClassLoader:
                 {},
                 phase="plugin_import",
             )
-        self._require_sync_transform(value, "transform")
-        self._require_save_options(value)
+        cls._require_sync_transform(value, "transform")
+        cls._require_save_options(value)
         return value
 
     @staticmethod

@@ -93,7 +93,13 @@ class ConfigArguments(ConfigurationArguments):
 class PluginArguments(ConfigurationArguments):
     command_args: tuple[str, ...]
     yes: bool = False
-    selection_priority: int = 0
+    expected_key_id: str | None = None
+    allow_key_change: bool = False
+    allow_downgrade: bool = False
+    restore_trust: bool = False
+    allow_unsigned: bool = False
+    content_digest: str | None = None
+    forget_trust: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -37,7 +38,7 @@ from image_downloader.commands.outcome import CommandOutcome
 from image_downloader.commands.state_formatting import _print_error
 from image_downloader.configuration.models import WorkflowHistory
 from image_downloader.diagnostic_rendering import concrete, error_payload
-from image_downloader.exceptions import ConfigurationError, ImageDecodeError, error_info_for
+from image_downloader.exceptions import ConfigurationError, ImageDecodeError, PluginError, error_info_for
 from image_downloader.media.image_processor import ImageProcessor
 from image_downloader.models import WorkflowResult, WorkflowRunRecord
 from image_downloader.observability.diagnostic_safety import best_effort_diagnostic
@@ -218,7 +219,9 @@ def test_path_length_advice_preserves_omission_metadata():
 
 def test_workflow_specific_message_survives_text_and_nested_json(tmp_path, capsys):
     config = tmp_path / "app.yaml"
-    config.write_text("config_version: 2\nnetwork: {request_concurrency: 0}\n", encoding="utf-8")
+    config.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 0}\n", encoding="utf-8"
+    )
     arguments = ["--config", str(config), "workflow", "https://example.test/feed", "--dry-run"]
     assert main(arguments) == 2
     text = capsys.readouterr()
@@ -234,7 +237,8 @@ def test_site_close_failure_preserves_original_and_related_error():
     async def scenario():
         factory = object.__new__(SiteOperationFactory)
         factory.logger = None
-        factory.select = lambda *args: (SimpleNamespace(id="com.example.sample"), object())
+        factory.select = AsyncMock(return_value=(SimpleNamespace(id="com.example.sample"), object()))
+        factory.registry = SimpleNamespace(release=lambda record: None, verified_record=lambda record: record)
 
         async def close():
             raise PermissionError(errno.EACCES, SECRET)
@@ -580,11 +584,16 @@ def test_real_duplicate_and_unknown_plugin_id_keep_specific_diagnostics(tmp_path
     empty = tmp_path / "empty"
     empty.mkdir()
     runtime = PluginRuntime(
-        AppConfig(plugin_settings={"com.example.absent": PluginSettings()}), empty, mode="bypass-all"
+        AppConfig(
+            site_plugins={"order": ["com.example.absent"]},
+            plugin_settings={"com.example.absent": PluginSettings(selection={"origins": ["https://example.test"]})},
+        ),
+        empty,
+        mode="bypass-all",
     )
     try:
         with pytest.raises(ConfigurationError) as caught:
-            runtime.validate_settings()
+            asyncio.run(runtime.acquire_site("https://example.test", fallback_enabled=True))
         assert "com.example.absent" in _error_payload(caught.value, operation="download")["message"]
     finally:
         runtime.close()
@@ -598,10 +607,9 @@ def test_builtin_selection_explains_policy_without_claiming_wrong_plugin_kind(tm
     runtime.register_builtin(type("BuiltinSite", (), {}))
     try:
         with pytest.raises(ConfigurationError) as caught:
-            runtime.resolve("https://example.test", fallback_enabled=True, plugin_id="core.generic-html")
+            runtime.plan_selection("https://example.test", fallback_enabled=True, plugin_id="core.generic-html")
         payload = _error_payload(caught.value, operation="download")
-        assert payload["details"]["kind"] == "plugin_builtin_unavailable"
-        assert "--fallback-generic" in payload["message"]
+        assert "builtin fallback cannot be explicitly selected" in payload["message"]
     finally:
         runtime.close()
 
@@ -614,21 +622,23 @@ def test_excluded_verified_identity_keeps_cause_but_filename_does_not(tmp_path):
 
     root = tmp_path / "plugins"
     make_plugin(root)
-    config = AppConfig(plugin_settings={"com.example.gallery": PluginSettings()})
+    config = AppConfig(
+        site_plugins={"order": ["com.example.gallery"]},
+        plugin_settings={"com.example.gallery": PluginSettings(selection={"origins": ["https://example.test"]})},
+    )
     runtime = PluginRuntime(config, root, mode="strict")  # Valid manifest, no trusted catalog entry.
     try:
-        with pytest.raises(ConfigurationError) as caught:
-            runtime.validate_settings()
+        with pytest.raises(PluginError) as caught:
+            asyncio.run(runtime.acquire_site("https://example.test", fallback_enabled=True))
         payload = _error_payload(caught.value, operation="download")
-        assert "com.example.gallery" in payload["message"]
-        assert "catalog is unavailable" in payload["details"]["related"][0]["message"]
+        assert "catalog is unavailable" in payload["message"]
     finally:
         runtime.close()
     (root / "site_plugins" / "gallery" / "manifest.json").write_text(SECRET)
     runtime = PluginRuntime(config, root, mode="bypass-all")
     try:
         with pytest.raises(ConfigurationError) as caught:
-            runtime.validate_settings()
+            asyncio.run(runtime.acquire_site("https://example.test", fallback_enabled=True))
         assert "related" not in _error_payload(caught.value, operation="download")["details"]
     finally:
         runtime.close()
@@ -641,7 +651,10 @@ def test_uninstall_rollback_failure_keeps_primary_and_recovery(tmp_path, monkeyp
 
     source = make_minimal_plugin(tmp_path / "source")
     root = tmp_path / "plugins"
-    management.install_plugin(root, source, mode="bypass-all")
+    management.install_plugin(root, source, allow_unsigned=True)
+    from image_downloader.plugins.plugin_verification import plugin_content_digest
+
+    management.trust_plugin(root, source, content_digest=plugin_content_digest(source))
     primary = OSError(errno.ENOSPC, SECRET)
 
     def failed_catalog(*args):
@@ -657,7 +670,7 @@ def test_uninstall_rollback_failure_keeps_primary_and_recovery(tmp_path, monkeyp
     monkeypatch.setattr(management, "_write_catalog_unlocked", failed_catalog)
     monkeypatch.setattr(Path, "replace", failed_restore)
     with pytest.raises(OSError) as caught:
-        management.uninstall_plugin(root, "com.example.minimal")
+        management.uninstall_plugin(root, "com.example.minimal", forget_trust=True)
     assert caught.value is primary
     payload = _error_payload(primary, operation="download")
     related = payload["details"]["related"][0]

@@ -27,7 +27,7 @@ def _service(tmp_path: Path, *plugin_ids: str) -> DownloadService:
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "image_processors": {"chain": list(plugin_ids)},
             "output": {"existing_file": "overwrite"},
             "logging": {"console": {"enabled": False}},

@@ -19,7 +19,9 @@ def write_config(path: Path, value: dict) -> None:
     email.pop("username", None)
     email.pop("credential_service", None)
     for plugin_id, settings in app.pop("plugin_settings", {}).items():
-        private = {key: item for key, item in settings.items() if key in {"enabled", "config", "download_policy"}}
+        private = {
+            key: item for key, item in settings.items() if key in {"enabled", "config", "download_policy", "selection"}
+        }
         _write(path.parent / "plugin-settings" / (plugin_id + ".yaml"), private)
         policy = {}
         connections = {
@@ -48,7 +50,7 @@ def write_config(path: Path, value: dict) -> None:
                 policy["bindings"][name] = data
         if policy:
             auth.setdefault("plugins", {})[plugin_id] = policy
-    _write(path, {"config_version": 2, **app})
+    _write(path, {"config_version": 2, "site_plugins": {"order": []}, **app})
     if auth:
         _write(path.with_name("auth.yaml"), auth)
 

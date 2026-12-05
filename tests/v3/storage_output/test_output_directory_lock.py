@@ -336,7 +336,7 @@ def test_lock_timeout_fails_entire_download_operation(tmp_path: Path) -> None:
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "output": {"lock_timeout_seconds": 0},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},

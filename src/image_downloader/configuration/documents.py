@@ -19,6 +19,7 @@ from .models import (
     AppConfig,
     AuthenticationPolicy,
     PluginDownloadPolicy,
+    PluginSelection,
     SiteAuthAccess,
     StrictModel,
     _valid_plugin_id,
@@ -93,6 +94,7 @@ class AccessPatchDocument(StrictModel):
 
 class PluginDocument(StrictModel):
     enabled: StrictBool = True
+    selection: PluginSelection = Field(default_factory=PluginSelection)
     config: Mapping[str, Any] = Field(default_factory=dict)
     download_policy: PluginDownloadPolicy = Field(default_factory=PluginDownloadPolicy)
 
@@ -176,7 +178,13 @@ def validate_document(model: type[StrictModel], raw: Mapping[str, Any]) -> dict[
         raise validation_diagnostic(exc.errors(include_input=False)[0], model=model) from exc
 
 
-def validate_app_document(raw: Mapping[str, Any], *, main: bool, role: str) -> dict[str, Any]:
+def validate_app_document(
+    raw: Mapping[str, Any],
+    *,
+    main: bool,
+    role: str,
+    require_selection_review: bool = True,
+) -> dict[str, Any]:
     data = dict(raw)
     if main:
         version = data.pop("config_version", None)
@@ -185,6 +193,17 @@ def validate_app_document(raw: Mapping[str, Any], *, main: bool, role: str) -> d
                 "config_version",
                 "configuration format 2 is required; use 'config migrate'",
                 kind="configuration_version",
+            )
+        selection = data.get("site_plugins")
+        if require_selection_review and (not isinstance(selection, Mapping) or "order" not in selection):
+            raise classified(
+                ConfigurationError(
+                    "explicit site_plugins.order is required; see docs/v3/how-to/plugin-security-migration.md"
+                ),
+                "plugin_selection_review_required",
+                {},
+                field="site_plugins.order",
+                phase="configuration",
             )
     forbidden = {"plugin_settings", "config_version"}
     if role != "app":

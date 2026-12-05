@@ -11,13 +11,13 @@ from pathlib import Path
 from packaging.version import InvalidVersion, Version
 
 from .._diagnostic import classified
-from ..exceptions import ConfigurationError
+from ..exceptions import ConfigurationError, PluginError
 from ..storage.interprocess_lock import InterProcessFileLock
 from ..storage.path_safety import existing_directory
-from .plugin_files import _require_regular, _sha256, canonical_jcs
+from .plugin_files import _require_regular, _sha256, canonical_jcs, strict_json_loads
 from .plugin_manifest import _ID, _KINDS, _SHA256, CatalogEntry
 
-_CATALOG_FIELDS = frozenset(("schema_version", "plugins"))
+_CATALOG_FIELDS = frozenset(("schema_version", "catalog_format", "plugins"))
 
 
 _CATALOG_ENTRY_FIELDS = frozenset(
@@ -30,8 +30,12 @@ _CATALOG_ENTRY_FIELDS = frozenset(
         "key_id",
         "manifest_digest",
         "file_tree_sha256",
-        "selection_priority",
         "revoked",
+        "approval_type",
+        "manifest_format",
+        "canonicalization",
+        "signature_algorithm",
+        "highest_approved_version",
     )
 )
 
@@ -42,10 +46,72 @@ _CONTENT_PINNED_CATALOG_ENTRY_FIELDS = frozenset(
         "kind",
         "manifest_digest",
         "content_digest",
-        "selection_priority",
         "revoked",
+        "approval_type",
+        "manifest_format",
+        "canonicalization",
+        "signed_history",
     )
 )
+
+
+def _parse_entry(raw: object) -> CatalogEntry:
+    if not isinstance(raw, dict):
+        raise ValueError("entry schema")
+    content = raw.get("approval_type") == "content"
+    expected = _CONTENT_PINNED_CATALOG_ENTRY_FIELDS if content else _CATALOG_ENTRY_FIELDS
+    if set(raw) != expected or raw["kind"] not in _KINDS or not isinstance(raw["revoked"], bool):
+        raise ValueError("entry schema")
+    if not isinstance(raw["id"], str) or not _ID.fullmatch(raw["id"]):
+        raise ValueError("entry identity")
+    form = raw["manifest_format"]
+    allowed = {"legacy-relaxed", "jcs-detached"} if content else {"legacy", "jcs-detached"}
+    if form not in allowed or raw["canonicalization"] != ("rfc8785" if form == "jcs-detached" else "legacy-json-v1"):
+        raise ValueError("entry format")
+    hashes = ("manifest_digest", "content_digest" if content else "file_tree_sha256")
+    if any(not isinstance(raw[key], str) or not _SHA256.fullmatch(raw[key]) for key in hashes):
+        raise ValueError("entry digest")
+    common = {
+        "id": raw["id"],
+        "kind": raw["kind"],
+        "manifest_digest": raw["manifest_digest"],
+        "revoked": raw["revoked"],
+        "approval_type": raw["approval_type"],
+        "manifest_format": form,
+        "canonicalization": raw["canonicalization"],
+    }
+    if content:
+        history = raw["signed_history"]
+        if history is not None:
+            if not isinstance(history, dict) or history.get("approval_type") != "signed":
+                raise ValueError("signed history")
+            previous = _parse_entry(history)
+            if (previous.id, previous.kind) != (raw["id"], raw["kind"]):
+                raise ValueError("signed history identity")
+        return CatalogEntry(
+            **common, content_digest=raw["content_digest"], signature_algorithm=None, signed_history=history
+        )
+    if raw["approval_type"] != "signed" or raw["signature_algorithm"] != "ed25519":
+        raise ValueError("signature algorithm")
+    publisher = raw["publisher"]
+    if not isinstance(publisher, str) or not _ID.fullmatch(publisher) or not raw["id"].startswith(publisher + "."):
+        raise ValueError("publisher")
+    if not isinstance(raw["version"], str) or not isinstance(raw["highest_approved_version"], str):
+        raise ValueError("version")
+    if Version(raw["highest_approved_version"]) < Version(raw["version"]):
+        raise ValueError("approval version history")
+    public = base64.b64decode(raw["public_key"], validate=True)
+    if len(public) != 32 or _sha256(public) != raw["key_id"]:
+        raise ValueError("signer")
+    return CatalogEntry(
+        **common,
+        publisher=publisher,
+        version=raw["version"],
+        public_key=raw["public_key"],
+        key_id=raw["key_id"],
+        file_tree_sha256=raw["file_tree_sha256"],
+        highest_approved_version=raw["highest_approved_version"],
+    )
 
 
 class PluginCatalog:
@@ -63,79 +129,29 @@ class PluginCatalog:
     def load(cls, path: Path) -> PluginCatalog:
         try:
             _require_regular(path, "plugin catalog must be a regular non-link file")
-            value = json.loads(path.read_text(encoding="utf-8"))
+            value = strict_json_loads(path.read_text(encoding="utf-8"))
+            if isinstance(value, dict) and value.get("catalog_format") is None:
+                raise classified(
+                    ConfigurationError(
+                        "legacy plugin catalog requires manual migration; "
+                        "see docs/v3/how-to/plugin-security-migration.md"
+                    ),
+                    "plugin_policy_030ba08d50a0",
+                    {},
+                    phase="plugin_policy",
+                )
             if (
                 not isinstance(value, dict)
                 or set(value) != _CATALOG_FIELDS
+                or type(value["schema_version"]) is not int
                 or value["schema_version"] != 1
+                or value["catalog_format"] != "trust-pins"
                 or not isinstance(value["plugins"], list)
             ):
-                raise classified(ValueError("schema"), "core_constraint_cc89be799d25", phase="plugins")
-            entries: list[CatalogEntry] = []
-            for raw in value["plugins"]:
-                if not isinstance(raw, dict):
-                    raise classified(ValueError("entry schema"), "core_constraint_9a1a332d8c87", phase="plugins")
-                if set(raw) == _CONTENT_PINNED_CATALOG_ENTRY_FIELDS:
-                    kind = raw["kind"]
-                    if (
-                        kind not in _KINDS
-                        or not _ID.fullmatch(str(raw["id"]))
-                        or not all(_SHA256.fullmatch(str(raw[name])) for name in ("manifest_digest", "content_digest"))
-                        or type(raw["selection_priority"]) is not int
-                        or not isinstance(raw["revoked"], bool)
-                    ):
-                        raise classified(
-                            ValueError("content-pinned entry values"), "core_constraint_4aee9ff85d92", phase="plugins"
-                        )
-                    entries.append(
-                        CatalogEntry(
-                            str(raw["id"]),
-                            kind,
-                            str(raw["manifest_digest"]),
-                            raw["selection_priority"],
-                            raw["revoked"],
-                            content_digest=str(raw["content_digest"]),
-                        )
-                    )
-                    continue
-                if set(raw) != _CATALOG_ENTRY_FIELDS:
-                    raise classified(ValueError("entry schema"), "core_constraint_9a1a332d8c87", phase="plugins")
-                kind = raw["kind"]
-                if (
-                    kind not in _KINDS
-                    or not _ID.fullmatch(str(raw["id"]))
-                    or not _ID.fullmatch(str(raw["publisher"]))
-                    or not str(raw["id"]).startswith(str(raw["publisher"]) + ".")
-                ):
-                    raise classified(ValueError("identity"), "core_constraint_ee6b48e7a50e", phase="plugins")
-                Version(str(raw["version"]))
-                if not all(
-                    _SHA256.fullmatch(str(raw[name])) for name in ("key_id", "manifest_digest", "file_tree_sha256")
-                ):
-                    raise classified(ValueError("hash"), "core_constraint_fa1ee6446e47", phase="plugins")
-                public = base64.b64decode(str(raw["public_key"]), validate=True)
-                if (
-                    len(public) != 32
-                    or _sha256(public) != raw["key_id"]
-                    or type(raw["selection_priority"]) is not int
-                    or not isinstance(raw["revoked"], bool)
-                ):
-                    raise classified(ValueError("entry values"), "core_constraint_fa0e96e10e52", phase="plugins")
-                entries.append(
-                    CatalogEntry(
-                        str(raw["id"]),
-                        kind,
-                        str(raw["manifest_digest"]),
-                        raw["selection_priority"],
-                        raw["revoked"],
-                        str(raw["publisher"]),
-                        str(raw["version"]),
-                        str(raw["public_key"]),
-                        str(raw["key_id"]),
-                        str(raw["file_tree_sha256"]),
-                    )
-                )
+                raise ValueError("catalog schema/format")
+            entries = [_parse_entry(raw) for raw in value["plugins"]]
         except (
+            PluginError,
             OSError,
             UnicodeDecodeError,
             TypeError,
@@ -144,6 +160,8 @@ class PluginCatalog:
             json.JSONDecodeError,
             InvalidVersion,
         ) as exc:
+            if isinstance(exc, ConfigurationError):
+                raise
             raise classified(
                 ConfigurationError("plugin catalog is invalid"),
                 "core_plugin_catalog_is_invalid_3f3f5f5b",
@@ -180,7 +198,10 @@ def _write_catalog_unlocked(plugin_root: Path, catalog: PluginCatalog) -> None:
     payload = canonical_jcs(
         {
             "schema_version": 1,
-            "plugins": [entry.as_json() for entry in sorted(catalog.entries, key=lambda item: item.id)],
+            "catalog_format": "trust-pins",
+            "plugins": [
+                _parse_entry(entry.as_json()).as_json() for entry in sorted(catalog.entries, key=lambda item: item.id)
+            ],
         }
     )
     descriptor, temporary = tempfile.mkstemp(prefix=".catalog-", suffix=".json", dir=plugin_root)

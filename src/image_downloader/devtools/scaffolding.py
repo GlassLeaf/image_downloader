@@ -217,6 +217,7 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
     if site:
         author += "# authentication: {}  # 作者の認証確認方針。利用者の許可ではない\n# endpoints: {}\n"
     app = "# 設定形式v2。config_versionはメイン設定だけに記述する。\nconfig_version: 2\n"
+    app += f"site_plugins:\n  order: [{plugin_id if site else ''}]\n"
     app += "# storage: {data_root: null}  # nullはOS標準。指定するなら絶対パス\n"
     app += "# plugins: {root: null}      # 通常利用はインストール後に使用\n"
     app += "# media: {transform_workers: 2}  # 全体の同期変換スレッド数\n"
@@ -227,7 +228,14 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
     private = "# 利用者用。ファイル名のIDをmanifestと一致させる。\n# enabled: true\n# config: {}\n"
     if site:
         private += "# download_policy: {request_concurrency: 2, preserve_image_start_order: false}\n"
-    private += "# 認証・接続方針はauth.yamlへ。作者既定値のうち必要な値だけを上書き。\n{}\n"
+    private += "# 認証・接続方針はauth.yamlへ。作者既定値のうち必要な値だけを上書き。\n"
+    if site:
+        from urllib.parse import urlsplit
+
+        target = urlsplit(spec.get("sample_url", "https://example.test/"))
+        private += f"selection:\n  origins: [{target.scheme}://{target.netloc}]\n"
+    else:
+        private += "{}\n"
     auth = "# 利用者の認証方針。秘密値ではなく保管庫の参照名だけを書く。\n"
     if site:
         auth += (
@@ -259,7 +267,6 @@ def render_project(spec: dict[str, Any], signatures: dict[str, str], png: bytes)
         "version": spec.get("version", "0.1.0"),
         "kind": kind,
         "capabilities": [],
-        "match_priority": spec.get("match_priority", 0),
         "entry": {"file": "plugin.py", "class": spec["class"]},
         "config_file": "plugin.yaml",
     }

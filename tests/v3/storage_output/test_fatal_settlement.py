@@ -53,7 +53,7 @@ PROBE = textwrap.dedent(
                 config = AppConfig.model_validate({
                     "storage": {"data_root": str(root / "data")},
                     "plugins": {"root": str(root / "plugins")},
-                    "security": {"plugin_verification": "off"},
+                    "security": {"plugin_verification": "bypass-all"},
                     "logging": {"console": {"enabled": False}},
                 })
                 service = RuntimeComposer(config, config_root=root, plugin_root=root / "plugins").compose()

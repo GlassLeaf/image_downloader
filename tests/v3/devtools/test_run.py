@@ -26,6 +26,7 @@ from image_downloader.devtools.run_worker import RunLogHandler, RunOutput, execu
 from image_downloader.devtools.signing import sign
 from image_downloader.devtools.transport import TraceTransport
 from image_downloader.observability.log_sinks import DebugFileSink
+from image_downloader.plugins.plugin_manifest import read_manifest
 from image_downloader.transport.gateway import RequestGateway
 
 URL = "https://example.test/feed"
@@ -75,7 +76,11 @@ def project(tmp_path):
     project = tmp_path / "project with spaces"
     (project / "conf").mkdir(parents=True)
     (project / "plugin-dev.yaml").write_text(yaml.safe_dump({"target": str(source), "app_config": "conf/app.yaml"}))
-    (project / "conf/app.yaml").write_text("config_version: 2\nnetwork:\n  global_request_interval_seconds: 0\n")
+    (project / "conf/app.yaml").write_text(
+        "config_version: 2\nsite_plugins:\n  order: [com.example.gallery]\n"
+        "network:\n  global_request_interval_seconds: 0\n"
+    )
+    routing_config(project / "conf/app.yaml", preserve=True)
     (project / "image.png").write_bytes(PNG)
     (project / "fixture.yaml").write_text(
         yaml.safe_dump(
@@ -93,6 +98,17 @@ def project(tmp_path):
         encoding="utf-8",
     )
     return project, source
+
+
+def routing_config(path, preserve=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not preserve:
+        path.write_text("config_version: 2\nsite_plugins:\n  order: [com.example.gallery]\n")
+    settings = path.parent / "plugin-settings"
+    settings.mkdir(exist_ok=True)
+    (settings / "com.example.gallery.yaml").write_text(
+        "selection:\n  origins: [https://example.test]\n", encoding="utf-8"
+    )
 
 
 def invoke(project, capfd, argv, *, options=()):
@@ -119,7 +135,7 @@ def test_missing_sources_warns_without_changing_normal_outcome(tmp_path, capfd, 
     if layout == "configured":
         (directory / "plugin-dev.yaml").write_text(yaml.safe_dump({"target": target}))
     config = directory / "app.yaml"
-    config.write_text("config_version: 2\n")
+    config.write_text("config_version: 2\nsite_plugins:\n  order: []\n")
     args = [
         "doctor",
         "--host",
@@ -142,7 +158,14 @@ def test_missing_sources_warns_without_changing_normal_outcome(tmp_path, capfd, 
     if status == 0:
         selection = payload["execution"]["result"]["configuration"]["selection"]
         assert selection == ordinary["execution"]["result"]["configuration"]["selection"]
-        assert selection == [{"id": "core.generic-html", "matcher": "builtin", "matched": True}]
+        assert selection == [
+            {
+                "id": "core.generic-html",
+                "origin": "https://example.test:443",
+                "reason": "no-scoped-candidate",
+                "matches": "not-executed",
+            }
+        ]
     else:
         assert payload["execution"]["error"] == ordinary["execution"]["error"]
     events = run_events(directory)
@@ -162,6 +185,7 @@ def test_missing_sources_warns_without_changing_normal_outcome(tmp_path, capfd, 
 
 
 def test_missing_sources_warning_precedes_installed_plugin_selection(tmp_path, capfd):
+    routing_config(tmp_path / "conf/app.yaml")
     make_plugin(tmp_path / ".plugin-dev/env/plugins", runnable=True, update_provider=True)
     args = ["download", URL, "--refresh-update-snapshot", "--plugin-verification-override", "bypass-all"]
     status, payload, stderr = invoke(tmp_path, capfd, args)
@@ -181,6 +205,7 @@ def test_available_source_suppresses_missing_target_warning(tmp_path, capfd, loc
     source = make_plugin(tmp_path / "sources")
     directory = tmp_path / "project"
     directory.mkdir()
+    routing_config(directory / "conf/app.yaml")
     options = []
     if location == "default":
         source.rename(directory / "plugin")
@@ -202,13 +227,20 @@ def test_registered_source_is_not_reported_as_missing(project, capfd, reason):
     url = "https://other.test/" if reason == "unmatched" else URL
     if reason == "disabled":
         settings = directory / "conf/plugin-settings"
-        settings.mkdir()
-        (settings / "com.example.gallery.yaml").write_text("enabled: false\n")
+        settings.mkdir(exist_ok=True)
+        (settings / "com.example.gallery.yaml").write_text(
+            "enabled: false\nselection:\n  origins: [https://example.test]\n"
+        )
     elif reason == "import-failed":
         (source / "entry.source").write_text("raise RuntimeError('source import failed')\n")
     status, payload, stderr = invoke(directory, capfd, ["doctor", "--host", url])
-    assert (status != 0) == (reason == "import-failed")
-    assert payload["execution"]["result"]["configuration"]["selection"][-1]["id"] == "core.generic-html"
+    assert status == 0
+    result = payload["execution"]["result"]
+    assert result["plugin_code_executed"] is False
+    assert result["verification_policy"]["editable_sources"] == ["com.example.gallery"]
+    assert result["verification_policy"]["development_skipped"] == ["signature", "tree", "approval-pin", "revocation"]
+    expected = "com.example.gallery" if reason == "import-failed" else "core.generic-html"
+    assert payload["execution"]["result"]["configuration"]["selection"][-1]["id"] == expected
     assert MISSING_SOURCES not in stderr
     events = run_events(directory)
     assert not any(event["event"] == MISSING_SOURCES for event in events)
@@ -371,7 +403,12 @@ def test_management_does_not_import_source_and_honors_explicit_paths(tmp_path, c
     custom_data, custom_plugins = tmp_path / "custom-data", tmp_path / "custom-plugins"
     custom.write_text(
         yaml.safe_dump(
-            {"config_version": 2, "storage": {"data_root": str(custom_data)}, "plugins": {"root": str(custom_plugins)}}
+            {
+                "config_version": 2,
+                "site_plugins": {"order": []},
+                "storage": {"data_root": str(custom_data)},
+                "plugins": {"root": str(custom_plugins)},
+            }
         )
     )
     status, payload, _ = invoke(tmp_path, capfd, ["config", "explain", "--config", str(custom)])
@@ -405,7 +442,15 @@ def test_stdin_is_inherited_for_credentials(tmp_path):
 
 def test_installed_catalog_and_source_overlay_are_separate(project, capfd):
     directory, source = project
-    assert invoke(directory, capfd, ["plugin", "install", str(source), "--yes"], options=["--installed-only"])[0] == 0
+    assert (
+        invoke(
+            directory,
+            capfd,
+            ["plugin", "install", str(source), "--expected-key-id", read_manifest(source).key_id, "--yes"],
+            options=["--installed-only"],
+        )[0]
+        == 0
+    )
     assert invoke(directory, capfd, ["doctor"], options=["--installed-only"])[0] == 0
     installed = next((directory / ".plugin-dev/env/plugins").rglob("entry.source"))
     installed.write_text(installed.read_text(encoding="utf-8") + "\n# modified after signing\n", encoding="utf-8")
@@ -512,7 +557,15 @@ def test_context_restores_defaults_and_notification_policy(tmp_path):
 def test_installed_execution_matches_ordinary_cli(project, capfd):
     directory, _ = project
     source = Path(yaml.safe_load((directory / "plugin-dev.yaml").read_text())["target"])
-    assert invoke(directory, capfd, ["plugin", "install", str(source), "--yes"], options=["--installed-only"])[0] == 0
+    assert (
+        invoke(
+            directory,
+            capfd,
+            ["plugin", "install", str(source), "--expected-key-id", read_manifest(source).key_id, "--yes"],
+            options=["--installed-only"],
+        )[0]
+        == 0
+    )
     shared = ["--config", str(directory / "conf/app.yaml"), "--plugin-root", str(directory / ".plugin-dev/env/plugins")]
     operation = ["download", URL, "--refresh-update-snapshot", "--json"]
     status = _main([*operation, *shared, "--data-root", str(directory / "ordinary-data")])

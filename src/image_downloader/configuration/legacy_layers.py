@@ -30,7 +30,7 @@ from .models import AppConfig
 from .paths import default_data_root, default_plugin_root
 from .yaml_input import DuplicateYamlKeyError, safe_load_unique
 
-DEFAULT_CONFIG = AppConfig.model_validate(
+DEFAULT_CONFIG = LegacyAppConfig.model_validate(
     yaml.safe_load(Path(__file__).with_name("legacy-defaults.yaml").read_text(encoding="utf-8"))
 )
 

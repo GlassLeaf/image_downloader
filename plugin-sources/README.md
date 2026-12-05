@@ -2,14 +2,22 @@
 
 # ローカルプラグインのソース
 
+現在の本体は、ユーザーの`site_plugins.order`と各IDの`selection.origins`で選択します。
+初回の署名付きinstall・trustには、信頼できる別経路で確認した`--expected-key-id SHA256`が必要です。
+`--yes`や実行時bypassでは承認を代用できません。既存の署名付きパッケージは編集・再署名せず、
+設定とcatalogを[手動移行ガイド](../docs/v3/how-to/plugin-security-migration.md)に沿って転記できます。
+
 保存クレデンシャルの参照、追加ファイル、追加origin認証、画像ごとの保存指定、設定付き選択、短命URL、workflowをローカルで試す例は、
 [機能ラボ](../examples/plugin-v3-feature-lab/README.md)にあります。実ブラウザCookieはAI・CIから分離した[手動試験](../manual-tests/browser-cookies/README.md)で扱います。
 
-ここには、ローカルプラグインAPI v3の署名済みソース一式があります。実行時の配置先は`.runtime/config/app.yaml`で設定します。実行時のルートへファイルを手動でコピーしないでください。変更したプラグインを再署名してから`image-downloader plugin install`を使うことで、カタログのpinも原子的に更新できます。
+ここには、ローカルプラグインAPI v3の署名済みソース一式があります。実行時の配置先は`.runtime/config/app.yaml`で設定します。通常の更新では実行時のルートへ個別ファイルを手動でコピーしないでください。環境移行時の一式コピーは手動移行ガイドに従います。変更したプラグインを再署名してから`image-downloader plugin install`を使うことで、カタログのpinも原子的に更新できます。
 
 同梱の各プラグインは、付属の署名ツールへの入力に`plugin-metadata.json`を使います。実行時には読みません。署名ツールが、生成した鍵・ファイルツリー・署名のフィールドとともに`manifest.json`へ反映します。メタデータ、入口のソース、作者既定値のYAML、補助モジュールを変更してから署名ツールを再実行し、生成済みのmanifestは直接編集しないでください。正確なスキーマ、実行時には任意であること、ファイルツリーの規則は[プラグインパッケージリファレンス](../docs/v3/reference/plugin-package.md#plugin-package)に記載しています。
 これらのソースで独自に定義したPythonの関数・メソッドには、すべて型注釈があります。実装したい処理パターンに合うプラグインを、入出力の例として参照してください。同梱した第三者のコードは、この保証の対象外です。フックの意味、検証、ライフサイクル、例外の扱いは[プラグインフックリファレンス](../docs/v3/reference/plugin-hooks.md)に記載しています。
 付属の署名ツールは`site_plugin`と`image_processor_plugin`の両方に対応し、各プラグインのメタデータで種別を選びます。
+
+以下の署名例は変更したパッケージを配布する場合の操作です。`plugin-metadata.json`の版を進めてから署名し、
+`$expectedKeyId`には別経路で確認した署名鍵のfingerprintを設定します。未変更の旧署名を利用する移行では再署名を省略します。
 
 ```powershell
 python tools/sign_local_site_plugin.py `
@@ -18,10 +26,10 @@ python tools/sign_local_site_plugin.py `
 
 $env:PYTHONPATH = 'src'
 python -m image_downloader plugin install "${PWD}/plugin-sources/generic-css-selector" `
-  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --yes
+  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --expected-key-id $expectedKeyId --yes
 ```
 
-`local.image-downloader.generic-css-selector`は既定で有効です。永続設定の`plugin_settings`、または実行ごとの上書きでCSSセレクターを指定できます。
+`local.image-downloader.generic-css-selector`の`enabled`は既定でtrueですが、自動選択にはorderへの登録とorigin設定が必要です。永続設定の`plugin_settings`、または実行ごとの上書きでCSSセレクターを指定できます。
 
 ```powershell
 image-downloader URL --plugin-config 'local.image-downloader.generic-css-selector={"selector":".viewer > img[src]"}'
@@ -42,9 +50,9 @@ python tools/sign_local_site_plugin.py `
 
 $env:PYTHONPATH = 'src'
 python -m image_downloader plugin install "${PWD}/plugin-sources/artifact-history-processor" `
-  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --yes
+  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --expected-key-id $expectedKeyId --yes
 python -m image_downloader plugin install "${PWD}/plugin-sources/resize-processor" `
-  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --yes
+  --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --expected-key-id $expectedKeyId --yes
 ```
 
 片方または両方を、アプリケーションのYAMLで明示的に有効にします。
@@ -89,7 +97,7 @@ $env:PYTHONPATH = 'src'
 $units = 'chaptered-catalog','public-gallery','cursor-api-gallery','csrf-login-gallery','oauth-media-api','signed-cdn-gallery'
 foreach ($unit in $units) {
     python -m image_downloader plugin install "${PWD}/plugin-sources/$unit" `
-      --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --yes
+      --config "${PWD}/.runtime/config/app.yaml" --plugin-root "${PWD}/.runtime/plugin-root" --expected-key-id $expectedKeyId --yes
 }
 ```
 

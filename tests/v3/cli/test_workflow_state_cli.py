@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -17,7 +18,10 @@ URL = "https://example.test/feed?token=secret"
 def configuration(tmp_path):
     config_path = tmp_path / "app.yaml"
     config = AppConfig.model_validate({"storage": {"data_root": str(tmp_path / "data")}})
-    config_path.write_text(f"config_version: 2\nstorage:\n  data_root: '{tmp_path / 'data'}'\n", encoding="utf-8")
+    config_path.write_text(
+        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
+        encoding="utf-8",
+    )
     return config_path, config
 
 
@@ -125,7 +129,7 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
         service = RuntimeComposer(config, **kwargs).compose()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(check_updates=check, auth_flow=lambda context: None, cleanup_after_use=lambda: None)
-        service.registry.resolve = lambda *args, **kwargs: (record, plugin)
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kwargs: (record, plugin))
         original_close = service.close
 
         async def close():

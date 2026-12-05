@@ -30,7 +30,8 @@ $config = Join-Path $work 'app.yaml'
 image-downloader doctor --config $config --json
 ```
 
-`prepare`は作業先にsources・plugins・設定を作り、署名なしのコピーをinstallします。生成する設定は`security.plugin_verification: off`です。
+`prepare`は作業先にsources・plugins・設定を作り、署名なしのコピーをinstallします。生成する設定は`security.plugin_verification: bypass-all`です。
+ラボでは全例のoriginが重なるため、`site_plugins.order: []`とし、各操作で`--plugin`を明示します。
 普段の設定には適用しないでください。サーバーは127.0.0.1の2ポートだけで待ち受けます。再起動でポートが変わるので、新しい作業先で準備し直してください。
 HTTPプロキシ環境変数が設定されている端末では、上記のNO_PROXYもCLIを実行するターミナルへ設定します。
 実機試験用ランナーの確認HTTPは環境プロキシを使わない別経路です。
@@ -40,6 +41,7 @@ HTTPプロキシ環境変数が設定されている端末では、上記のNO_P
 同梱の秘密鍵はありません。署名や鍵作成は自動実行しません。作業用コピーを署名してから再installします。
 
 ```powershell
+# 配布者の鍵fingerprintを別経路で確認し、$expectedKeyIdへ設定する。
 $key = 'C:\secure\feature-lab-signing.pem'
 # 初回だけ --create-key を付ける。既存鍵を使う場合は省略する。
 python tools/sign_local_site_plugin.py --key $key --create-key (Join-Path $work 'sources/additional-files')
@@ -47,7 +49,7 @@ $units = 'credential-gallery','cookie-gallery','origin-auth-gallery','output-gal
 foreach ($unit in $units) {
     python tools/sign_local_site_plugin.py --key $key (Join-Path $work "sources/$unit")
 }
-python examples/plugin-v3-feature-lab/lab.py install --work-dir $work --strict
+python examples/plugin-v3-feature-lab/lab.py install --work-dir $work --strict --expected-key-id $expectedKeyId
 image-downloader doctor --config $config --json
 ```
 
@@ -70,8 +72,8 @@ image-downloader doctor --config $config --json
 ### 追加ファイル
 
 ```powershell
-image-downloader download "$origin/samples/additional-files/work" --config $config --json
-image-downloader download "$origin/samples/additional-files/work" --config $config --json
+image-downloader download "$origin/samples/additional-files/work" --config $config --json --plugin local.image-downloader.lab-additional-files
+image-downloader download "$origin/samples/additional-files/work" --config $config --json --plugin local.image-downloader.lab-additional-files
 ```
 
 最初はsaved、再実行はskippedです。章内の`metadata`には全段階の公開情報を保存します。
@@ -85,8 +87,8 @@ image-downloader download "$origin/samples/additional-files/work" --config $conf
 ```powershell
 python examples/plugin-v3-feature-lab/lab.py credentials-set --work-dir $work
 # 非表示入力には架空の値 lab-token を入力する。
-image-downloader download "$origin/samples/credential-gallery/work" --config $config --json
-image-downloader download "$origin/samples/origin-auth-gallery/work" --config $config --json
+image-downloader download "$origin/samples/credential-gallery/work" --config $config --json --plugin local.image-downloader.lab-credential-gallery
+image-downloader download "$origin/samples/origin-auth-gallery/work" --config $config --json --plugin local.image-downloader.lab-origin-auth-gallery
 python examples/plugin-v3-feature-lab/lab.py credentials-delete --work-dir $work
 ```
 
@@ -118,8 +120,8 @@ profile・Cookie DB・Local State・暗号鍵・実行結果を、この作業�
 ### 追加origin・出力・設定付き選択
 
 ```powershell
-image-downloader download "$origin/samples/output-gallery/work" --config (Join-Path $work 'output.yaml') --json
-image-downloader download "$origin/samples/output-gallery/work" --config (Join-Path $work 'output.yaml') --image-format PNG --existing-file overwrite --json
+image-downloader download "$origin/samples/output-gallery/work" --config (Join-Path $work 'output.yaml') --json --plugin local.image-downloader.lab-output-gallery
+image-downloader download "$origin/samples/output-gallery/work" --config (Join-Path $work 'output.yaml') --image-format PNG --existing-file overwrite --json --plugin local.image-downloader.lab-output-gallery
 image-downloader doctor --config $config --host "$origin/samples/configured-host-gallery/work" --fallback-generic enabled --json
 image-downloader doctor --config $config --host 'http://127.0.0.1:1/samples/configured-host-gallery/work' --fallback-generic enabled --json
 ```
@@ -135,8 +137,8 @@ doctorのselectionで対象IDのmatchedを比較します。終了コードは�
 ### 短命URLとworkflow
 
 ```powershell
-image-downloader workflow "$origin/samples/short-lived-gallery/feed" --config $config --dry-run --json
-image-downloader workflow "$origin/samples/short-lived-gallery/feed" --config $config --workflow-retries 1 --workflow-retry-delay 0 --json
+image-downloader workflow "$origin/samples/short-lived-gallery/feed" --config $config --dry-run --json --plugin local.image-downloader.lab-short-lived-gallery
+image-downloader workflow "$origin/samples/short-lived-gallery/feed" --config $config --workflow-retries 1 --workflow-retry-delay 0 --json --plugin local.image-downloader.lab-short-lived-gallery
 image-downloader state workflow history --config $config --json
 image-downloader state workflow list --config $config --json
 ```

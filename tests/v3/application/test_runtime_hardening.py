@@ -8,6 +8,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -357,7 +358,7 @@ def test_complete_builtin_download_exercises_streaming_pipeline_and_skip(tmp_pat
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "output": {"existing_file": "skip"},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},
@@ -427,7 +428,7 @@ def test_update_snapshots_report_added_changed_and_removed_entries(tmp_path: Pat
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},
             }
@@ -435,7 +436,7 @@ def test_update_snapshots_report_added_changed_and_removed_entries(tmp_path: Pat
         service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=plugin_root).compose()
         record = service.registry.records["core.generic-html"]
         plugin = UpdatePlugin()
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         observed: list[EventName] = []
         for event in (EventName.UPDATE_CHECK_STARTED, EventName.UPDATED_URL_FOUND, EventName.UPDATE_CHECK_FINISHED):
             service.events.on(event, lambda _payload, event=event: observed.append(event))
@@ -598,13 +599,13 @@ def test_download_service_creates_a_distinct_request_session_for_each_operation(
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
             }
         )
         service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=plugin_root).compose()
         try:
-            first = build_site(service, "https://example.test/first")
-            second = build_site(service, "https://example.test/second")
+            first = await build_site(service, "https://example.test/first")
+            second = await build_site(service, "https://example.test/second")
             assert first.gateway is not second.gateway
             assert first.context.requests is not second.context.requests
             assert first.gateway._shared is service.gateway
@@ -625,7 +626,7 @@ def test_close_releases_gateway_and_logger_when_cookie_delta_persistence_fails(
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
             }
         )
         service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=plugin_root).compose()

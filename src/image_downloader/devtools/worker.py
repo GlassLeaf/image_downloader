@@ -51,7 +51,9 @@ async def dispatch(session: DevelopmentSession, request: dict[str, Any]) -> Any:
 
 async def run(options: dict[str, Any], channel: TextIO, diagnostics: TextIO) -> None:
     output = RawOutput(
-        Path(options["run_directory"]), binary=options.get("binary", "file"), stream=diagnostics,
+        Path(options["run_directory"]),
+        binary=options.get("binary", "file"),
+        stream=diagnostics,
         policy=DisplayPolicy.from_options(options),
     )
     handler = RawLogHandler(output)

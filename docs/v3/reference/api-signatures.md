@@ -23,26 +23,26 @@
 
 | 呼び出し可能なAPI | シグネチャ |
 | --- | --- |
-| `validate_config` <!-- api-contract: image_downloader.config.validate_config --> | `validate_config(value: Mapping[str, Any] | AppConfig) -> AppConfig` |
-| `deep_merge` <!-- api-contract: image_downloader.config.deep_merge --> | `deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any]` |
-| `load_yaml` <!-- api-contract: image_downloader.config.load_yaml --> | `load_yaml(path: Path, *, required: bool = False, config_root: Path | None = None) -> dict[str, Any]` |
-| `normalize_host` <!-- api-contract: image_downloader.config.normalize_host --> | `normalize_host(host: str) -> tuple[str, bool]` |
-| `registrable_domain` <!-- api-contract: image_downloader.config.registrable_domain --> | `registrable_domain(host: str) -> str` |
-| `site_file_name` <!-- api-contract: image_downloader.config.site_file_name --> | `site_file_name(host: str) -> str` |
-| `load_application_config` <!-- api-contract: image_downloader.config.load_application_config --> | `load_application_config(path: Path, profile: str | None = None, site: str | None = None, *, require_config: bool = False, runtime_override: Mapping[str, Any] | None = None, rewrite_user_layers: bool = False) -> AppConfig` |
-| `resolve_application_config` <!-- api-contract: image_downloader.config.resolve_application_config --> | `resolve_application_config(path: Path | None, profile: str | None = None, site: str | None = None, *, require_config: bool = False, runtime_override: Mapping[str, Any] | None = None, source: Literal["defaults", "user", "explicit"] | None = None, rewrite_user_layers: bool = False) -> ResolvedApplicationConfig` |
-| `apply_overrides` <!-- api-contract: image_downloader.config.apply_overrides --> | `apply_overrides(config: AppConfig, override: Mapping[str, Any]) -> AppConfig` |
-| `resolve_paths` <!-- api-contract: image_downloader.config.resolve_paths --> | `resolve_paths(config: AppConfig) -> Mapping[str, Path]` |
-| `plugin_root` <!-- api-contract: image_downloader.config.plugin_root --> | `plugin_root(config: AppConfig) -> Path` |
-| `default_user_config_path` <!-- api-contract: image_downloader.config.default_user_config_path --> | `default_user_config_path() -> Path` |
-| `default_data_root` <!-- api-contract: image_downloader.config.default_data_root --> | `default_data_root() -> Path` |
-| `default_plugin_root` <!-- api-contract: image_downloader.config.default_plugin_root --> | `default_plugin_root() -> Path` |
-| `build_parser` <!-- api-contract: image_downloader.cli.build_parser --> | `build_parser() -> argparse.ArgumentParser` |
-| `run` <!-- api-contract: image_downloader.cli.run --> | `async run(args: argparse.Namespace) -> int` |
-| `doctor` <!-- api-contract: image_downloader.cli.doctor --> | `async doctor(args: argparse.Namespace, *, raise_errors: bool = False) -> int` |
-| `config_command` <!-- api-contract: image_downloader.cli.config_command --> | `config_command(args: argparse.Namespace) -> int` |
-| `plugin_command` <!-- api-contract: image_downloader.cli.plugin_command --> | `plugin_command(args: argparse.Namespace) -> int` |
-| `main` <!-- api-contract: image_downloader.cli.main --> | `main(argv: Sequence[str] | None = None) -> int` |
+| `validate_config` <!-- api-contract: image_downloader.config.validate_config --> | `validate_config(value: 'Mapping[str, Any] \| AppConfig') -> 'AppConfig'` |
+| `deep_merge` <!-- api-contract: image_downloader.config.deep_merge --> | `deep_merge(base: 'Mapping[str, Any]', override: 'Mapping[str, Any]') -> 'dict[str, Any]'` |
+| `load_yaml` <!-- api-contract: image_downloader.config.load_yaml --> | `load_yaml(path: 'Path', *, required: 'bool' = False, config_root: 'Path \| None' = None) -> 'dict[str, Any]'` |
+| `normalize_host` <!-- api-contract: image_downloader.config.normalize_host --> | `normalize_host(host: 'str') -> 'tuple[str, bool]'` |
+| `registrable_domain` <!-- api-contract: image_downloader.config.registrable_domain --> | `registrable_domain(host: 'str') -> 'str'` |
+| `site_file_name` <!-- api-contract: image_downloader.config.site_file_name --> | `site_file_name(host: 'str') -> 'str'` |
+| `load_application_config` <!-- api-contract: image_downloader.config.load_application_config --> | `load_application_config(path: 'Path', profile: 'str \| None' = None, site: 'str \| None' = None, *, require_config: 'bool' = False, runtime_override: 'Mapping[str, Any] \| None' = None, rewrite_user_layers: 'bool' = False) -> 'AppConfig'` |
+| `resolve_application_config` <!-- api-contract: image_downloader.config.resolve_application_config --> | `resolve_application_config(path: 'Path \| None', profile: 'str \| None' = None, site: 'str \| None' = None, *, require_config: 'bool' = False, runtime_override: 'Mapping[str, Any] \| None' = None, source: "Literal['defaults', 'user', 'explicit'] \| None" = None, rewrite_user_layers: 'bool' = False) -> 'ResolvedApplicationConfig'` |
+| `apply_overrides` <!-- api-contract: image_downloader.config.apply_overrides --> | `apply_overrides(config: 'AppConfig', override: 'Mapping[str, Any]') -> 'AppConfig'` |
+| `resolve_paths` <!-- api-contract: image_downloader.config.resolve_paths --> | `resolve_paths(config: 'AppConfig') -> 'Mapping[str, Path]'` |
+| `plugin_root` <!-- api-contract: image_downloader.config.plugin_root --> | `plugin_root(config: 'AppConfig') -> 'Path'` |
+| `default_user_config_path` <!-- api-contract: image_downloader.config.default_user_config_path --> | `default_user_config_path() -> 'Path'` |
+| `default_data_root` <!-- api-contract: image_downloader.config.default_data_root --> | `default_data_root() -> 'Path'` |
+| `default_plugin_root` <!-- api-contract: image_downloader.config.default_plugin_root --> | `default_plugin_root() -> 'Path'` |
+| `build_parser` <!-- api-contract: image_downloader.cli.build_parser --> | `build_parser() -> 'argparse.ArgumentParser'` |
+| `run` <!-- api-contract: image_downloader.cli.run --> | `async run(args: 'argparse.Namespace') -> 'int'` |
+| `doctor` <!-- api-contract: image_downloader.cli.doctor --> | `async doctor(args: 'argparse.Namespace', *, raise_errors: 'bool' = False) -> 'int'` |
+| `config_command` <!-- api-contract: image_downloader.cli.config_command --> | `config_command(args: 'argparse.Namespace') -> 'int'` |
+| `plugin_command` <!-- api-contract: image_downloader.cli.plugin_command --> | `plugin_command(args: 'argparse.Namespace') -> 'int'` |
+| `main` <!-- api-contract: image_downloader.cli.main --> | `main(argv: 'Sequence[str] \| None' = None) -> 'int'` |
 
 `AppConfig`、`Profile`、`Storage`、`Plugins`、`Output`、`Media`、`ConsoleLogging`、`Download`、`Logging`、`Network`、`Email`、`Notification`、`PluginSettings`、`Security`、`ImageProcessors`、`GenericHtmlFallback`、`Fallback`、`WorkflowHistory`、`WorkflowLogging`は、キーワード引数専用のPydanticモデルです。宣言済みフィールド・既定値・Literal制約の全体は[設定スキーマ](configuration.md#config-schema)を参照してください。Pydanticから継承するメソッドは、安定APIの対象外です。
 
@@ -106,45 +106,45 @@
 | コンストラクター・メソッド・プロパティ | シグネチャ |
 | --- | --- |
 | `ArtifactPipeline` <!-- api-contract: image_downloader.runtime.ArtifactPipeline --> | `ArtifactPipeline(config: 'AppConfig', registry: 'PluginRuntime', site_record: 'PluginRecord', overrides: 'PluginConfigOverrides | None', image_processor: 'ImageProcessor', logger: 'DownloadLogger', invoker: 'PluginInvoker', processors: 'tuple[PreparedProcessor | str, ...]', *, image_format: 'ImageFormat | None' = None, image_quality: 'int | None' = None, transform_executor: 'TransformExecutor') -> 'None'` |
-| `ArtifactPipeline.process` <!-- api-contract: image_downloader.runtime.ArtifactPipeline.process --> | `async process(self, plugin: SitePlugin, artifact: ImageArtifact, image: ImageResource, manifest: DownloadManifest, chapter: Chapter, *, transport_metadata: ImageTransportMetadata | None = None, reporter_id: str | None = None) -> ImageArtifact` |
+| `ArtifactPipeline.process` <!-- api-contract: image_downloader.runtime.ArtifactPipeline.process --> | `async process(self, plugin: 'SitePlugin', artifact: 'ImageArtifact', image: 'ImageResource', manifest: 'DownloadManifest', chapter: 'Chapter', *, transport_metadata: 'ImageTransportMetadata \| None' = None, reporter_id: 'str \| None' = None) -> 'ImageArtifact'` |
 | `ChapterReporter` <!-- api-contract: image_downloader.runtime.ChapterReporter --> | `ChapterReporter(filesystem: FileSystem, chapter_directory: Path, manifest: DownloadManifest, chapter: Chapter, logger: DownloadLogger, reporter_id: str)` |
-| `ChapterReporter.start` <!-- api-contract: image_downloader.runtime.ChapterReporter.start --> | `async start(self) -> None` |
-| `ChapterReporter.record` <!-- api-contract: image_downloader.runtime.ChapterReporter.record --> | `async record(self, position: int, outcome: ImageOutcome) -> None` |
-| `ChapterReporter.finish` <!-- api-contract: image_downloader.runtime.ChapterReporter.finish --> | `async finish(self, outcomes: tuple[ImageOutcome, ...] | None = None) -> None` |
+| `ChapterReporter.start` <!-- api-contract: image_downloader.runtime.ChapterReporter.start --> | `async start(self) -> 'None'` |
+| `ChapterReporter.record` <!-- api-contract: image_downloader.runtime.ChapterReporter.record --> | `async record(self, position: 'int', outcome: 'ImageOutcome') -> 'None'` |
+| `ChapterReporter.finish` <!-- api-contract: image_downloader.runtime.ChapterReporter.finish --> | `async finish(self, outcomes: 'tuple[ImageOutcome, ...] \| None' = None) -> 'None'` |
 | `DownloadService` <!-- api-contract: image_downloader.runtime.DownloadService --> | `DownloadService(config: AppConfig, registry: PluginRuntime, dependencies: _RuntimeDependencies, *, login_approver: LoginApprover | None = None) -> None` |
-| `DownloadService.download` <!-- api-contract: image_downloader.runtime.DownloadService.download --> | `async download(self, request: DownloadRequest) -> DownloadResult` |
-| `DownloadService.inspect` <!-- api-contract: image_downloader.runtime.DownloadService.inspect --> | `async inspect(self, request: InspectRequest) -> ManifestInspectionResult` |
-| `DownloadService.check_updates` <!-- api-contract: image_downloader.runtime.DownloadService.check_updates --> | `async check_updates(self, request: UpdateCheckRequest) -> UpdateResult` |
-| `DownloadService.close` <!-- api-contract: image_downloader.runtime.DownloadService.close --> | `async close(self) -> None` |
-| `DownloadService.plan_workflow` <!-- api-contract: image_downloader.runtime.DownloadService.plan_workflow --> | `async plan_workflow(self, request: WorkflowPlanRequest) -> WorkflowPlanResult` |
-| `DownloadService.plan_workflow_targets` <!-- api-contract: image_downloader.runtime.DownloadService.plan_workflow_targets --> | `async plan_workflow_targets(self, request: WorkflowPlanRequest, selector: WorkflowTargetSelector, status: WorkflowTargetStatus | None = None) -> WorkflowTargetChangePlan` |
-| `DownloadService.workflow` <!-- api-contract: image_downloader.runtime.DownloadService.workflow --> | `async workflow(self, request: WorkflowRequest) -> WorkflowResult` |
+| `DownloadService.download` <!-- api-contract: image_downloader.runtime.DownloadService.download --> | `async download(self, request: 'DownloadRequest') -> 'DownloadResult'` |
+| `DownloadService.inspect` <!-- api-contract: image_downloader.runtime.DownloadService.inspect --> | `async inspect(self, request: 'InspectRequest') -> 'ManifestInspectionResult'` |
+| `DownloadService.check_updates` <!-- api-contract: image_downloader.runtime.DownloadService.check_updates --> | `async check_updates(self, request: 'UpdateCheckRequest') -> 'UpdateResult'` |
+| `DownloadService.close` <!-- api-contract: image_downloader.runtime.DownloadService.close --> | `async close(self) -> 'None'` |
+| `DownloadService.plan_workflow` <!-- api-contract: image_downloader.runtime.DownloadService.plan_workflow --> | `async plan_workflow(self, request: 'WorkflowPlanRequest') -> 'WorkflowPlanResult'` |
+| `DownloadService.plan_workflow_targets` <!-- api-contract: image_downloader.runtime.DownloadService.plan_workflow_targets --> | `async plan_workflow_targets(self, request: 'WorkflowPlanRequest', selector: 'WorkflowTargetSelector', status: 'WorkflowTargetStatus \| None' = None) -> 'WorkflowTargetChangePlan'` |
+| `DownloadService.workflow` <!-- api-contract: image_downloader.runtime.DownloadService.workflow --> | `async workflow(self, request: 'WorkflowRequest') -> 'WorkflowResult'` |
 | `OutputAllocation` <!-- api-contract: image_downloader.runtime.OutputAllocation --> | `OutputAllocation(relative_path: Path, _allocator: OutputAllocator | None = None, _key: str | None = None, _completion: asyncio.Future[bool] | None = None, _finished: bool = False)` |
 | `OutputFormatContext` <!-- api-contract: image_downloader.runtime.OutputFormatContext --> | `OutputFormatContext(manifest: DownloadManifest, chapter: Chapter, operation_url: str, plugin_id: str, image: ImageResource | None = None, extension: str | None = None, original_filename: str | None = None, plugin_values: Mapping[str, Mapping[str, str]] = <factory>)` (`<factory: dict>`) |
 | `OutputAllocation.should_write` <!-- api-contract: image_downloader.runtime.OutputAllocation.should_write --> | `should_write(self) -> bool` プロパティ |
-| `OutputAllocation.commit` <!-- api-contract: image_downloader.runtime.OutputAllocation.commit --> | `async commit(self) -> None` |
-| `OutputAllocation.abort` <!-- api-contract: image_downloader.runtime.OutputAllocation.abort --> | `async abort(self) -> None` |
+| `OutputAllocation.commit` <!-- api-contract: image_downloader.runtime.OutputAllocation.commit --> | `async commit(self) -> 'None'` |
+| `OutputAllocation.abort` <!-- api-contract: image_downloader.runtime.OutputAllocation.abort --> | `async abort(self) -> 'None'` |
 | `OutputAllocator` <!-- api-contract: image_downloader.runtime.OutputAllocator --> | `OutputAllocator(filesystem: FileSystem, config: AppConfig)` |
-| `OutputAllocator.refresh_directory` <!-- api-contract: image_downloader.runtime.OutputAllocator.refresh_directory --> | `async refresh_directory(self, directory: Path) -> None` |
-| `OutputAllocator.chapter_directory` <!-- api-contract: image_downloader.runtime.OutputAllocator.chapter_directory --> | `chapter_directory(self, context: OutputFormatContext) -> Path` |
-| `OutputAllocator.allocate` <!-- api-contract: image_downloader.runtime.OutputAllocator.allocate --> | `async allocate(self, chapter_directory: Path, context: OutputFormatContext) -> OutputAllocation` |
-| `OutputAllocator.allocate_relative` <!-- api-contract: image_downloader.runtime.OutputAllocator.allocate_relative --> | `async allocate_relative(self, base: Path) -> OutputAllocation` |
+| `OutputAllocator.refresh_directory` <!-- api-contract: image_downloader.runtime.OutputAllocator.refresh_directory --> | `async refresh_directory(self, directory: 'Path') -> 'None'` |
+| `OutputAllocator.chapter_directory` <!-- api-contract: image_downloader.runtime.OutputAllocator.chapter_directory --> | `chapter_directory(self, context: 'OutputFormatContext') -> 'Path'` |
+| `OutputAllocator.allocate` <!-- api-contract: image_downloader.runtime.OutputAllocator.allocate --> | `async allocate(self, chapter_directory: 'Path', context: 'OutputFormatContext') -> 'OutputAllocation'` |
+| `OutputAllocator.allocate_relative` <!-- api-contract: image_downloader.runtime.OutputAllocator.allocate_relative --> | `async allocate_relative(self, base: 'Path') -> 'OutputAllocation'` |
 | `RequestGateway` <!-- api-contract: image_downloader.runtime.RequestGateway --> | `RequestGateway(config: AppConfig, cookie_jar: CookieJar | None = None, *, logger: DownloadLogger | None = None, transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None, cookie_loader: Callable[[], CookieJar] | None = None, limit_parent: RequestGateway | None = None) -> None` |
-| `RequestGateway.operation` <!-- api-contract: image_downloader.runtime.RequestGateway.operation --> | `operation(self, *, plugin_id: str | None, operation_url: str, auth_flow_factory: Callable[[OperationRequestGateway], object | None] | None = None, invoker: PluginInvoker | None = None, request_concurrency: int | None = None, settings: PluginSettings | PluginConnections | None = None, plugin_config: Mapping[str, object] | None = None, access: ResolvedAuthAccess | None = None, consent: CommandAuthAccess | None = None, host_groups: Mapping[str, tuple[str, ...]] | None = None) -> OperationRequestGateway` |
-| `RequestGateway.execute` <!-- api-contract: image_downloader.runtime.RequestGateway.execute --> | `async execute(self, spec: RequestSpec) -> RequestResponse` |
-| `RequestGateway.get_cookie_snapshot` <!-- api-contract: image_downloader.runtime.RequestGateway.get_cookie_snapshot --> | `get_cookie_snapshot(self) -> dict[str, dict[str, dict[str, str]]]` |
-| `RequestGateway.close` <!-- api-contract: image_downloader.runtime.RequestGateway.close --> | `async close(self) -> None` |
+| `RequestGateway.operation` <!-- api-contract: image_downloader.runtime.RequestGateway.operation --> | `operation(self, *, plugin_id: 'str \| None', operation_url: 'str', auth_flow_factory: 'Callable[[OperationRequestGateway], object \| None] \| None' = None, invoker: 'PluginInvoker \| None' = None, request_concurrency: 'int \| None' = None, settings: 'PluginSettings \| PluginConnections \| None' = None, plugin_config: 'Mapping[str, object] \| None' = None, access: 'ResolvedAuthAccess \| None' = None, consent: 'CommandAuthAccess \| None' = None, host_groups: 'Mapping[str, tuple[str, ...]] \| None' = None) -> 'OperationRequestGateway'` |
+| `RequestGateway.execute` <!-- api-contract: image_downloader.runtime.RequestGateway.execute --> | `async execute(self, spec: 'RequestSpec') -> 'RequestResponse'` |
+| `RequestGateway.get_cookie_snapshot` <!-- api-contract: image_downloader.runtime.RequestGateway.get_cookie_snapshot --> | `get_cookie_snapshot(self) -> 'dict[str, dict[str, dict[str, str]]]'` |
+| `RequestGateway.close` <!-- api-contract: image_downloader.runtime.RequestGateway.close --> | `async close(self) -> 'None'` |
 | `RuntimeComposer` <!-- api-contract: image_downloader.runtime.RuntimeComposer --> | `RuntimeComposer(config: AppConfig, *, config_root: Path, plugin_root: Path, output_root: Path | None = None, plugin_verification_override: PluginVerificationOverride | None = None, login_approver: LoginApprover | None = None, infrastructure: RuntimeInfrastructure | None = None) -> None` |
-| `RuntimeComposer.compose` <!-- api-contract: image_downloader.runtime.RuntimeComposer.compose --> | `compose(self) -> DownloadService` |
-| `RuntimeComposer.compose_registry` <!-- api-contract: image_downloader.runtime.RuntimeComposer.compose_registry --> | `compose_registry(self) -> PluginRuntime` |
+| `RuntimeComposer.compose` <!-- api-contract: image_downloader.runtime.RuntimeComposer.compose --> | `compose(self) -> 'DownloadService'` |
+| `RuntimeComposer.compose_registry` <!-- api-contract: image_downloader.runtime.RuntimeComposer.compose_registry --> | `compose_registry(self) -> 'PluginRuntime'` |
 | `RuntimeSecrets` <!-- api-contract: image_downloader.runtime.RuntimeSecrets --> | `RuntimeSecrets(plugin_id: str, references: Mapping[str, str], *, store: ProfileCredentialStore, allowed: bool = True, guard: Callable[[], None] | None = None) -> None` |
-| `RuntimeSecrets.get` <!-- api-contract: image_downloader.runtime.RuntimeSecrets.get --> | `get(self, name: str) -> str` |
+| `RuntimeSecrets.get` <!-- api-contract: image_downloader.runtime.RuntimeSecrets.get --> | `get(self, name: 'str') -> 'str'` |
 | `UpdateState` <!-- api-contract: image_downloader.runtime.UpdateState --> | `UpdateState(filesystem: FileSystem, *, lock_timeout_seconds: float = 30.0)` |
-| `UpdateState.records` <!-- api-contract: image_downloader.runtime.UpdateState.records --> | `records(self) -> dict[str, _Record]` |
-| `UpdateState.validate` <!-- api-contract: image_downloader.runtime.UpdateState.validate --> | `validate(self) -> None` |
-| `UpdateState.save` <!-- api-contract: image_downloader.runtime.UpdateState.save --> | `save(self, records: Mapping[str, Mapping[str, str | None]]) -> None` |
-| `UpdateState.apply_snapshot` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot --> | `apply_snapshot(self, plugin_id: str, source_url: str, snapshot: UpdateSnapshot) -> tuple[UpdateChange, ...]` |
-| `UpdateState.apply_snapshot_async` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot_async --> | `async apply_snapshot_async(self, plugin_id: str, source_url: str, snapshot: UpdateSnapshot) -> tuple[UpdateChange, ...]` |
+| `UpdateState.records` <!-- api-contract: image_downloader.runtime.UpdateState.records --> | `records(self) -> 'dict[str, _Record]'` |
+| `UpdateState.validate` <!-- api-contract: image_downloader.runtime.UpdateState.validate --> | `validate(self) -> 'None'` |
+| `UpdateState.save` <!-- api-contract: image_downloader.runtime.UpdateState.save --> | `save(self, records: 'Mapping[str, Mapping[str, str \| None]]') -> 'None'` |
+| `UpdateState.apply_snapshot` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot --> | `apply_snapshot(self, plugin_id: 'str', source_url: 'str', snapshot: 'UpdateSnapshot') -> 'tuple[UpdateChange, ...]'` |
+| `UpdateState.apply_snapshot_async` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot_async --> | `async apply_snapshot_async(self, plugin_id: 'str', source_url: 'str', snapshot: 'UpdateSnapshot') -> 'tuple[UpdateChange, ...]'` |
 
 `_RuntimeDependencies`は独自の公開メソッド・プロパティを持たないdataclass DTOです。コンストラクターは`_RuntimeDependencies(outputs, logs, state, events, logger, notifications, cookie_store, credentials, cookie_baseline, gateway, image_processor, transform_executor, output_locks, persist_cookies_on_close=True)`です。
 
@@ -156,8 +156,8 @@
 
 | DTO | 宣言されたコンストラクター・フィールド |
 | --- | --- |
-| `CatalogEntry` | `CatalogEntry(id: str, kind: PluginKind, manifest_digest: str, selection_priority: int, revoked: bool, publisher: str | None = None, version: str | None = None, public_key: str | None = None, key_id: str | None = None, file_tree_sha256: str | None = None, content_digest: str | None = None)` |
-| `PluginManifest` | `PluginManifest(value: Mapping[str, Any], signature: str | None, digest: str, directory: Path)` |
+| `CatalogEntry` | `CatalogEntry(id: 'str', kind: 'PluginKind', manifest_digest: 'str', revoked: 'bool' = False, publisher: 'str | None' = None, version: 'str | None' = None, public_key: 'str | None' = None, key_id: 'str | None' = None, file_tree_sha256: 'str | None' = None, content_digest: 'str | None' = None, approval_type: 'str' = 'signed', manifest_format: 'str' = 'legacy', canonicalization: 'str' = 'legacy-json-v1', signature_algorithm: 'str | None' = 'ed25519', highest_approved_version: 'str | None' = None, signed_history: 'Mapping[str, Any] | None' = None) -> None` |
+| `PluginManifest` | `PluginManifest(value: 'Mapping[str, Any]', signature: 'str | None', digest: 'str', directory: 'Path', signature_format: 'str' = 'legacy', signer: 'Mapping[str, str] | None' = None) -> None` |
 | `PluginDiagnostic` | `PluginDiagnostic(name: str, source: str, loaded: bool, detail: str = "", warning: bool = False)` |
 | `PluginDiscoveryResult` | `PluginDiscoveryResult(candidates: tuple[DiscoveredPlugin, ...], diagnostics: tuple[PluginDiagnostic, ...])` |
 | `PluginRecord` | `PluginRecord(manifest: PluginManifest, author_defaults: Mapping[str, Any], catalog: CatalogEntry | None, builtin: bool = False, connection_defaults: Mapping[str, Any] = <factory: dict>)` |
@@ -166,73 +166,90 @@
 
 | コンストラクター・メソッド・プロパティ | シグネチャ |
 | --- | --- |
-| `CatalogEntry.content_pinned` <!-- api-contract: image_downloader.security.CatalogEntry.content_pinned --> | `content_pinned(self) -> bool` プロパティ |
-| `CatalogEntry.as_json` <!-- api-contract: image_downloader.security.CatalogEntry.as_json --> | `as_json(self) -> dict[str, object]` |
-| `PluginCatalog` <!-- api-contract: image_downloader.security.PluginCatalog --> | `PluginCatalog(entries: tuple[CatalogEntry, ...])` |
-| `PluginCatalog.load` <!-- api-contract: image_downloader.security.PluginCatalog.load --> | `load(path: Path) -> PluginCatalog` class method |
-| `PluginCatalog.find` <!-- api-contract: image_downloader.security.PluginCatalog.find --> | `find(self, plugin_id: str) -> CatalogEntry | None` |
-| `PluginCatalog.replace` <!-- api-contract: image_downloader.security.PluginCatalog.replace --> | `replace(self, entry: CatalogEntry) -> PluginCatalog` |
-| `PluginCatalog.remove` <!-- api-contract: image_downloader.security.PluginCatalog.remove --> | `remove(self, plugin_id: str) -> PluginCatalog` |
-| `PluginManifest.id` <!-- api-contract: image_downloader.security.PluginManifest.id --> | `id(self) -> str` プロパティ |
-| `PluginManifest.kind` <!-- api-contract: image_downloader.security.PluginManifest.kind --> | `kind(self) -> PluginKind` プロパティ |
-| `PluginClassLoader` <!-- api-contract: image_downloader.security.PluginClassLoader --> | `PluginClassLoader()` |
-| `PluginClassLoader.register_class` <!-- api-contract: image_downloader.security.PluginClassLoader.register_class --> | `register_class(self, record: PluginRecord, plugin_class: type[object]) -> None` |
-| `PluginClassLoader.load_class` <!-- api-contract: image_downloader.security.PluginClassLoader.load_class --> | `load_class(self, record: PluginRecord) -> type[object]` |
-| `PluginClassLoader.module_namespace` <!-- api-contract: image_downloader.security.PluginClassLoader.module_namespace --> | `module_namespace(self, record: PluginRecord) -> str | None` |
-| `PluginClassLoader.unload` <!-- api-contract: image_downloader.security.PluginClassLoader.unload --> | `unload(self, record: PluginRecord) -> None` |
-| `PluginClassLoader.close` <!-- api-contract: image_downloader.security.PluginClassLoader.close --> | `close(self) -> None` |
-| `PluginClassLoader.construct` <!-- api-contract: image_downloader.security.PluginClassLoader.construct --> | `construct(self, record: PluginRecord) -> object` |
-| `PluginClassLoader.site_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.site_instance --> | `site_instance(self, record: PluginRecord) -> SitePlugin` |
-| `PluginClassLoader.processor_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.processor_instance --> | `processor_instance(self, record: PluginRecord) -> ImageProcessor` |
-| `PluginClassLoader.typed_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.typed_instance --> | `typed_instance(self, record: PluginRecord) -> SitePlugin | ImageProcessor` |
-| `PluginDiscovery` <!-- api-contract: image_downloader.security.PluginDiscovery --> | `PluginDiscovery(plugin_root: Path, *, mode: PluginVerificationMode = "strict")` |
-| `PluginDiscovery.discover` <!-- api-contract: image_downloader.security.PluginDiscovery.discover --> | `discover(self) -> PluginDiscoveryResult` |
-| `PluginManifestVerifier` <!-- api-contract: image_downloader.security.PluginManifestVerifier --> | `PluginManifestVerifier(plugin_root: Path, *, mode: PluginVerificationMode)` |
-| `PluginManifestVerifier.verify` <!-- api-contract: image_downloader.security.PluginManifestVerifier.verify --> | `verify(self, discovery: PluginDiscoveryResult) -> PluginVerificationResult` |
-| `PluginRecord.id` <!-- api-contract: image_downloader.security.PluginRecord.id --> | `id(self) -> str` プロパティ |
-| `PluginRecord.kind` <!-- api-contract: image_downloader.security.PluginRecord.kind --> | `kind(self) -> PluginKind` プロパティ |
-| `PluginRegistry` <!-- api-contract: image_downloader.security.PluginRegistry --> | `PluginRegistry(records: Mapping[str, PluginRecord] | tuple[PluginRecord, ...] = (), *, catalog: PluginCatalog | None = None)` |
-| `PluginRegistry.records` <!-- api-contract: image_downloader.security.PluginRegistry.records --> | `records(self) -> Mapping[str, PluginRecord]` プロパティ |
-| `PluginRegistry.get` <!-- api-contract: image_downloader.security.PluginRegistry.get --> | `get(self, plugin_id: str) -> PluginRecord | None` |
-| `PluginRuntime` <!-- api-contract: image_downloader.security.PluginRuntime --> | `PluginRuntime(config: AppConfig, plugin_root: Path, *, mode: PluginVerificationMode, loader: PluginClassLoader | None = None)` |
-| `PluginRuntime.records` <!-- api-contract: image_downloader.security.PluginRuntime.records --> | `records(self) -> Mapping[str, PluginRecord]` プロパティ |
-| `PluginRuntime.catalog` <!-- api-contract: image_downloader.security.PluginRuntime.catalog --> | `catalog(self) -> PluginCatalog | None` プロパティ |
-| `PluginRuntime.register_builtin` <!-- api-contract: image_downloader.security.PluginRuntime.register_builtin --> | `register_builtin(self, plugin_class: type[object]) -> None` |
-| `PluginRuntime.validate_settings` <!-- api-contract: image_downloader.security.PluginRuntime.validate_settings --> | `validate_settings(self) -> None` |
-| `PluginRuntime.enabled` <!-- api-contract: image_downloader.security.PluginRuntime.enabled --> | `enabled(self, record: PluginRecord) -> bool` |
-| `PluginRuntime.effective_config` <!-- api-contract: image_downloader.security.PluginRuntime.effective_config --> | `effective_config(self, record: PluginRecord, overrides: PluginConfigOverrides | None = None) -> Mapping[str, Any]` |
-| `PluginRuntime.effective_download_policy` <!-- api-contract: image_downloader.security.PluginRuntime.effective_download_policy --> | `effective_download_policy(self, record: PluginRecord, overrides: PluginDownloadPolicyOverrides | None = None) -> PluginDownloadPolicy` |
-| `PluginRuntime.effective_connections` <!-- api-contract: image_downloader.security.PluginRuntime.effective_connections --> | `effective_connections(self, record: PluginRecord, *, plugin_config: Mapping[str, object] | None = None) -> PluginConnections` |
-| `PluginRuntime.validate_operation_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_operation_overrides --> | `validate_operation_overrides(self, site_record: PluginRecord, overrides: PluginConfigOverrides | None) -> None` |
-| `PluginRuntime.validate_download_policy_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_download_policy_overrides --> | `validate_download_policy_overrides(self, site_record: PluginRecord, overrides: PluginDownloadPolicyOverrides | None) -> None` |
-| `PluginRuntime.validate_candidate_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_candidate_overrides --> | `validate_candidate_overrides(self, overrides: PluginConfigOverrides | None) -> None` |
-| `PluginRuntime.site_instance` <!-- api-contract: image_downloader.security.PluginRuntime.site_instance --> | `site_instance(self, record: PluginRecord) -> SitePlugin` |
-| `PluginRuntime.processor_instance` <!-- api-contract: image_downloader.security.PluginRuntime.processor_instance --> | `processor_instance(self, record: PluginRecord) -> ImageProcessor` |
-| `PluginRuntime.module_namespace` <!-- api-contract: image_downloader.security.PluginRuntime.module_namespace --> | `module_namespace(self, record: PluginRecord) -> str | None` |
-| `PluginRuntime.close` <!-- api-contract: image_downloader.security.PluginRuntime.close --> | `close(self) -> None` |
-| `PluginRuntime.prepare` <!-- api-contract: image_downloader.security.PluginRuntime.prepare --> | `prepare(self) -> None` |
-| `PluginRuntime.doctor_validate` <!-- api-contract: image_downloader.security.PluginRuntime.doctor_validate --> | `doctor_validate(self, overrides: PluginConfigOverrides | None = None) -> None` |
-| `PluginRuntime.validate_all` <!-- api-contract: image_downloader.security.PluginRuntime.validate_all --> | `validate_all(self, overrides: PluginConfigOverrides | None = None) -> None` |
-| `PluginRuntime.resolve` <!-- api-contract: image_downloader.security.PluginRuntime.resolve --> | `resolve(self, url: str, *, fallback_enabled: bool, overrides: PluginConfigOverrides | None = None, plugin_id: str | None = None, force_plugin: bool = False) -> tuple[PluginRecord, SitePlugin]` |
-| `PluginRuntime.processor` <!-- api-contract: image_downloader.security.PluginRuntime.processor --> | `processor(self, plugin_id: str, overrides: PluginConfigOverrides | None = None) -> tuple[PluginRecord, ImageProcessor] | None` |
-| `PluginSelector` <!-- api-contract: image_downloader.security.PluginSelector --> | `PluginSelector(loader: PluginClassLoader)` |
-| `PluginSelector.select` <!-- api-contract: image_downloader.security.PluginSelector.select --> | `select(self, records: Mapping[str, PluginRecord], url: str, *, fallback_enabled: bool, overrides: PluginConfigOverrides | None, enabled: Callable[[PluginRecord], bool], effective_config: Callable[[PluginRecord, PluginConfigOverrides | None], Mapping[str, Any]], app_settings: Mapping[str, Any]) -> tuple[PluginRecord, SitePlugin, tuple[Mapping[str, Any], ...]]` |
-| `catalog_entry_for` <!-- api-contract: image_downloader.security.catalog_entry_for --> | `catalog_entry_for(manifest: PluginManifest, *, selection_priority: int = 0, revoked: bool = False, content_pinned: bool = False) -> CatalogEntry` |
-| `install_plugin` <!-- api-contract: image_downloader.security.install_plugin --> | `install_plugin(plugin_root: Path, source: Path, *, selection_priority: int = 0, mode: PluginVerificationMode = "strict") -> CatalogEntry` |
-| `revoke_plugin` <!-- api-contract: image_downloader.security.revoke_plugin --> | `revoke_plugin(plugin_root: Path, plugin_id: str) -> CatalogEntry` |
-| `trust_plugin` <!-- api-contract: image_downloader.security.trust_plugin --> | `trust_plugin(plugin_root: Path, directory: Path, *, selection_priority: int = 0, mode: PluginVerificationMode = "strict") -> CatalogEntry` |
-| `uninstall_plugin` <!-- api-contract: image_downloader.security.uninstall_plugin --> | `uninstall_plugin(plugin_root: Path, plugin_id: str) -> PluginUninstallResult` |
-| `PluginUninstallResult.as_json` <!-- api-contract: image_downloader.security.PluginUninstallResult.as_json --> | `as_json(self) -> dict[str, object]` |
-| `safe_app_settings` <!-- api-contract: image_downloader.security.safe_app_settings --> | `safe_app_settings(config: AppConfig) -> Mapping[str, Any]` |
-| `author_config` <!-- api-contract: image_downloader.security.author_config --> | `author_config(manifest: PluginManifest) -> Mapping[str, Any]` |
-| `canonical_jcs` <!-- api-contract: image_downloader.security.canonical_jcs --> | `canonical_jcs(value: object) -> bytes` |
-| `catalog_path` <!-- api-contract: image_downloader.security.catalog_path --> | `catalog_path(plugin_root: Path) -> Path` |
-| `effective_verification_mode` <!-- api-contract: image_downloader.security.effective_verification_mode --> | `effective_verification_mode(configured: Literal["strict", "warn", "off"], override: PluginVerificationOverride | None = None) -> PluginVerificationMode` |
-| `plugin_content_digest` <!-- api-contract: image_downloader.security.plugin_content_digest --> | `plugin_content_digest(directory: Path) -> str` |
-| `read_manifest` <!-- api-contract: image_downloader.security.read_manifest --> | `read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -> PluginManifest` |
-| `verify_manifest` <!-- api-contract: image_downloader.security.verify_manifest --> | `verify_manifest(manifest: PluginManifest, catalog: PluginCatalog | None, *, mode: PluginVerificationMode) -> CatalogEntry | None` |
-| `verify_signed_plugin_source` <!-- api-contract: image_downloader.security.verify_signed_plugin_source --> | `verify_signed_plugin_source(manifest: PluginManifest) -> None` |
-| `write_catalog` <!-- api-contract: image_downloader.security.write_catalog --> | `write_catalog(plugin_root: Path, catalog: PluginCatalog) -> None` |
+| `CatalogEntry.content_pinned` <!-- api-contract: image_downloader.security.CatalogEntry.content_pinned --> | `content_pinned(self) -> 'bool'` プロパティ |
+| `CatalogEntry.as_json` <!-- api-contract: image_downloader.security.CatalogEntry.as_json --> | `as_json(self) -> 'dict[str, object]'` |
+| `PluginCatalog` <!-- api-contract: image_downloader.security.PluginCatalog --> | `PluginCatalog(entries: 'tuple[CatalogEntry, ...]') -> 'None'` |
+| `PluginCatalog.load` <!-- api-contract: image_downloader.security.PluginCatalog.load --> | `load(path: 'Path') -> 'PluginCatalog'` |
+| `PluginCatalog.find` <!-- api-contract: image_downloader.security.PluginCatalog.find --> | `find(self, plugin_id: 'str') -> 'CatalogEntry \| None'` |
+| `PluginCatalog.replace` <!-- api-contract: image_downloader.security.PluginCatalog.replace --> | `replace(self, entry: 'CatalogEntry') -> 'PluginCatalog'` |
+| `PluginCatalog.remove` <!-- api-contract: image_downloader.security.PluginCatalog.remove --> | `remove(self, plugin_id: 'str') -> 'PluginCatalog'` |
+| `PluginManifest.id` <!-- api-contract: image_downloader.security.PluginManifest.id --> | `id(self) -> 'str'` プロパティ |
+| `PluginManifest.kind` <!-- api-contract: image_downloader.security.PluginManifest.kind --> | `kind(self) -> 'PluginKind'` プロパティ |
+| `PluginClassLoader` <!-- api-contract: image_downloader.security.PluginClassLoader --> | `PluginClassLoader() -> 'None'` |
+| `PluginClassLoader.register_class` <!-- api-contract: image_downloader.security.PluginClassLoader.register_class --> | `register_class(self, record: 'PluginRecord', plugin_class: 'type[object]') -> 'None'` |
+| `PluginClassLoader.load_class` <!-- api-contract: image_downloader.security.PluginClassLoader.load_class --> | `load_class(self, record: 'PluginRecord') -> 'type[object]'` |
+| `PluginClassLoader.module_namespace` <!-- api-contract: image_downloader.security.PluginClassLoader.module_namespace --> | `module_namespace(self, record: 'PluginRecord') -> 'str \| None'` |
+| `PluginClassLoader.unload` <!-- api-contract: image_downloader.security.PluginClassLoader.unload --> | `unload(self, record: 'PluginRecord') -> 'None'` |
+| `PluginClassLoader.close` <!-- api-contract: image_downloader.security.PluginClassLoader.close --> | `close(self) -> 'None'` |
+| `PluginClassLoader.construct` <!-- api-contract: image_downloader.security.PluginClassLoader.construct --> | `construct(self, record: 'PluginRecord') -> 'object'` |
+| `PluginClassLoader.site_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.site_instance --> | `site_instance(self, record: 'PluginRecord') -> 'SitePlugin'` |
+| `PluginClassLoader.processor_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.processor_instance --> | `processor_instance(self, record: 'PluginRecord') -> 'ImageProcessor'` |
+| `PluginClassLoader.typed_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.typed_instance --> | `typed_instance(self, record: 'PluginRecord') -> 'SitePlugin \| ImageProcessor'` |
+| `PluginDiscovery` <!-- api-contract: image_downloader.security.PluginDiscovery --> | `PluginDiscovery(plugin_root: 'Path', *, mode: 'PluginVerificationMode' = 'strict') -> 'None'` |
+| `PluginDiscovery.discover` <!-- api-contract: image_downloader.security.PluginDiscovery.discover --> | `discover(self) -> 'PluginDiscoveryResult'` |
+| `PluginManifestVerifier` <!-- api-contract: image_downloader.security.PluginManifestVerifier --> | `PluginManifestVerifier(plugin_root: 'Path', *, mode: 'PluginVerificationMode') -> 'None'` |
+| `PluginManifestVerifier.verify` <!-- api-contract: image_downloader.security.PluginManifestVerifier.verify --> | `verify(self, discovery: 'PluginDiscoveryResult') -> 'PluginVerificationResult'` |
+| `PluginRecord.id` <!-- api-contract: image_downloader.security.PluginRecord.id --> | `id(self) -> 'str'` プロパティ |
+| `PluginRecord.kind` <!-- api-contract: image_downloader.security.PluginRecord.kind --> | `kind(self) -> 'PluginKind'` プロパティ |
+| `PluginRegistry` <!-- api-contract: image_downloader.security.PluginRegistry --> | `PluginRegistry(records: 'Mapping[str, PluginRecord] | tuple[PluginRecord, ...]' = (), *, catalog: 'PluginCatalog | None' = None) -> 'None'` |
+| `PluginRegistry.records` <!-- api-contract: image_downloader.security.PluginRegistry.records --> | `records(self) -> 'Mapping[str, PluginRecord]'` プロパティ |
+| `PluginRegistry.get` <!-- api-contract: image_downloader.security.PluginRegistry.get --> | `get(self, plugin_id: 'str') -> 'PluginRecord \| None'` |
+| `PluginRuntime` <!-- api-contract: image_downloader.security.PluginRuntime --> | `PluginRuntime(config: 'AppConfig', plugin_root: 'Path', *, mode: 'PluginVerificationMode', loader: 'PluginClassLoader | None' = None) -> 'None'` |
+| `PluginRuntime.records` <!-- api-contract: image_downloader.security.PluginRuntime.records --> | `records(self) -> 'Mapping[str, PluginRecord]'` プロパティ |
+| `PluginRuntime.catalog` <!-- api-contract: image_downloader.security.PluginRuntime.catalog --> | `catalog(self) -> 'PluginCatalog | None'` プロパティ |
+| `PluginRuntime.register_builtin` <!-- api-contract: image_downloader.security.PluginRuntime.register_builtin --> | `register_builtin(self, plugin_class: 'type[object]') -> 'None'` |
+| `PluginRuntime.validate_settings` <!-- api-contract: image_downloader.security.PluginRuntime.validate_settings --> | `validate_settings(self) -> 'None'` |
+| `PluginRuntime.enabled` <!-- api-contract: image_downloader.security.PluginRuntime.enabled --> | `enabled(self, record: 'PluginRecord') -> 'bool'` |
+| `PluginRuntime.effective_config` <!-- api-contract: image_downloader.security.PluginRuntime.effective_config --> | `effective_config(self, record: 'PluginRecord', overrides: 'PluginConfigOverrides \| None' = None) -> 'Mapping[str, Any]'` |
+| `PluginRuntime.effective_download_policy` <!-- api-contract: image_downloader.security.PluginRuntime.effective_download_policy --> | `effective_download_policy(self, record: 'PluginRecord', overrides: 'PluginDownloadPolicyOverrides \| None' = None) -> 'PluginDownloadPolicy'` |
+| `PluginRuntime.effective_connections` <!-- api-contract: image_downloader.security.PluginRuntime.effective_connections --> | `effective_connections(self, record: 'PluginRecord', *, plugin_config: 'Mapping[str, object] \| None' = None) -> 'PluginConnections'` |
+| `PluginRuntime.validate_operation_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_operation_overrides --> | `validate_operation_overrides(self, site_record: 'PluginRecord', overrides: 'PluginConfigOverrides \| None') -> 'None'` |
+| `PluginRuntime.validate_download_policy_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_download_policy_overrides --> | `validate_download_policy_overrides(self, site_record: 'PluginRecord', overrides: 'PluginDownloadPolicyOverrides \| None') -> 'None'` |
+| `PluginRuntime.validate_candidate_overrides` <!-- api-contract: image_downloader.security.PluginRuntime.validate_candidate_overrides --> | `validate_candidate_overrides(self, overrides: 'PluginConfigOverrides \| None') -> 'None'` |
+| `PluginRuntime.site_instance` <!-- api-contract: image_downloader.security.PluginRuntime.site_instance --> | `site_instance(self, record: 'PluginRecord') -> 'SitePlugin'` |
+| `PluginRuntime.processor_instance` <!-- api-contract: image_downloader.security.PluginRuntime.processor_instance --> | `processor_instance(self, record: 'PluginRecord') -> 'ImageProcessor'` |
+| `PluginRuntime.module_namespace` <!-- api-contract: image_downloader.security.PluginRuntime.module_namespace --> | `module_namespace(self, record: 'PluginRecord') -> 'str \| None'` |
+| `PluginRuntime.close` <!-- api-contract: image_downloader.security.PluginRuntime.close --> | `close(self) -> 'None'` |
+| `PluginRuntime.prepare` <!-- api-contract: image_downloader.security.PluginRuntime.prepare --> | `prepare(self) -> 'None'` |
+| `PluginRuntime.doctor_validate` <!-- api-contract: image_downloader.security.PluginRuntime.doctor_validate --> | `doctor_validate(self, overrides: 'PluginConfigOverrides \| None' = None) -> 'None'` |
+| `catalog_entry_for` <!-- api-contract: image_downloader.security.catalog_entry_for --> | `catalog_entry_for(manifest: 'PluginManifest', *, revoked: 'bool' = False, content_pinned: 'bool' = False) -> 'CatalogEntry'` |
+| `install_plugin` <!-- api-contract: image_downloader.security.install_plugin --> | `install_plugin(plugin_root: 'Path', source: 'Path', *, options: 'TrustOptions \| None' = None, allow_unsigned: 'bool' = False) -> 'CatalogEntry \| UnapprovedInstall'` |
+| `revoke_plugin` <!-- api-contract: image_downloader.security.revoke_plugin --> | `revoke_plugin(plugin_root: 'Path', plugin_id: 'str') -> 'CatalogEntry'` |
+| `trust_plugin` <!-- api-contract: image_downloader.security.trust_plugin --> | `trust_plugin(plugin_root: 'Path', directory: 'Path', *, options: 'TrustOptions \| None' = None, content_digest: 'str \| None' = None) -> 'CatalogEntry'` |
+| `uninstall_plugin` <!-- api-contract: image_downloader.security.uninstall_plugin --> | `uninstall_plugin(plugin_root: 'Path', plugin_id: 'str', *, forget_trust: 'bool' = False) -> 'PluginUninstallResult'` |
+| `PluginUninstallResult.as_json` <!-- api-contract: image_downloader.security.PluginUninstallResult.as_json --> | `as_json(self) -> 'dict[str, object]'` |
+| `safe_app_settings` <!-- api-contract: image_downloader.security.safe_app_settings --> | `safe_app_settings(config: 'AppConfig') -> 'Mapping[str, Any]'` |
+| `author_config` <!-- api-contract: image_downloader.security.author_config --> | `author_config(manifest: 'PluginManifest') -> 'Mapping[str, Any]'` |
+| `canonical_jcs` <!-- api-contract: image_downloader.security.canonical_jcs --> | `canonical_jcs(value: 'object') -> 'bytes'` |
+| `catalog_path` <!-- api-contract: image_downloader.security.catalog_path --> | `catalog_path(plugin_root: 'Path') -> 'Path'` |
+| `effective_verification_mode` <!-- api-contract: image_downloader.security.effective_verification_mode --> | `effective_verification_mode(configured: 'PluginVerificationMode', override: 'PluginVerificationOverride \| None' = None) -> 'PluginVerificationMode'` |
+| `plugin_content_digest` <!-- api-contract: image_downloader.security.plugin_content_digest --> | `plugin_content_digest(directory: 'Path') -> 'str'` |
+| `read_manifest` <!-- api-contract: image_downloader.security.read_manifest --> | `read_manifest(directory: 'Path', *, mode: 'PluginVerificationMode' = 'strict') -> 'PluginManifest'` |
+| `verify_manifest` <!-- api-contract: image_downloader.security.verify_manifest --> | `verify_manifest(manifest: 'PluginManifest', catalog: 'PluginCatalog \| None', *, mode: 'PluginVerificationMode') -> 'CatalogEntry \| None'` |
+| `verify_signed_plugin_source` <!-- api-contract: image_downloader.security.verify_signed_plugin_source --> | `verify_signed_plugin_source(manifest: 'PluginManifest') -> 'None'` |
+| `write_catalog` <!-- api-contract: image_downloader.security.write_catalog --> | `write_catalog(plugin_root: 'Path', catalog: 'PluginCatalog') -> 'None'` |
+
+| `PluginManifest.public_key` <!-- api-contract: image_downloader.security.PluginManifest.public_key --> | `public_key(self) -> 'str | None'` プロパティ |
+| `PluginManifest.key_id` <!-- api-contract: image_downloader.security.PluginManifest.key_id --> | `key_id(self) -> 'str | None'` プロパティ |
+| `PluginManifest.canonicalization` <!-- api-contract: image_downloader.security.PluginManifest.canonicalization --> | `canonicalization(self) -> 'str'` プロパティ |
+| `PluginManifest.canonical` <!-- api-contract: image_downloader.security.PluginManifest.canonical --> | `canonical(self, value: 'object') -> 'bytes'` |
+| `PluginManifest.signing_bytes` <!-- api-contract: image_downloader.security.PluginManifest.signing_bytes --> | `signing_bytes(self) -> 'bytes'` |
+| `PluginClassLoader.planned_namespace` <!-- api-contract: image_downloader.security.PluginClassLoader.planned_namespace --> | `planned_namespace(self, record: 'PluginRecord') -> 'str \| None'` |
+| `PluginClassLoader.validate_site_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.validate_site_instance --> | `validate_site_instance(value: 'object', record: 'PluginRecord') -> 'SitePlugin'` |
+| `PluginClassLoader.validate_processor_instance` <!-- api-contract: image_downloader.security.PluginClassLoader.validate_processor_instance --> | `validate_processor_instance(value: 'object') -> 'ImageProcessor'` |
+| `PluginRuntime.verified_record` <!-- api-contract: image_downloader.security.PluginRuntime.verified_record --> | `verified_record(self, record: 'PluginRecord') -> 'PluginRecord'` |
+| `PluginRuntime.planned_module_namespace` <!-- api-contract: image_downloader.security.PluginRuntime.planned_module_namespace --> | `planned_module_namespace(self, record: 'PluginRecord') -> 'str \| None'` |
+| `PluginRuntime.plan_selection` <!-- api-contract: image_downloader.security.PluginRuntime.plan_selection --> | `plan_selection(self, url: 'str', *, fallback_enabled: 'bool', plugin_id: 'str \| None' = None, force_plugin: 'bool' = False) -> 'SelectionDecision'` |
+| `PluginRuntime.verification_policy` <!-- api-contract: image_downloader.security.PluginRuntime.verification_policy --> | `verification_policy(self) -> 'dict[str, object]'` |
+| `PluginRuntime.release` <!-- api-contract: image_downloader.security.PluginRuntime.release --> | `release(self, record: 'PluginRecord', *, discard: 'bool' = False) -> 'None'` |
+| `PluginRuntime.acquire_site` <!-- api-contract: image_downloader.security.PluginRuntime.acquire_site --> | `async acquire_site(self, url: 'str', *, fallback_enabled: 'bool', overrides: 'PluginConfigOverrides \| None' = None, plugin_id: 'str \| None' = None, force_plugin: 'bool' = False) -> 'tuple[PluginRecord, SitePlugin]'` |
+| `PluginRuntime.acquire_processor` <!-- api-contract: image_downloader.security.PluginRuntime.acquire_processor --> | `async acquire_processor(self, plugin_id: 'str', overrides: 'PluginConfigOverrides \| None' = None) -> 'tuple[PluginRecord, ImageProcessor] \| None'` |
+| `SelectionDecision` | `SelectionDecision(plugin_id: 'str', origin: 'str', candidates: 'tuple[dict[str, Any], ...]', reason: 'str') -> None` |
+| `plan_selection` <!-- api-contract: image_downloader.security.plan_selection --> | `plan_selection(config: 'AppConfig', url: 'str', *, fallback_enabled: 'bool', plugin_id: 'str \| None' = None, force_plugin: 'bool' = False) -> 'SelectionDecision'` |
+| `TrustOptions` | `TrustOptions(expected_key_id: 'str | None' = None, allow_key_change: 'bool' = False, allow_downgrade: 'bool' = False, restore_trust: 'bool' = False) -> None` |
+| `UnapprovedInstall` | `UnapprovedInstall(id: 'str', version: 'str | None') -> None` |
+| `UnapprovedInstall.as_json` <!-- api-contract: image_downloader.security.UnapprovedInstall.as_json --> | `as_json(self) -> 'dict[str, object]'` |
+| `canonical_rfc8785` <!-- api-contract: image_downloader.security.canonical_rfc8785 --> | `canonical_rfc8785(value: 'object') -> 'bytes'` |
 
 <a id="logging-api"></a>
 
@@ -243,44 +260,44 @@
 | コンストラクター・メソッド・プロパティ | シグネチャ |
 | --- | --- |
 | `LogRecord` | `LogRecord(message: str, chapter_id: str | None = None, metadata: dict[str, str] = <factory: dict>, trusted: bool = False)` |
-| `LogRecord.formatted` <!-- api-contract: image_downloader.observability.logging.LogRecord.formatted --> | `formatted(self) -> str` |
+| `LogRecord.formatted` <!-- api-contract: image_downloader.observability.logging.LogRecord.formatted --> | `formatted(self) -> 'str'` |
 | `ChapterFailureRecord` | `ChapterFailureRecord(url: str, response_url: str | None, path: str | Path | None, stage: str, image_index: int, http_status: int | None, code: str, reason: str, exception_type: str, message: str, transport: str | None = None)` |
 | `LogSink` <!-- api-contract: image_downloader.observability.logging.LogSink --> | `LogSink()` |
-| `LogSink.write` <!-- api-contract: image_downloader.observability.logging.LogSink.write --> | `async write(self, record: LogRecord) -> None` |
-| `LogSink.close` <!-- api-contract: image_downloader.observability.logging.LogSink.close --> | `async close(self) -> None` |
+| `LogSink.write` <!-- api-contract: image_downloader.observability.logging.LogSink.write --> | `async write(self, record: 'LogRecord') -> 'None'` |
+| `LogSink.close` <!-- api-contract: image_downloader.observability.logging.LogSink.close --> | `async close(self) -> 'None'` |
 | `ChapterFileSink` <!-- api-contract: image_downloader.observability.logging.ChapterFileSink --> | `ChapterFileSink(path: Path | None = None, *, filesystem: FileSystem | None = None, relative_path: Path | None = None)` |
-| `ChapterFileSink.write` <!-- api-contract: image_downloader.observability.logging.ChapterFileSink.write --> | `async write(self, record: LogRecord) -> None` |
-| `ChapterFileSink.close` <!-- api-contract: image_downloader.observability.logging.ChapterFileSink.close --> | `async close(self) -> None` |
+| `ChapterFileSink.write` <!-- api-contract: image_downloader.observability.logging.ChapterFileSink.write --> | `async write(self, record: 'LogRecord') -> 'None'` |
+| `ChapterFileSink.close` <!-- api-contract: image_downloader.observability.logging.ChapterFileSink.close --> | `async close(self) -> 'None'` |
 | `DebugFileSink` <!-- api-contract: image_downloader.observability.logging.DebugFileSink --> | `DebugFileSink(path: Path | None = None, *, filesystem: FileSystem | None = None, relative_path: Path | None = None)` |
-| `DebugFileSink.write` <!-- api-contract: image_downloader.observability.logging.DebugFileSink.write --> | `async write(self, record: LogRecord) -> None` |
-| `DebugFileSink.close` <!-- api-contract: image_downloader.observability.logging.DebugFileSink.close --> | `async close(self) -> None` |
+| `DebugFileSink.write` <!-- api-contract: image_downloader.observability.logging.DebugFileSink.write --> | `async write(self, record: 'LogRecord') -> 'None'` |
+| `DebugFileSink.close` <!-- api-contract: image_downloader.observability.logging.DebugFileSink.close --> | `async close(self) -> 'None'` |
 | `ConsoleSink` <!-- api-contract: image_downloader.observability.logging.ConsoleSink --> | `ConsoleSink(stream: TextIO | None = None)` |
-| `ConsoleSink.write` <!-- api-contract: image_downloader.observability.logging.ConsoleSink.write --> | `async write(self, record: LogRecord) -> None` |
+| `ConsoleSink.write` <!-- api-contract: image_downloader.observability.logging.ConsoleSink.write --> | `async write(self, record: 'LogRecord') -> 'None'` |
 | `DownloadLogger` <!-- api-contract: image_downloader.observability.logging.DownloadLogger --> | `DownloadLogger(sinks: list[LogSink] | None = None)` |
-| `DownloadLogger.configure_safety` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.configure_safety --> | `configure_safety(self, logging: dict[str, object], output_root: str | Path | None = None) -> None` |
-| `DownloadLogger.safe_url` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.safe_url --> | `safe_url(self, value: str) -> str` |
-| `DownloadLogger.safe_locator` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.safe_locator --> | `safe_locator(self, value: str) -> str` |
-| `DownloadLogger.set_chapter_summary_console` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.set_chapter_summary_console --> | `set_chapter_summary_console(self, enabled: bool) -> None` |
-| `DownloadLogger.begin_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.begin_python_log_capture --> | `begin_python_log_capture(self, namespaces: Iterable[str]) -> None` |
-| `DownloadLogger.flush_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.flush_python_log_capture --> | `async flush_python_log_capture(self) -> None` |
-| `DownloadLogger.end_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.end_python_log_capture --> | `end_python_log_capture(self) -> None` |
-| `DownloadLogger.register_chapter` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.register_chapter --> | `register_chapter(self, chapter_id: str, path: Path | None = None, *, filesystem: FileSystem | None = None, relative_path: Path | None = None) -> None` |
-| `DownloadLogger.core` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.core --> | `async core(self, event: str, *, module: str, chapter_id: str | None = None, url: str | None = None, path: str | Path | None = None, method: str | None = None, status: int | None = None, bytes_count: int | None = None, count: int | None = None, plugin_id: str | None = None, attempt: int | None = None, action: str | None = None, error: Exception | None = None, url_is_locator: bool = False, debug: bool = False, include_chapter: bool = False, policy_field: str | None = None, requested: int | bool | None = None, actual: int | bool | None = None, reason: str | None = None) -> None` |
-| `DownloadLogger.log` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.log --> | `async log(self, message: str, *, chapter_id: str | None = None, module: str = "library") -> None` |
-| `DownloadLogger.chapter_header` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_header --> | `async chapter_header(self, chapter_id: str, *, url: str, title: str, subtitle: str | None, content_title: str | None = None, author: str | None = None, extra_fields: Mapping[str, str] | None = None) -> None` |
-| `DownloadLogger.chapter_download` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_download --> | `async chapter_download(self, chapter_id: str, url: str) -> None` |
-| `DownloadLogger.chapter_save` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_save --> | `async chapter_save(self, chapter_id: str, path: str | Path) -> None` |
-| `DownloadLogger.chapter_error_group` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_error_group --> | `async chapter_error_group(self, chapter_id: str, category: str, records: list[ChapterFailureRecord]) -> None` |
-| `DownloadLogger.chapter_done` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_done --> | `async chapter_done(self, chapter_id: str) -> None` |
-| `DownloadLogger.close_chapter` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.close_chapter --> | `async close_chapter(self, chapter_id: str) -> None` |
-| `DownloadLogger.error_detail` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.error_detail --> | `async error_detail(self, error: Exception, *, chapter_id: str | None = None, url: str | None = None, path: str | Path | None = None, module: str = "download", url_is_locator: bool = False) -> None` |
-| `DownloadLogger.debug` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.debug --> | `async debug(self, message: str, *, chapter_id: str | None = None, module: str = "library", **metadata: str) -> None` |
-| `DownloadLogger.close` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.close --> | `async close(self) -> None` |
-| `safe_log_text` <!-- api-contract: image_downloader.observability.logging.safe_log_text --> | `safe_log_text(value: str, *, maximum: int = 4096) -> str` |
-| `mask_log_text` <!-- api-contract: image_downloader.observability.logging.mask_log_text --> | `mask_log_text(value: str, *, safe_query_parameters: set[str] | None = None, safe_fragment_parameters: set[str] | None = None) -> str` |
-| `safe_exception_name` <!-- api-contract: image_downloader.observability.logging.safe_exception_name --> | `safe_exception_name(value: object) -> str` |
-| `safe_relative_path` <!-- api-contract: image_downloader.observability.logging.safe_relative_path --> | `safe_relative_path(value: str | Path, output_root: Path | None) -> str` |
-| `safe_url` <!-- api-contract: image_downloader.observability.logging.safe_url --> | `safe_url(value: str, *, safe_query_parameters: set[str] | None = None, safe_fragment_parameters: set[str] | None = None) -> str` |
+| `DownloadLogger.configure_safety` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.configure_safety --> | `configure_safety(self, logging: 'dict[str, object]', output_root: 'str \| Path \| None' = None) -> 'None'` |
+| `DownloadLogger.safe_url` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.safe_url --> | `safe_url(self, value: 'str') -> 'str'` |
+| `DownloadLogger.safe_locator` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.safe_locator --> | `safe_locator(self, value: 'str') -> 'str'` |
+| `DownloadLogger.set_chapter_summary_console` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.set_chapter_summary_console --> | `set_chapter_summary_console(self, enabled: 'bool') -> 'None'` |
+| `DownloadLogger.begin_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.begin_python_log_capture --> | `begin_python_log_capture(self, namespaces: 'Iterable[str]') -> 'None'` |
+| `DownloadLogger.flush_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.flush_python_log_capture --> | `async flush_python_log_capture(self) -> 'None'` |
+| `DownloadLogger.end_python_log_capture` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.end_python_log_capture --> | `end_python_log_capture(self) -> 'None'` |
+| `DownloadLogger.register_chapter` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.register_chapter --> | `register_chapter(self, chapter_id: 'str', path: 'Path \| None' = None, *, filesystem: 'FileSystem \| None' = None, relative_path: 'Path \| None' = None) -> 'None'` |
+| `DownloadLogger.core` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.core --> | `async core(self, event: 'str', *, module: 'str', chapter_id: 'str \| None' = None, url: 'str \| None' = None, path: 'str \| Path \| None' = None, method: 'str \| None' = None, status: 'int \| None' = None, bytes_count: 'int \| None' = None, count: 'int \| None' = None, plugin_id: 'str \| None' = None, attempt: 'int \| None' = None, action: 'str \| None' = None, error: 'Exception \| None' = None, url_is_locator: 'bool' = False, debug: 'bool' = False, include_chapter: 'bool' = False, policy_field: 'str \| None' = None, requested: 'int \| bool \| None' = None, actual: 'int \| bool \| None' = None, reason: 'str \| None' = None) -> 'None'` |
+| `DownloadLogger.log` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.log --> | `async log(self, message: 'str', *, chapter_id: 'str \| None' = None, module: 'str' = 'library') -> 'None'` |
+| `DownloadLogger.chapter_header` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_header --> | `async chapter_header(self, chapter_id: 'str', *, url: 'str', title: 'str', subtitle: 'str \| None', content_title: 'str \| None' = None, author: 'str \| None' = None, extra_fields: 'Mapping[str, str] \| None' = None) -> 'None'` |
+| `DownloadLogger.chapter_download` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_download --> | `async chapter_download(self, chapter_id: 'str', url: 'str') -> 'None'` |
+| `DownloadLogger.chapter_save` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_save --> | `async chapter_save(self, chapter_id: 'str', path: 'str \| Path') -> 'None'` |
+| `DownloadLogger.chapter_error_group` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_error_group --> | `async chapter_error_group(self, chapter_id: 'str', category: 'str', records: 'list[ChapterFailureRecord]') -> 'None'` |
+| `DownloadLogger.chapter_done` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.chapter_done --> | `async chapter_done(self, chapter_id: 'str') -> 'None'` |
+| `DownloadLogger.close_chapter` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.close_chapter --> | `async close_chapter(self, chapter_id: 'str') -> 'None'` |
+| `DownloadLogger.error_detail` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.error_detail --> | `async error_detail(self, error: 'Exception', *, chapter_id: 'str \| None' = None, url: 'str \| None' = None, path: 'str \| Path \| None' = None, module: 'str' = 'download', url_is_locator: 'bool' = False) -> 'None'` |
+| `DownloadLogger.debug` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.debug --> | `async debug(self, message: 'str', *, chapter_id: 'str \| None' = None, module: 'str' = 'library', **metadata: 'str') -> 'None'` |
+| `DownloadLogger.close` <!-- api-contract: image_downloader.observability.logging.DownloadLogger.close --> | `async close(self) -> 'None'` |
+| `safe_log_text` <!-- api-contract: image_downloader.observability.logging.safe_log_text --> | `safe_log_text(value: 'str', *, maximum: 'int' = 4096) -> 'str'` |
+| `mask_log_text` <!-- api-contract: image_downloader.observability.logging.mask_log_text --> | `mask_log_text(value: 'str', *, safe_query_parameters: 'set[str] \| None' = None, safe_fragment_parameters: 'set[str] \| None' = None) -> 'str'` |
+| `safe_exception_name` <!-- api-contract: image_downloader.observability.logging.safe_exception_name --> | `safe_exception_name(value: 'object') -> 'str'` |
+| `safe_relative_path` <!-- api-contract: image_downloader.observability.logging.safe_relative_path --> | `safe_relative_path(value: 'str \| Path', output_root: 'Path \| None') -> 'str'` |
+| `safe_url` <!-- api-contract: image_downloader.observability.logging.safe_url --> | `safe_url(value: 'str', *, safe_query_parameters: 'set[str] \| None' = None, safe_fragment_parameters: 'set[str] \| None' = None) -> 'str'` |
 
 <a id="offline-workflow-state-and-history-api"></a>
 
@@ -337,8 +354,8 @@
 
 | 操作 | シグネチャ |
 | --- | --- |
-| `FileSystem.shorten_component` <!-- api-contract: image_downloader.storage.filesystem.FileSystem.shorten_component --> | `shorten_component(self, value: str, *, parent: str | Path = ".") -> str` |
-| `WorkflowState.read_feeds` <!-- api-contract: image_downloader.storage.workflow.WorkflowState.read_feeds --> | `read_feeds(self, *, plugin_id: str | None = None) -> Iterator[tuple[WorkflowFeedSnapshot, ...]]` |
+| `FileSystem.shorten_component` <!-- api-contract: image_downloader.storage.filesystem.FileSystem.shorten_component --> | `shorten_component(self, value: 'str', *, parent: 'str \| Path' = '.') -> 'str'` |
+| `WorkflowState.read_feeds` <!-- api-contract: image_downloader.storage.workflow.WorkflowState.read_feeds --> | `read_feeds(self, *, plugin_id: 'str \| None' = None) -> 'Iterator[tuple[WorkflowFeedSnapshot, ...]]'` |
 | `source_key` <!-- api-contract: image_downloader.storage.source_identity.source_key --> | `source_key(url: str) -> str` |
 
 `read_feeds()`は同期context managerです。`WorkflowFeedSnapshot`は`frozen=True, slots=True`で、`plugin_id: str`、`feed_key: str`、`checked_at: datetime`、`items: tuple[WorkflowStateItem, ...]`を保持します。コンテキストを抜けた後も値は不変ですが、状態の再読込は行いません。

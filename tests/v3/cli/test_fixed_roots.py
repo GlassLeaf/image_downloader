@@ -30,6 +30,7 @@ def _user_config(path: Path, *, verification: str = "strict") -> None:
     content = "\n".join(
         (
             "config_version: 2",
+            "site_plugins:\n  order: []",
             "storage:",
             f"  data_root: {(path.parent / 'data').resolve()}",
             "plugins:",
@@ -45,8 +46,8 @@ def _user_config(path: Path, *, verification: str = "strict") -> None:
     )
 
 
-@pytest.mark.parametrize("configured", ["strict", "warn", "off"])
-@pytest.mark.parametrize("override", [None, "bypass-all", "bypass-catalog", "bypass-signature"])
+@pytest.mark.parametrize("configured", ["strict", "bypass-all", "bypass-catalog", "bypass-signature"])
+@pytest.mark.parametrize("override", [None, "strict", "bypass-all", "bypass-catalog", "bypass-signature"])
 @pytest.mark.parametrize(
     "words", [["plugin", "list"], ["doctor"], ["credential", "plugin", "list"], ["vault", "status"]]
 )
@@ -204,7 +205,7 @@ def test_successful_url_creates_roots_and_plugin_list_reuses_the_new_configurati
     assert asyncio.run(cli.run(build_parser().parse_args(["plugin", "list", *command]))) == EXIT_SUCCESS
     assert sources == ["defaults", "user"]
     snapshot = yaml.safe_load(user_config.read_text(encoding="utf-8"))
-    assert snapshot == {"config_version": 2}
+    assert snapshot == {"config_version": 2, "site_plugins": {"order": []}}
     assert "storage" not in snapshot and "plugins" not in snapshot
 
 
@@ -225,7 +226,7 @@ def test_invalid_user_root_is_rejected_without_repairing_file(tmp_path: Path, mo
     user_config = tmp_path / "user" / "conf" / "app.yaml"
     user_config.parent.mkdir(parents=True)
     user_config.write_text(
-        "config_version: 2\nstorage: {data_root: relative-data}\n"
+        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: relative-data}\n"
         "plugins: {root: relative-plugins}\nnetwork: {max_attempts: 9}\n",
         encoding="utf-8",
     )
@@ -249,7 +250,10 @@ def test_missing_user_config_never_reads_interactive_input(
 def test_profile_init_preserves_automatic_root_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = tmp_path / "user" / "conf" / "app.yaml"
     config.parent.mkdir(parents=True)
-    config.write_text("config_version: 2\nstorage: {data_root: null}\nplugins: {root: null}\n", encoding="utf-8")
+    config.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: config)
 
     assert asyncio.run(cli.run(build_parser().parse_args(["config", "profile", "init", "work"]))) == EXIT_SUCCESS
@@ -262,7 +266,10 @@ def test_profile_init_uses_explicit_configuration_without_rewriting_roots(
 ) -> None:
     config = (tmp_path / "custom" / "app.yaml").resolve()
     config.parent.mkdir()
-    config.write_text("config_version: 2\nstorage: {data_root: null}\nplugins: {root: null}\n", encoding="utf-8")
+    config.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        encoding="utf-8",
+    )
     args = build_parser().parse_args(["config", "profile", "init", "work", "--config", str(config)])
 
     assert asyncio.run(cli.run(args)) == EXIT_SUCCESS
@@ -289,7 +296,10 @@ def test_default_and_explicit_null_roots_work_noninteractively(
     assert not user_config.exists()
 
     explicit = tmp_path / "explicit.yaml"
-    explicit.write_text("config_version: 2\nstorage: {data_root: null}\nplugins: {root: null}\n", encoding="utf-8")
+    explicit.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        encoding="utf-8",
+    )
     assert asyncio.run(doctor(build_parser().parse_args(["doctor", "--config", str(explicit)]))) == EXIT_SUCCESS
     assert yaml.safe_load(explicit.read_text(encoding="utf-8"))["storage"]["data_root"] is None
 
@@ -309,7 +319,7 @@ def test_unsafe_absolute_root_is_not_replaced_by_interactive_setup(
     unsafe = tmp_path / "not-a-directory"
     unsafe.write_text("not a directory", encoding="utf-8")
     user_config.write_text(
-        f"config_version: 2\nstorage:\n  data_root: {unsafe}\nplugins:\n  root: null\n",
+        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: {unsafe}\nplugins:\n  root: null\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: user_config)
@@ -357,12 +367,12 @@ def test_security_is_allowed_in_profile_app_but_not_site_overlay(tmp_path: Path)
     _user_config(main)
     profile = tmp_path / "profiles" / "default" / "app.yaml"
     profile.parent.mkdir(parents=True)
-    profile.write_text("security: {plugin_verification: warn}\n", encoding="utf-8")
-    assert load_application_config(main).security.plugin_verification == "warn"
+    profile.write_text("security: {plugin_verification: bypass-catalog}\n", encoding="utf-8")
+    assert load_application_config(main).security.plugin_verification == "bypass-catalog"
 
     site = tmp_path / "sites" / "global" / "app.yaml"
     site.parent.mkdir(parents=True)
-    site.write_text("security: {plugin_verification: off}\n", encoding="utf-8")
+    site.write_text("security: {plugin_verification: bypass-all}\n", encoding="utf-8")
     with pytest.raises(ConfigurationError, match="not allowed"):
         load_application_config(main)
 
@@ -454,9 +464,9 @@ def test_filesystem_rejects_an_existing_hard_link(tmp_path: Path) -> None:
         filesystem.open_text_append("linked.log")
 
 
-def test_off_uses_bypass_all_without_a_per_run_acknowledgement(tmp_path: Path) -> None:
+def test_saved_bypass_all_needs_no_per_run_acknowledgement(tmp_path: Path) -> None:
     config = tmp_path / "app.yaml"
-    _user_config(config, verification="off")
+    _user_config(config, verification="bypass-all")
     args = build_parser().parse_args(["doctor", "--config", str(config)])
     assert asyncio.run(doctor(args)) == EXIT_SUCCESS
 
@@ -473,7 +483,12 @@ def test_config_init_creates_sparse_explicit_configuration(tmp_path: Path) -> No
     value = load_application_config(config)
     assert value.storage.data_root == str(data)
     assert value.plugins.root == str(plugins)
-    assert set(yaml.safe_load(config.read_text(encoding="utf-8"))) == {"config_version", "storage", "plugins"}
+    assert set(yaml.safe_load(config.read_text(encoding="utf-8"))) == {
+        "config_version",
+        "storage",
+        "plugins",
+        "site_plugins",
+    }
 
 
 def test_config_init_without_roots_creates_sparse_template(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -481,7 +496,7 @@ def test_config_init_without_roots_creates_sparse_template(tmp_path: Path, capsy
 
     assert asyncio.run(cli.run(build_parser().parse_args(["config", "init", str(config)]))) == EXIT_SUCCESS
     assert "created configuration" in capsys.readouterr().out
-    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {"config_version": 2}
+    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {"config_version": 2, "site_plugins": {"order": []}}
 
 
 def test_config_init_without_path_uses_fixed_user_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -490,7 +505,10 @@ def test_config_init_without_path_uses_fixed_user_location(tmp_path: Path, monke
 
     assert asyncio.run(cli.run(build_parser().parse_args(["config", "init"]))) == EXIT_SUCCESS
     assert user_config.is_file()
-    assert yaml.safe_load(user_config.read_text(encoding="utf-8")) == {"config_version": 2}
+    assert yaml.safe_load(user_config.read_text(encoding="utf-8")) == {
+        "config_version": 2,
+        "site_plugins": {"order": []},
+    }
 
 
 def test_config_init_with_complete_options_persists_values_without_yes(tmp_path: Path) -> None:

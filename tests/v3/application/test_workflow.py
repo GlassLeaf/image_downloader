@@ -5,6 +5,7 @@ import json
 import multiprocessing
 import threading
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from support.errors import expect_workflow_error
@@ -301,7 +302,7 @@ def test_plugin_failure_notification_is_not_duplicated_and_selection_is_per_url(
                 selections.append((url, kwargs))
                 return record, gallery
 
-            service.registry.resolve = select
+            service.registry.acquire_site = AsyncMock(side_effect=select)
             service.events.on(EventName.PLUGIN_FAILED, failures.append)
             result = await service.workflow(
                 WorkflowRequest(url=FEED, workflow_retries=0, plugin_id="chosen", force_plugin=True)

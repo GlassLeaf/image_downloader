@@ -35,8 +35,7 @@ SIGNATURES = {
     "-> ImageSaveOptions | None",
     "validate_config": "def validate_config(self, config: Mapping[str, object], "
     "app_settings: Mapping[str, object]) -> None",
-    "matches": "def matches(self, url: str, config: Mapping[str, object], "
-    "app_settings: Mapping[str, object]) -> bool",
+    "matches": "def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool",
     "inspect": "async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest",
     "create_image_request": "async def create_image_request(self, image: ImageResource, "
     "context: PluginExecutionContext) "
@@ -91,8 +90,8 @@ def wizard(spec: dict[str, Any]) -> dict[str, Any]:
     default_id = "com.example.gallery" if kind == "site_plugin" else "com.example.processor"
     spec["id"] = input(f"プラグインID [{spec.get('id', default_id)}]: ").strip() or spec.get("id", default_id)
     default_class = "GalleryPlugin" if kind == "site_plugin" else "ImageProcessorPlugin"
-    spec["class"] = (
-        input(f"クラス名 [{spec.get('class', default_class)}]: ").strip() or spec.get("class", default_class)
+    spec["class"] = input(f"クラス名 [{spec.get('class', default_class)}]: ").strip() or spec.get(
+        "class", default_class
     )
     return spec
 
@@ -206,7 +205,6 @@ def render_legacy_project(spec: dict[str, Any]) -> dict[str, str | bytes]:
         "version": spec.get("version", "0.1.0"),
         "kind": spec["kind"],
         "capabilities": spec["features"],
-        "match_priority": spec.get("match_priority", 0),
         "entry": {"file": "plugin.py", "class": spec["class"]},
         "config_file": "plugin.yaml",
     }
@@ -329,7 +327,8 @@ def create_project(directory: Path, spec: dict[str, Any]) -> dict[str, Any]:
     state_path.parent.mkdir(exist_ok=True)
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     return {
-        "directory": str(directory), "files": list(files),
+        "directory": str(directory),
+        "files": list(files),
         "generation_format": scaffolding.FORMAT_VERSION,
         "unimplemented": scaffolding.pending_hooks(scaffolding.normalize_spec(spec)["kind"]),
     }
@@ -610,7 +609,11 @@ def extend_legacy_project(target: Path, updates: dict[str, Any], *, apply: bool 
 
 def merge_scaffold_source(current: str, previous: str, desired: str, spec: dict[str, Any]) -> tuple[str, list[str]]:
     patched, conflicts = _replace_blocks(
-        current, previous, desired, class_name=spec["class"], preserve=scaffolding.required_hooks(spec["kind"]),
+        current,
+        previous,
+        desired,
+        class_name=spec["class"],
+        preserve=scaffolding.required_hooks(spec["kind"]),
     )
     pattern = re.compile(r"^# devtools:imports:begin\n.*?^# devtools:imports:end\n", re.M | re.S)
     old_imports, new_imports, imports = pattern.search(previous), pattern.search(desired), pattern.search(patched)
@@ -618,7 +621,7 @@ def merge_scaffold_source(current: str, previous: str, desired: str, spec: dict[
         if imports is None or imports.group() not in {old_imports.group(), new_imports.group()}:
             conflicts.append("imports")
         else:
-            patched = patched[:imports.start()] + new_imports.group() + patched[imports.end():]
+            patched = patched[: imports.start()] + new_imports.group() + patched[imports.end() :]
     ast.parse(patched)
     return patched, conflicts
 
@@ -677,18 +680,25 @@ def extend_project(target: Path, updates: dict[str, Any], *, apply: bool = False
     if desired_state != current_state:
         changes[state_path], before[state_path] = desired_state, current_state
     diff = "".join(
-        "".join(difflib.unified_diff(
-            (before[path] or b"").decode("utf-8", errors="replace").splitlines(keepends=True),
-            content.decode("utf-8", errors="replace").splitlines(keepends=True),
-            fromfile=str(path), tofile=str(path),
-        )) for path, content in changes.items() if path != state_path
+        "".join(
+            difflib.unified_diff(
+                (before[path] or b"").decode("utf-8", errors="replace").splitlines(keepends=True),
+                content.decode("utf-8", errors="replace").splitlines(keepends=True),
+                fromfile=str(path),
+                tofile=str(path),
+            )
+        )
+        for path, content in changes.items()
+        if path != state_path
     )
     backup = apply_changes(workspace, changes, before) if apply and changes and not conflicts else None
     from .project import source_report
 
     pending = {item["method"]: item["message"] for item in source_report(record, generated=True)["unimplemented"]}
     return {
-        "diff": diff, "conflicts": conflicts, "applied": bool(apply and not conflicts),
+        "diff": diff,
+        "conflicts": conflicts,
+        "applied": bool(apply and not conflicts),
         "backup": str(backup) if backup else None,
         "unimplemented": pending,
         "suggestions": {name: files[name] for name in conflicts},

@@ -13,6 +13,49 @@ from image_downloader.security import (
 )
 
 
+def trust_fixture(root: Path, directory: Path, **kwargs):
+    """Approve a fixture's known signer explicitly, using the production trust boundary."""
+    from image_downloader.plugins.management import TrustOptions, trust_plugin
+    from image_downloader.plugins.plugin_manifest import read_manifest
+
+    return trust_plugin(
+        root, directory, options=TrustOptions(expected_key_id=read_manifest(directory).key_id), **kwargs
+    )
+
+
+def install_fixture(root: Path, directory: Path, **kwargs):
+    from image_downloader.plugins.management import TrustOptions, install_plugin
+    from image_downloader.plugins.plugin_manifest import read_manifest
+
+    return install_plugin(
+        root, directory, options=TrustOptions(expected_key_id=read_manifest(directory).key_id), **kwargs
+    )
+
+
+def routed_config(
+    value=None, *, ids=("com.example.gallery",), origins=("https://example.test", "https://alternate.test")
+):
+    """Explicit user routing shared by gallery fixtures, independent of author metadata."""
+    from copy import deepcopy
+
+    from image_downloader.configuration.models import AppConfig
+
+    data = deepcopy(value or {})
+    data.setdefault("site_plugins", {"order": list(ids)})
+    for plugin_id in ids:
+        data.setdefault("plugin_settings", {}).setdefault(plugin_id, {}).setdefault(
+            "selection", {"origins": list(origins)}
+        )
+    return AppConfig.model_validate(data)
+
+
+def resolve_fixture(runtime, *args, **kwargs):
+    """Synchronous fixture acquisition; the test owns the returned instance."""
+    import asyncio
+
+    return asyncio.run(runtime.acquire_site(*args, **kwargs))
+
+
 def _digest(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 

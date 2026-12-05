@@ -31,7 +31,7 @@ PLUGIN_ID = "com.example.host-check"
 )
 def test_unsigned_template_matches_hosts_without_using_context(tmp_path: Path, url: str, matched: bool) -> None:
     root = (tmp_path / "plugins").resolve()
-    install_plugin(root, SOURCE, mode="bypass-all")
+    install_plugin(root, SOURCE, allow_unsigned=True)
     runtime = PluginRuntime(AppConfig(), root, mode="bypass-all")
     try:
         runtime.prepare()
@@ -58,7 +58,7 @@ def test_doctor_reports_host_match(
 ) -> None:
     monkeypatch.setattr("image_downloader.commands.setup._user_config_path", lambda: tmp_path / "absent.yaml")
     root = (tmp_path / "plugins").resolve()
-    install_plugin(root, SOURCE, mode="bypass-all")
+    install_plugin(root, SOURCE, allow_unsigned=True)
     args = build_parser().parse_args(
         [
             "doctor",
@@ -83,5 +83,6 @@ def test_doctor_reports_host_match(
     assert detail["key_id"] is None
     assert detail["capabilities"] == []
     selection = result["configuration"]["selection"]
-    assert next(item for item in selection if item["id"] == PLUGIN_ID)["matched"] is matched
+    assert selection[-1]["matches"] == "not-executed"
+    assert detail["matches"] == "not-executed"
     assert not (tmp_path / "data").exists()

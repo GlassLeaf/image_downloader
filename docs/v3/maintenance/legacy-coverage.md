@@ -38,8 +38,8 @@
 | LEGACY-API-001 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | プラグインAPI v3の設定ツリー | carried | `src/image_downloader/configuration/layers.py` | [設定レイヤー](../reference/configuration.md#config-layers) |
 | LEGACY-API-002 | pre-reorg/plugin-api-v3.md; “fixed user config and package baseline” | 固定のユーザー設定とパッケージ同梱の基本設定 | carried | `src/image_downloader/configuration/layers.py` | [検出](../reference/configuration.md#config-discovery) |
 | LEGACY-API-003 | pre-reorg/plugin-api-v3.md; “directory unit layout” | プラグイン単位のディレクトリ構成 | carried | `src/image_downloader/configuration/layers.py` | [プラグインの構成](../reference/plugin-package.md#plugin-layout) |
-| LEGACY-API-004 | pre-reorg/plugin-api-v3.md; “manifest wrapper is signed” | manifestを含む外側のオブジェクトへの署名 | carried | `src/image_downloader/configuration/layers.py` | [manifest](../reference/plugin-package.md#plugin-manifest) |
-| LEGACY-API-005 | pre-reorg/plugin-api-v3.md; “catalog trust controls load” | カタログの信頼情報による読込み制御 | carried | `src/image_downloader/configuration/layers.py` | [カタログ](../reference/plugin-package.md#plugin-catalog) |
+| LEGACY-API-004 | pre-reorg/plugin-api-v3.md; “manifest wrapper is signed” | manifestを含む外側のオブジェクトへの署名 | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[manifest](../reference/plugin-package.md#plugin-manifest)を参照してください。 |
+| LEGACY-API-005 | pre-reorg/plugin-api-v3.md; “catalog trust controls load” | カタログの信頼情報による読込み制御 | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[カタログ](../reference/plugin-package.md#plugin-catalog)を参照してください。 |
 | LEGACY-API-006 | pre-reorg/plugin-api-v3.md; “RuntimeComposer/DownloadService ownership” | RuntimeComposer・DownloadServiceの所有権 | carried | `src/image_downloader/configuration/layers.py` | [公開メソッド](../reference/library-api.md#api-public-methods) |
 | LEGACY-API-007 | pre-reorg/plugin-api-v3.md; “v2 descriptors/trees are not loaded” | v2の記述子・ツリーを読み込まない | carried | `src/image_downloader/configuration/layers.py` | [設定の移行](../reference/configuration.md#config-migration) |
 | LEGACY-INDEX-001 | pre-reorg/v3/README.md; “v3 documentation reader routing” | v3文書で読者を目的に応じて案内する | merged | `docs/v3/README.md` | [現行の索引](../README.md#docs-entry) |
@@ -68,12 +68,12 @@
 | LEGACY-CONFIG-023 | pre-reorg/v3/configuration-and-cli.md; “error optional fields were shown as null placeholders” | エラーの任意フィールドをnullの埋め合わせとして表示する旧記述 | superseded | `src/image_downloader/commands` | 現在は不明な`response_url`・`http_status`・`output_path`を省略します。[エラー](../reference/cli.md#cli-errors)を参照してください。 |
 | LEGACY-PLUGIN-001 | pre-reorg/v3/plugin-author-guide.md; “author config only has `config` root key” | 作者既定値のルートキーは`config`だけ | carried | `src/image_downloader/plugins` | [プラグインの構成](../reference/plugin-package.md#plugin-layout) |
 | LEGACY-PLUGIN-002 | pre-reorg/v3/plugin-author-guide.md; “signer metadata is runtime-independent input” | 署名ツールのメタデータは実行時から独立した入力 | carried | `src/image_downloader/plugins` | [プラグインの構成](../reference/plugin-package.md#plugin-layout) |
-| LEGACY-PLUGIN-003 | pre-reorg/v3/plugin-author-guide.md; “manifest exact fields and ID/path rules” | manifestの厳密なフィールドとID・パスの規則 | carried | `src/image_downloader/plugins` | [manifest](../reference/plugin-package.md#plugin-manifest) |
+| LEGACY-PLUGIN-003 | pre-reorg/v3/plugin-author-guide.md; “manifest exact fields and ID/path rules” | manifestの厳密なフィールドとID・パスの規則 | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[manifest](../reference/plugin-package.md#plugin-manifest)を参照してください。 |
 | LEGACY-PLUGIN-004 | pre-reorg/v3/plugin-author-guide.md; “file-tree/link/cache rules” | ファイルツリー・リンク・キャッシュの規則 | carried | `src/image_downloader/plugins` | [manifest](../reference/plugin-package.md#plugin-manifest) |
-| LEGACY-PLUGIN-005 | pre-reorg/v3/plugin-author-guide.md; “catalog normal/content pins” | カタログの通常のpinとcontent pin | carried | `src/image_downloader/plugins` | [カタログ](../reference/plugin-package.md#plugin-catalog) |
-| LEGACY-PLUGIN-006 | pre-reorg/v3/plugin-author-guide.md; “verification modes and bypass semantics” | 検証モードと迂回時の扱い | carried | `src/image_downloader/plugins` | [カタログ](../reference/plugin-package.md#plugin-catalog) |
-| LEGACY-PLUGIN-007 | pre-reorg/v3/plugin-author-guide.md; “install/trust/revoke/uninstall safety” | install・trust・revoke・uninstallの安全性 | carried | `src/image_downloader/plugins` | [署名](../reference/plugin-package.md#plugin-signing) |
-| LEGACY-PLUGIN-008 | pre-reorg/v3/plugin-author-guide.md; “selection priority and tie failure” | 選択優先順位と同順位での失敗 | carried | `src/image_downloader/plugins` | [選択](../reference/plugin-hooks.md#plugin-selection) |
+| LEGACY-PLUGIN-005 | pre-reorg/v3/plugin-author-guide.md; “catalog normal/content pins” | カタログの通常のpinとcontent pin | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[カタログ](../reference/plugin-package.md#plugin-catalog)を参照してください。 |
+| LEGACY-PLUGIN-006 | pre-reorg/v3/plugin-author-guide.md; “verification modes and bypass semantics” | 検証モードと迂回時の扱い | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[カタログ](../reference/plugin-package.md#plugin-catalog)を参照してください。 |
+| LEGACY-PLUGIN-007 | pre-reorg/v3/plugin-author-guide.md; “install/trust/revoke/uninstall safety” | install・trust・revoke・uninstallの安全性 | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[署名](../reference/plugin-package.md#plugin-signing)を参照してください。 |
+| LEGACY-PLUGIN-008 | pre-reorg/v3/plugin-author-guide.md; “selection priority and tie failure” | 選択優先順位と同順位での失敗 | superseded | `src/image_downloader/plugins` | 現在は明示的な順序・四モード・信頼pinの規則を適用します。[選択](../reference/plugin-hooks.md#plugin-selection)を参照してください。 |
 | LEGACY-PLUGIN-009 | pre-reorg/v3/plugin-author-guide.md; “config-aware matching rules” | 設定を考慮した選択規則 | superseded | `src/image_downloader/plugins` | 現在の契約は[選択](../reference/plugin-hooks.md#plugin-selection)を参照してください。 |
 | LEGACY-PLUGIN-010 | pre-reorg/v3/plugin-author-guide.md; “all site hook return contracts” | サイトの全フックの戻り値の契約 | carried | `src/image_downloader/plugins` | [フック](../reference/plugin-hooks.md#plugin-hooks) |
 | LEGACY-PLUGIN-011 | pre-reorg/v3/plugin-author-guide.md; “image processor transform and cleanup” | 画像プロセッサーの変換と後始末 | carried | `src/image_downloader/plugins` | [フック](../reference/plugin-hooks.md#plugin-hooks) |
@@ -142,9 +142,9 @@
 | --- | --- | --- |
 | LEGACY-API-001 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "`AppConfig` / `validate_config` への直接入力では unknown field を拒否する。" |
 | LEGACY-API-002 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "`DEFAULT_CONFIG`" |
-| LEGACY-API-003 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "`plugin-metadata.json`は付属の署名ツールが任意で受け取る入力であり、実行時には読みません。別の方法で完全なmanifestを生成・署名する場合、このファイルは不要です。付属の`tools/sign_local_site_plugin.py`は、メタデータの`kind`に応じてサイト用と画像プロセッサー用の両方を署名できます。署名ツールが読むメタデータは、未知のフィールドもフィールドの欠落も許さない厳密なオブジェクトです。" |
-| LEGACY-API-004 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "manifestとファイルツリー" |
-| LEGACY-API-005 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "カタログのパスは常に`<plugin-root>/catalog.json`、ルートのスキーマバージョンは`1`です。ルート・各エントリーともに未知のフィールドは許可しません。通常のpinにはID、種別、発行者、バージョン、公開鍵、鍵ID、manifestのダイジェスト、ファイルツリーのダイジェスト、選択優先順位、失効状態を保持します。content pinは`id`、`kind`、`manifest_digest`、`content_digest`、`selection_priority`、`revoked`だけを持ちます。発行者や鍵のフィールドをnullの埋め合わせとしては持ちません。" |
+| LEGACY-API-003 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "サイト用は`<plugin-root>/site_plugins/<unit>/`、画像処理用は`<plugin-root>/image_processor_plugins/<unit>/`に配置します。" |
+| LEGACY-API-004 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "従来のUTF-8・コードポイント順JSON正規化、digest、Ed25519署名対象を維持します。" |
+| LEGACY-API-005 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "省略した検証を成功扱いにしません。catalogが存在しない場合、失効は未確認です。" |
 | LEGACY-API-006 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "実行環境のファサード" |
 | LEGACY-API-007 | pre-reorg/plugin-api-v3.md; "Local plugin API v3" | "移行と互換性" |
 | LEGACY-INDEX-001 | pre-reorg/v3/README.md; "local plugin API v3 ドキュメント" | "このディレクトリはAPI v3の現行仕様の正本です。文書を目的別に分けています。設定値、型、入出力、例外は**リファレンス**、フックの順序・回数・並行性は**実行ライフサイクルの解説**を正本とします。チュートリアルや操作手順では規則を再定義せず、対応する箇所を参照します。" |
@@ -171,15 +171,15 @@
 | LEGACY-CONFIG-021 | pre-reorg/v3/configuration-and-cli.md; "設定と CLI" | "code" |
 | LEGACY-CONFIG-022 | pre-reorg/v3/configuration-and-cli.md; "設定と CLI" | "downloadの章ログは標準出力に出さず、人間向けのエラー診断は標準エラー出力へ送ります。JSON形式のdownloadでは、プラグインのPythonの`print()`も標準エラー出力へ転送します。OSの標準出力ファイル記述子へ直接書き込むネイティブコードは、この制御の対象外です。" |
 | LEGACY-CONFIG-023 | pre-reorg/v3/configuration-and-cli.md; "設定と CLI" | "処理済みのJSONエラー" |
-| LEGACY-PLUGIN-001 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "`plugin-metadata.json`は付属の署名ツールが任意で受け取る入力であり、実行時には読みません。別の方法で完全なmanifestを生成・署名する場合、このファイルは不要です。付属の`tools/sign_local_site_plugin.py`は、メタデータの`kind`に応じてサイト用と画像プロセッサー用の両方を署名できます。署名ツールが読むメタデータは、未知のフィールドもフィールドの欠落も許さない厳密なオブジェクトです。" |
-| LEGACY-PLUGIN-002 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "`plugin-metadata.json`は付属の署名ツールが任意で受け取る入力であり、実行時には読みません。別の方法で完全なmanifestを生成・署名する場合、このファイルは不要です。付属の`tools/sign_local_site_plugin.py`は、メタデータの`kind`に応じてサイト用と画像プロセッサー用の両方を署名できます。署名ツールが読むメタデータは、未知のフィールドもフィールドの欠落も許さない厳密なオブジェクトです。" |
-| LEGACY-PLUGIN-003 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "manifestとファイルツリー" |
-| LEGACY-PLUGIN-004 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "manifestとファイルツリー" |
-| LEGACY-PLUGIN-005 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "カタログのパスは常に`<plugin-root>/catalog.json`、ルートのスキーマバージョンは`1`です。ルート・各エントリーともに未知のフィールドは許可しません。通常のpinにはID、種別、発行者、バージョン、公開鍵、鍵ID、manifestのダイジェスト、ファイルツリーのダイジェスト、選択優先順位、失効状態を保持します。content pinは`id`、`kind`、`manifest_digest`、`content_digest`、`selection_priority`、`revoked`だけを持ちます。発行者や鍵のフィールドをnullの埋め合わせとしては持ちません。" |
-| LEGACY-PLUGIN-006 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "カタログのパスは常に`<plugin-root>/catalog.json`、ルートのスキーマバージョンは`1`です。ルート・各エントリーともに未知のフィールドは許可しません。通常のpinにはID、種別、発行者、バージョン、公開鍵、鍵ID、manifestのダイジェスト、ファイルツリーのダイジェスト、選択優先順位、失効状態を保持します。content pinは`id`、`kind`、`manifest_digest`、`content_digest`、`selection_priority`、`revoked`だけを持ちます。発行者や鍵のフィールドをnullの埋め合わせとしては持ちません。" |
-| LEGACY-PLUGIN-007 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "管理ポリシー" |
-| LEGACY-PLUGIN-008 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "`match_priority`、次にカタログの `selection_priority` が最も高い候補を選び、最高順位の候補が複数あれば `PluginError` にします。" |
-| LEGACY-PLUGIN-009 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "選択処理では、有効なサイトプラグインの `matches(url, config, app_settings)` を評価します。" |
+| LEGACY-PLUGIN-001 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "サイト用は`<plugin-root>/site_plugins/<unit>/`、画像処理用は`<plugin-root>/image_processor_plugins/<unit>/`に配置します。" |
+| LEGACY-PLUGIN-002 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "サイト用は`<plugin-root>/site_plugins/<unit>/`、画像処理用は`<plugin-root>/image_processor_plugins/<unit>/`に配置します。" |
+| LEGACY-PLUGIN-003 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "従来のUTF-8・コードポイント順JSON正規化、digest、Ed25519署名対象を維持します。" |
+| LEGACY-PLUGIN-004 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "従来のUTF-8・コードポイント順JSON正規化、digest、Ed25519署名対象を維持します。" |
+| LEGACY-PLUGIN-005 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "省略した検証を成功扱いにしません。catalogが存在しない場合、失効は未確認です。" |
+| LEGACY-PLUGIN-006 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "省略した検証を成功扱いにしません。catalogが存在しない場合、失効は未確認です。" |
+| LEGACY-PLUGIN-007 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "`--yes`は対話確認を省略するだけです。実行時bypass指定から承認を作成しません。" |
+| LEGACY-PLUGIN-008 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "失敗・不一致の場合は停止し、次順位やfallbackへ進みません。" |
+| LEGACY-PLUGIN-009 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "失敗・不一致の場合は停止し、次順位やfallbackへ進みません。" |
 | LEGACY-PLUGIN-010 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "この文書はプラグインフックの入出力、権限、例外の正本です。呼出し順・回数・並行性は&lbrack;実行ライフサイクル&rbrack;(../explanation/execution-lifecycle.md)を参照してください。" |
 | LEGACY-PLUGIN-011 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "この文書はプラグインフックの入出力、権限、例外の正本です。呼出し順・回数・並行性は&lbrack;実行ライフサイクル&rbrack;(../explanation/execution-lifecycle.md)を参照してください。" |
 | LEGACY-PLUGIN-012 | pre-reorg/v3/plugin-author-guide.md; "plugin 作者ガイド" | "この文書はプラグインフックの入出力、権限、例外の正本です。呼出し順・回数・並行性は&lbrack;実行ライフサイクル&rbrack;(../explanation/execution-lifecycle.md)を参照してください。" |
@@ -218,7 +218,7 @@
 | TAX-CONFIG-001 | pre-taxonomy/configuration-reference.md; "設定参照" | "設定スキーマ" |
 | TAX-CONFIG-002 | pre-taxonomy/configuration-reference.md; "設定参照" | "呼び出し互換のため引数を受理しますが、既存ファイルを書き換えません。" |
 | TAX-CONFIG-003 | pre-taxonomy/configuration-reference.md; "設定参照" | "環境変数と旧keyring項目へのfallbackはない。" |
-| TAX-PLUGIN-001 | pre-taxonomy/plugin-development-reference.md; "Plugin 開発参照" | "`plugin-metadata.json`は付属の署名ツールが任意で受け取る入力であり、実行時には読みません。別の方法で完全なmanifestを生成・署名する場合、このファイルは不要です。付属の`tools/sign_local_site_plugin.py`は、メタデータの`kind`に応じてサイト用と画像プロセッサー用の両方を署名できます。署名ツールが読むメタデータは、未知のフィールドもフィールドの欠落も許さない厳密なオブジェクトです。" |
+| TAX-PLUGIN-001 | pre-taxonomy/plugin-development-reference.md; "Plugin 開発参照" | "サイト用は`<plugin-root>/site_plugins/<unit>/`、画像処理用は`<plugin-root>/image_processor_plugins/<unit>/`に配置します。" |
 | TAX-PLUGIN-002 | pre-taxonomy/plugin-development-reference.md; "Plugin 開発参照" | "この文書はプラグインフックの入出力、権限、例外の正本です。呼出し順・回数・並行性は&lbrack;実行ライフサイクル&rbrack;(../explanation/execution-lifecycle.md)を参照してください。" |
 | TAX-PLUGIN-003 | pre-taxonomy/plugin-development-reference.md; "Plugin 開発参照" | "この文書はプラグインフックの入出力、権限、例外の正本です。呼出し順・回数・並行性は&lbrack;実行ライフサイクル&rbrack;(../explanation/execution-lifecycle.md)を参照してください。" |
 | TAX-RUNTIME-001 | pre-taxonomy/execution-lifecycle.md; "実行ライフサイクルとデータフロー" | "`DownloadService.download()` と `check_updates()` は同一 service で直列化される。chapter は `download.chapter_concurrency`、image は chapter ごとの `download.image_concurrency_per_chapter` まで並行する。したがって `create_image_request` と site `transform_image` は並行呼出に安全でなければならない。サイト・configured processor の画像変換は同期フックとして専用スレッドで実行する。同一インスタンスへの並行呼出しに安全でなければならず、共有可変状態には適切な排他が必要である。サービス共通の `media.transform_workers` は既定2、1〜4である。" |

@@ -226,8 +226,8 @@ def test_configuration_plugin_and_runtime_references_cover_high_risk_semantics(
     assert "14フィールドからなる厳密なオブジェクト" in package
     assert "capabilities" in package
     assert "match_priority" in package
-    assert "検証を迂回するモードで使う緩和manifest" in package
-    assert "match_priority`がなければ実行時に`0`を補完" in package
+    assert "旧緩和wrapper" in package
+    assert "欠落した`match_priority`を`0`で補完" in package
     assert "未知のフィールドもフィールドの欠落も許さない厳密なオブジェクト" in package
     for hook in ("matches(self, url: str, config:", "recover_image_request", "cleanup_after_use()", "inspect"):
         assert hook in hooks
@@ -282,8 +282,9 @@ def test_reference_documents_state_the_correct_validation_and_lifecycle_boundari
     lifecycle = _read(repository_root, "docs/v3/explanation/execution-lifecycle.md")
     tutorial = _read(repository_root, "docs/v3/tutorials/embedded-download.md")
 
-    assert "上書きを**適用します**" in cli
-    assert "カタログの登録内容である`plugins`一覧は変更せず" in cli
+    assert "plugin-verification-override" in cli
+    assert "静的" in cli
+    assert "承認" in cli
     assert "コンストラクター自体はURLを検査しない" in library
     assert "空でない文字列のlocator" in hooks
     assert "RequestSpec(url=image.url)" in hooks
@@ -412,7 +413,7 @@ def test_embedded_tutorial_snippets_execute_in_an_isolated_facade(
         def doctor_validate(self) -> None:
             return None
 
-        def resolve(self, url: str, *, fallback_enabled: bool) -> None:
+        def plan_selection(self, url: str, *, fallback_enabled: bool) -> None:
             self.url = url
             self.fallback_enabled = fallback_enabled
 
@@ -550,7 +551,7 @@ def test_visible_signature_markers_match_runtime_callability(repository_root: Pa
         property_getter = value.fget if isinstance(value, property) else None
         callable_value = property_getter if property_getter is not None else value
         assert callable(callable_value), marker.group("symbol")
-        comparable_line = _normalise_annotation(line)
+        comparable_line = _normalise_annotation(line.replace("\\|", "|"))
         assert inspect.iscoroutinefunction(callable_value) == bool(re.search(r"`async\s", line)), marker.group("symbol")
         signature = inspect.signature(callable_value)
         if signature.return_annotation is not inspect.Signature.empty and not inspect.isclass(value):

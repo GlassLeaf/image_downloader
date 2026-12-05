@@ -45,6 +45,7 @@ def install_service(
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
             }
@@ -318,6 +319,7 @@ def test_offline_command_envelopes(tmp_path, capsys, words, shutdown, monkeypatc
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
             }
@@ -460,6 +462,7 @@ assert closed == [True]
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
             }

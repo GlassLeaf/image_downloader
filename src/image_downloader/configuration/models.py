@@ -421,6 +421,37 @@ class PluginAuthAccess(StrictModel):
         return dict(value)
 
 
+class PluginSelection(StrictModel):
+    origins: tuple[StrictStr, ...] = ()
+
+    @field_validator("origins", mode="before")
+    @classmethod
+    def selection_origins(cls, value: object) -> tuple[str, ...]:
+        from .endpoint_origins import template_tokens, validate_origin
+        from .host_groups import HOST_GROUP_REFERENCE
+
+        values = (value,) if isinstance(value, str) else value
+        if not isinstance(values, (list, tuple)) or any(not isinstance(item, str) for item in values):
+            raise ValueError("selection.origins must contain HTTP(S) origins")
+        for item in values:
+            if any(not HOST_GROUP_REFERENCE.fullmatch(token.group(1)) for token in template_tokens(item)):
+                raise ValueError("selection.origins may reference only host_groups.<name>")
+        return tuple(dict.fromkeys(validate_origin(item) for item in values))
+
+
+class SitePlugins(StrictModel):
+    order: tuple[StrictStr, ...] = ()
+
+    @field_validator("order")
+    @classmethod
+    def selection_order(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(values)) != len(values) or any(
+            not _valid_plugin_id(item) or item == "core.generic-html" for item in values
+        ):
+            raise ValueError("site_plugins.order must contain unique external plugin IDs")
+        return values
+
+
 class PluginSettings(StrictModel):
     @model_validator(mode="before")
     @classmethod
@@ -438,6 +469,7 @@ class PluginSettings(StrictModel):
         return value
 
     enabled: StrictBool = True
+    selection: PluginSelection = Field(default_factory=PluginSelection)
     config: Mapping[str, Any] = Field(default_factory=dict)
     host_groups: Mapping[StrictStr, tuple[StrictStr, ...]] = Field(default_factory=dict)
     auth_access: PluginAuthAccess = Field(default_factory=PluginAuthAccess)
@@ -468,7 +500,7 @@ class PluginSettings(StrictModel):
 
 
 class Security(StrictModel):
-    plugin_verification: Literal["strict", "warn", "off"] = "strict"
+    plugin_verification: Literal["strict", "bypass-catalog", "bypass-signature", "bypass-all"] = "strict"
 
 
 class Storage(StrictModel):
@@ -567,6 +599,7 @@ class AppConfig(StrictModel):
     profile: Profile = Field(default_factory=Profile)
     storage: Storage = Field(default_factory=Storage)
     plugins: Plugins = Field(default_factory=Plugins)
+    site_plugins: SitePlugins = Field(default_factory=SitePlugins)
     output: Output = Field(default_factory=lambda: Output.model_validate({}))
     media: Media = Field(default_factory=lambda: Media.model_validate({}))
     logging: Logging = Field(default_factory=Logging)
@@ -579,6 +612,17 @@ class AppConfig(StrictModel):
     fallback: Fallback = Field(default_factory=Fallback)
     workflow_history: WorkflowHistory = Field(default_factory=WorkflowHistory)
     workflow_logging: WorkflowLogging = Field(default_factory=WorkflowLogging)
+
+    @model_validator(mode="after")
+    def validate_site_routing(self) -> AppConfig:
+        from .endpoint_origins import expand_origins
+
+        for plugin_id in self.site_plugins.order:
+            setting = self.plugin_settings.get(plugin_id)
+            if setting is None or not setting.selection.origins:
+                raise ValueError(f"selection.origins is required for {plugin_id}")
+            expand_origins(setting.selection.origins, {}, None, host_groups=setting.host_groups)
+        return self
 
     @field_validator("plugin_settings")
     @classmethod

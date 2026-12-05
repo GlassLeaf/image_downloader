@@ -96,7 +96,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition(
         "plugin-verification-override",
         _RUNTIME | _TARGETS | _CONFIG | _MANAGED,
-        choices=("bypass-all", "bypass-catalog", "bypass-signature"),
+        choices=("strict", "bypass-all", "bypass-catalog", "bypass-signature"),
         metavar="MODE",
         no_effect=_CONFIG | {"cookie", "plugin revoke", "plugin uninstall"} | _MANAGED,
     ),
@@ -151,13 +151,13 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         "inspection-data", _INSPECT, default=argparse.SUPPRESS, choices=("url", "http", "all"), metavar="LEVEL"
     ),
     OptionDefinition("manifest-only", _INSPECT, default=False, flag=True),
-    OptionDefinition(
-        "selection-priority",
-        frozenset({"plugin install", "plugin trust"}),
-        int,
-        default=0,
-        help="plugin install/trust priority (default: 0)",
-    ),
+    OptionDefinition("expected-key-id", frozenset({"plugin install", "plugin trust"}), metavar="SHA256"),
+    OptionDefinition("allow-key-change", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
+    OptionDefinition("allow-downgrade", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
+    OptionDefinition("restore-trust", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
+    OptionDefinition("allow-unsigned", frozenset({"plugin install"}), default=False, flag=True),
+    OptionDefinition("content-digest", frozenset({"plugin trust"}), metavar="SHA256"),
+    OptionDefinition("forget-trust", frozenset({"plugin uninstall"}), default=False, flag=True),
     OptionDefinition("host", frozenset({"doctor", "config explain"}), help="bare host or absolute HTTP(S) URL"),
     OptionDefinition(
         "chrome-user-data-dir",

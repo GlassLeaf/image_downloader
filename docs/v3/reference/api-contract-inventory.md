@@ -167,6 +167,8 @@ Notification
 NotificationMethod
 NotificationCategory
 PluginSettings
+PluginSelection
+SitePlugins
 AuthenticationPolicy
 EndpointSettings
 EndpointVerification
@@ -242,7 +244,8 @@ PluginRecord
 PluginRegistry
 PluginVerificationResult
 PluginRuntime
-PluginSelector
+SelectionDecision
+plan_selection
 safe_app_settings
 catalog_entry_for
 install_plugin
@@ -250,8 +253,11 @@ revoke_plugin
 trust_plugin
 uninstall_plugin
 PluginUninstallResult
+TrustOptions
+UnapprovedInstall
 author_config
 canonical_jcs
+canonical_rfc8785
 catalog_path
 effective_verification_mode
 plugin_content_digest

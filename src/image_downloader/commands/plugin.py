@@ -5,15 +5,14 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import cast
 
 from image_downloader.plugins.plugin_catalog import PluginCatalog
-from image_downloader.plugins.plugin_manifest import PluginVerificationMode, effective_verification_mode, read_manifest
+from image_downloader.plugins.plugin_manifest import effective_verification_mode, read_manifest
 
 from .._diagnostic import classified
 from ..diagnostic_rendering import concrete
 from ..exceptions import ConfigurationError, error_info_for
-from ..plugins.management import install_plugin, revoke_plugin, trust_plugin, uninstall_plugin
+from ..plugins.management import TrustOptions, install_plugin, revoke_plugin, trust_plugin, uninstall_plugin
 from ..plugins.runtime import PluginRuntime
 from .constants import EXIT_SUCCESS
 from .context import execution_context
@@ -67,25 +66,32 @@ def _plugin_list(args: PluginArguments, words: list[str], outcome: CommandOutcom
     outcome.expect_shutdown()
     config, _, _, _ = _config_for(args, None)
     root = _plugin_root(args, config)
+    mode = effective_verification_mode(config.security.plugin_verification, args.plugin_verification_override)
+    catalog_warning = None
     try:
         catalog = PluginCatalog.load(root / "catalog.json") if (root / "catalog.json").exists() else PluginCatalog(())
-        catalog_warning = None
-    except ConfigurationError as exc:
-        info = error_info_for(exc)
-        catalog, catalog_warning = PluginCatalog(()), concrete(info.code, info.diagnostic)["message"]
-    mode = effective_verification_mode(config.security.plugin_verification, args.plugin_verification_override)
+    except ConfigurationError as error:
+        if mode != "bypass-all":
+            raise
+        info = error_info_for(error)
+        catalog = PluginCatalog(())
+        catalog_warning = concrete(info.code, info.diagnostic)["message"]
     infrastructure = execution_context().infrastructure
     registry = (
         infrastructure.catalog_registry(config, root, mode=mode)
         if infrastructure
         else PluginRuntime(config, root, mode=mode)
     )
+    registry.verification_source = "override" if args.plugin_verification_override else "configuration"
     with outcome.closing_sync(registry.close):
+        registry.doctor_validate()
         payload = {
             "plugin_root": str(root),
             "plugins": [entry.as_json() for entry in catalog.entries],
             "diagnostics": [_plugin_diagnostic_payload(item) for item in registry.diagnostics],
             "catalog_warning": catalog_warning,
+            "verification_policy": registry.verification_policy(),
+            "plugin_code_executed": False,
         }
         outcome.set_result(
             payload,
@@ -116,28 +122,28 @@ def _plugin_source_mutation(args: PluginArguments, command: str, words: list[str
             {"value0": command},
             phase="command_initialization",
         )
-    management_mode = cast(PluginVerificationMode, args.plugin_verification_override or "strict")
-    manifest = (
-        read_manifest(plugin_source, mode=management_mode)
-        if args.plugin_verification_override is not None
-        else read_manifest(plugin_source)
+    manifest = read_manifest(
+        plugin_source,
+        mode="bypass-all" if args.allow_unsigned or args.content_digest is not None else "strict",
     )
     summary_fields = [f"{command} {manifest.id}", f"kind={manifest.kind}"]
     for key, label in (
         ("publisher", "publisher"),
         ("version", "version"),
-        ("key_id", "key"),
         ("file_tree_sha256", "tree"),
     ):
         if key in manifest.value:
             summary_fields.append(f"{label}={manifest.value[key]}")
+    if manifest.key_id is not None:
+        summary_fields.append(f"key={manifest.key_id}")
     if not args.yes:
         _confirm(args, " ".join(summary_fields))
     root = _plugin_root_for_mutation(args)
+    options = TrustOptions(args.expected_key_id, args.allow_key_change, args.allow_downgrade, args.restore_trust)
     entry = (
-        install_plugin(root, plugin_source, selection_priority=args.selection_priority, mode=management_mode)
+        install_plugin(root, plugin_source, options=options, allow_unsigned=args.allow_unsigned)
         if command == "install"
-        else trust_plugin(root, plugin_source, selection_priority=args.selection_priority, mode=management_mode)
+        else trust_plugin(root, plugin_source, options=options, content_digest=args.content_digest)
     )
     return outcome.set_result(
         entry.as_json(), EXIT_SUCCESS, text=lambda: print(f"{command}ed {entry.id} ({entry.version})")
@@ -160,7 +166,7 @@ def _plugin_id_mutation(args: PluginArguments, command: str, words: list[str], o
         entry = revoke_plugin(root, plugin_id)
         return outcome.set_result(entry.as_json(), EXIT_SUCCESS, text=lambda: print(f"revoked {entry.id}"))
     else:
-        result = uninstall_plugin(root, plugin_id)
+        result = uninstall_plugin(root, plugin_id, forget_trust=args.forget_trust)
         return outcome.set_result(result.as_json(), EXIT_SUCCESS, text=lambda: print(f"uninstalled {result.id}"))
 
 

@@ -315,7 +315,10 @@ def test_added_config_field_diagnostics_include_field_and_location(
     extended_config, tmp_path, name, value, condition, json_mode, capsys
 ):
     path = tmp_path / "app.yaml"
-    content = f"config_version: 2\nnetwork:\n  {name}: {value}\n  headers: {{Authorization: private-secret}}\n"
+    content = (
+        f"config_version: 2\nsite_plugins:\n  order: []\nnetwork:\n  {name}: {value}\n"
+        "  headers: {Authorization: private-secret}\n"
+    )
     path.write_text(content, encoding="utf-8")
     assert dispatch.main(["config", "explain", "--config", str(path), *(["--json"] if json_mode else [])]) == 2
     output = capsys.readouterr()
@@ -329,7 +332,7 @@ def test_added_config_field_diagnostics_include_field_and_location(
         details = payload["details"]
         assert details["kind"] == "configuration_value"
         assert details["field"] == f"network.{name}"
-        assert details["source"] == "app:app.yaml" and details["line"] == 3
+        assert details["source"] == "app:app.yaml" and details["line"] == 5
         assert details["column"] >= 1
     assert path.read_text(encoding="utf-8") == content
 

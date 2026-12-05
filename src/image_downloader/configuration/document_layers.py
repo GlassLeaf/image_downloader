@@ -143,7 +143,14 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
     raw = _read(app, root, role, layers, required=required, documents=documents)
     if raw is not None:
         try:
-            incoming = validate_app_document(raw, main=role == "app", role=role)
+            incoming = validate_app_document(
+                raw,
+                main=role == "app",
+                role=role,
+                # The existing legacy converter validates its old-v2 intermediate
+                # documents in memory. Physical user files always require review.
+                require_selection_review=documents is None,
+            )
         except ConfigurationError as error:
             _source_error(error, app, role)
             raise
@@ -275,6 +282,9 @@ def resolve_documents(
     if profile is not None:
         origins["profile.default"] = "CLI --profile"
     if runtime_override:
+        from .resolution import _reject_selection_host_overrides
+
+        _reject_selection_host_overrides(data, runtime_override)
         data = _merge_layer(data, origins, runtime_override, "runtime override")
     data = _materialize_automatic_roots(data, origins)
     try:

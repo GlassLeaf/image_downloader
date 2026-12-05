@@ -194,7 +194,7 @@ class SiteOperationFactory:
         self._anonymous.clear()
         self.consent.clear()
 
-    def select(
+    async def select(
         self,
         url: str,
         overrides: PluginConfigOverrides | None,
@@ -210,7 +210,7 @@ class SiteOperationFactory:
                 phase="download",
             )
         fallback_enabled = self.config.fallback.generic_html.enabled if fallback_override is None else fallback_override
-        return self.registry.resolve(
+        return await self.registry.acquire_site(
             url,
             fallback_enabled=fallback_enabled,
             overrides=overrides,
@@ -229,7 +229,7 @@ class SiteOperationFactory:
         *,
         diagnostics_enabled: bool = True,
     ) -> AsyncIterator[SiteSelection]:
-        selected = SiteSelection(*self.select(url, overrides, fallback_override, plugin_id, force_plugin))
+        selected = SiteSelection(*await self.select(url, overrides, fallback_override, plugin_id, force_plugin))
         try:
             yield selected
         except BaseException as primary:
@@ -251,10 +251,13 @@ class SiteOperationFactory:
         record, plugin = selected.claim()
         logger = self.logger if diagnostics_enabled else None
         invoker = PluginInvoker(record.id, logger)
-        if primary is None:
-            await invoker.cleanup_after_use(plugin)
-        else:
-            await self.cleanup_after_failure(invoker, plugin, primary, logger)
+        try:
+            if primary is None:
+                await invoker.cleanup_after_use(plugin)
+            else:
+                await self.cleanup_after_failure(invoker, plugin, primary, logger)
+        finally:
+            self.registry.release(record)
 
     def _connections(self, url: str, record: PluginRecord, plugin_config: Mapping[str, object]) -> PluginConnections:
         setting = self.config.plugin_settings.get(record.id)
@@ -357,12 +360,14 @@ class SiteOperationFactory:
         record, plugin = (
             selected_plugin.claim()
             if selected_plugin is not None
-            else self.select(url, overrides, fallback_override, plugin_id, force_plugin)
+            else await self.select(url, overrides, fallback_override, plugin_id, force_plugin)
         )
         logger: DownloadLogger | None = self.logger if diagnostics_enabled else None
         invoker = PluginInvoker(record.id, logger)
         async with AsyncExitStack() as resources:
+            resources.callback(self.registry.release, record)
             try:
+                self.registry.verified_record(record)
                 if detached:
                     self.registry.validate_operation_overrides(record, overrides)
                     self.registry.validate_download_policy_overrides(record, download_policy_overrides)
@@ -443,7 +448,7 @@ class SiteOperationFactory:
                 for plugin_id in self.config.image_processors.chain
                 if (record := self.registry.records.get(plugin_id)) is not None and self.registry.enabled(record)
             )
-        namespaces = (self.registry.module_namespace(record) for record in records)
+        namespaces = (self.registry.planned_module_namespace(record) for record in records)
         return tuple(namespace for namespace in namespaces if namespace is not None)
 
     @staticmethod

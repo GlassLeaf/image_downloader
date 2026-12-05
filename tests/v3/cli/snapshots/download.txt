@@ -31,7 +31,7 @@ Plugins:
     Discover or manage plugins under this absolute directory. Omitted: Uses
     configuration.
   --plugin-verification-override MODE
-    Override plugin verification for this invocation only. Choices:
+    Override plugin verification for this invocation only. Choices: strict,
     bypass-all, bypass-catalog, bypass-signature. Omitted: Uses configuration.
   --plugin-config ID=JSON
     Override plugin settings using ID=<JSON-object>; inline values override

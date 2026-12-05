@@ -8,6 +8,7 @@ import time
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from support.synchronization import managed_task, wait_until_started
@@ -72,7 +73,7 @@ def test_update_history_is_isolated_by_plugin_and_requested_feed(tmp_path: Path)
             {
                 "storage": {"data_root": str((tmp_path / "data").resolve())},
                 "plugins": {"root": str((tmp_path / "plugins").resolve())},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},
             }
@@ -103,7 +104,7 @@ def test_update_history_is_isolated_by_plugin_and_requested_feed(tmp_path: Path)
                 return snapshots[url].pop(0)
 
         plugin = UpdatePlugin()
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         try:
             first_a = await service.check_updates(UpdateCheckRequest(url=FEED_A))
             first_b = await service.check_updates(UpdateCheckRequest(url=FEED_B))

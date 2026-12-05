@@ -74,6 +74,7 @@ class RuntimeComposer:
         with _ConstructionGuard() as guard:
             registry = self.compose_registry()
             guard.callback("plugins", registry.close)
+            registry.verification_source = "override" if self.plugin_verification_override else "configuration"
             dependencies = build_dependencies()
             guard.async_callback("logging", dependencies.logger.close)
             guard.async_callback("http", dependencies.gateway.close)

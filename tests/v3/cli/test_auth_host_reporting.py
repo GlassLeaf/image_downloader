@@ -119,7 +119,7 @@ def test_doctor_counts_author_endpoint_references_and_warns_only_when_complete(t
     values.update(
         storage={"data_root": str(tmp_path / "data")},
         plugins={"root": str(root)},
-        security={"plugin_verification": "off"},
+        security={"plugin_verification": "bypass-all"},
     )
     values["plugin_settings"]["com.example.gallery"]["host_groups"].update(assets=["example.org"], future=[])
     path = tmp_path / "app.yaml"
@@ -130,22 +130,19 @@ def test_doctor_counts_author_endpoint_references_and_warns_only_when_complete(t
     variables = result["configuration"]["effective"]["plugin_settings"]["com.example.gallery"]["connection_variables"][
         "host_groups"
     ]
-    assert variables["assets"]["usage_complete"] is not broken
-    if broken:
-        assert exit_code != 0 and not warnings
-    else:
-        assert exit_code == 0 and result["healthy"]
-        assert variables["assets"]["referenced_by"] == ["endpoints.viewer.origin"]
-        assert [warning["field"] for warning in warnings] == [
-            "plugin_settings.com.example.gallery.host_groups.default",
-            "plugin_settings.com.example.gallery.host_groups.future",
-        ]
-        detail = next(plugin for plugin in result["loaded_plugins"] if plugin["id"] == "com.example.gallery")
-        assert detail["endpoints"]["viewer"]["resolved_origins"] == ["https://viewer.example.org:443"]
-        from image_downloader.commands.reporting import _print_doctor_report
+    assert variables["assets"]["usage_complete"]
+    assert exit_code == 0 and result["healthy"]
+    assert variables["assets"]["referenced_by"] == ["endpoints.viewer.origin"]
+    assert [warning["field"] for warning in warnings] == [
+        "plugin_settings.com.example.gallery.host_groups.default",
+        "plugin_settings.com.example.gallery.host_groups.future",
+    ]
+    detail = next(plugin for plugin in result["loaded_plugins"] if plugin["id"] == "com.example.gallery")
+    assert detail["endpoints"]["viewer"]["resolved_origins"] == ["https://viewer.example.org:443"]
+    from image_downloader.commands.reporting import _print_doctor_report
 
-        _print_doctor_report(result)
-        text = capsys.readouterr().out
-        assert "https://viewer.example.org:443" in text
-        assert "PRIVATE_REFERENCE_CANARY" not in text
+    _print_doctor_report(result)
+    text = capsys.readouterr().out
+    assert "https://viewer.example.org:443" in text
+    assert "PRIVATE_REFERENCE_CANARY" not in text
     assert "PRIVATE_REFERENCE_CANARY" not in json.dumps(result)

@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 import yaml
-from support.plugins import make_plugin
+from support.plugins import make_plugin, routed_config
 from support.vault import FixedKeys
 
 from image_downloader import AuthLease, AuthStatus, AuthVerification
@@ -37,7 +37,7 @@ def test_operation_uses_final_config_and_replaces_author_origin_arrays(tmp_path)
         ),
         encoding="utf-8",
     )
-    config = AppConfig.model_validate(
+    config = routed_config(
         {
             "plugin_settings": {
                 "com.example.gallery": {
@@ -47,7 +47,7 @@ def test_operation_uses_final_config_and_replaces_author_origin_arrays(tmp_path)
             }
         }
     )
-    runtime = PluginRuntime(config, tmp_path, mode="off")
+    runtime = PluginRuntime(config, tmp_path, mode="bypass-all")
 
     async def scenario():
         gateway = RequestGateway(
@@ -62,7 +62,7 @@ def test_operation_uses_final_config_and_replaces_author_origin_arrays(tmp_path)
         try:
             runtime.doctor_validate(overrides)
             assert all(item.loaded for item in runtime.diagnostics)
-            record, plugin = factory.select("https://example.test/page", overrides, None, None, False)
+            record, plugin = await factory.select("https://example.test/page", overrides, None, None, False)
             context, session, _ = factory.build(
                 "https://example.test/page",
                 record,
@@ -109,9 +109,9 @@ def test_author_connections_merge_partial_profile_overrides_without_entering_pri
             }
         }
     )
-    runtime = PluginRuntime(config, tmp_path, mode="off")
+    runtime = PluginRuntime(config, tmp_path, mode="bypass-all")
     try:
-        record = runtime.records["com.example.gallery"]
+        record = runtime.verified_record(runtime.records["com.example.gallery"])
         assert runtime.effective_config(record) == {"author": True}
         connections = runtime.effective_connections(record)
         assert connections.authentication.verify_before_request is True
@@ -156,7 +156,7 @@ def test_incomplete_merged_declaration_is_configuration_error(tmp_path):
             }
         }
     )
-    runtime = PluginRuntime(config, tmp_path, mode="off")
+    runtime = PluginRuntime(config, tmp_path, mode="bypass-all")
     try:
         with pytest.raises(ConfigurationError):
             runtime.effective_connections(runtime.records["com.example.gallery"])

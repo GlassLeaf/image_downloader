@@ -31,7 +31,7 @@ def binding(host="example.com", **values):
 
 
 def main(root):
-    return write(root / "app.yaml", {"config_version": 2})
+    return write(root / "app.yaml", {"config_version": 2, "site_plugins": {"order": []}})
 
 
 def auth(root, value):
@@ -40,7 +40,7 @@ def auth(root, value):
 
 def test_three_families_interleave_host_layers_and_preserve_partial_author_policy(tmp_path):
     path = main(tmp_path)
-    write(path, {"config_version": 2, "network": {"request_concurrency": 8}})
+    write(path, {"config_version": 2, "site_plugins": {"order": []}, "network": {"request_concurrency": 8}})
     write(tmp_path / "plugin-settings" / (PLUGIN + ".yaml"), {"config": {"retained": 1, "value": 0}})
     auth(
         tmp_path,
@@ -187,9 +187,9 @@ def test_binding_replacement_then_selection_then_patch_and_unregistered_default(
         {},
         {"config_version": True},
         {"config_version": "2"},
-        {"config_version": 2, "unknown": True},
-        {"config_version": 2, "plugin_settings": {}},
-        {"config_version": 2, "network": {"auth_refresh_attempts": 2}},
+        {"config_version": 2, "site_plugins": {"order": []}, "unknown": True},
+        {"config_version": 2, "site_plugins": {"order": []}, "plugin_settings": {}},
+        {"config_version": 2, "site_plugins": {"order": []}, "network": {"auth_refresh_attempts": 2}},
     ],
 )
 def test_old_or_misplaced_unknown_settings_never_rewrite(tmp_path, value):
@@ -203,11 +203,15 @@ def test_old_or_misplaced_unknown_settings_never_rewrite(tmp_path, value):
 def test_partial_layers_validate_values_but_defer_inherited_network_consistency(tmp_path):
     path = write(
         tmp_path / "app.yaml",
-        {"config_version": 2, "network": {"pool_max_connections": 3, "pool_max_idle_connections": 3}},
+        {
+            "config_version": 2,
+            "site_plugins": {"order": []},
+            "network": {"pool_max_connections": 3, "pool_max_idle_connections": 3},
+        },
     )
     write(tmp_path / "profiles/default/app.yaml", {"network": {"pool_max_connections": 4}})
     assert resolve_application_config(path).config.network.pool_max_connections == 4
-    write(path, {"config_version": 2, "network": {"request_concurrency": 0}})
+    write(path, {"config_version": 2, "site_plugins": {"order": []}, "network": {"request_concurrency": 0}})
     write(tmp_path / "profiles/default/app.yaml", {"network": {"request_concurrency": 4}})
     with pytest.raises(ConfigurationError):
         resolve_application_config(path)
@@ -251,6 +255,7 @@ def test_migrate_dry_run_and_apply_preserve_explicit_values_templates_and_source
     assert not destination.exists()
     assert "PRIVATE" not in json.dumps(plan.report())
     apply_migration(plan)
+    _review_selection(plan.destination / "app.yaml")
     assert {p: p.read_bytes() for p in source.parent.rglob("*.yaml")} == original
     assert not (destination / INCOMPLETE_MARKER).exists()
     assert yaml.safe_load((destination / "app.yaml").read_text())["network"]["request_concurrency"] == 8
@@ -286,6 +291,7 @@ def test_incomplete_output_refused_and_diagnostic_redacts_proxy_headers_referenc
         tmp_path / "app.yaml",
         {
             "config_version": 2,
+            "site_plugins": {"order": []},
             "network": {"proxy": "http://name:PRIVATE_PROXY@localhost:8080", "headers": {"X-Value": "PRIVATE_HEADER"}},
         },
     )
@@ -354,6 +360,7 @@ def test_migration_rebuilds_global_profile_permissions_and_keeps_equal_explicit_
     assert profile_auth["plugins"][PLUGIN]["bindings"]["x"]["login"] == "deny"
     assert plan.documents[destination / "profiles/work/app.yaml"]["network"]["request_concurrency"] == 8
     apply_migration(plan)
+    _review_selection(plan.destination / "app.yaml")
     assert validate_tree(destination / "app.yaml")["valid"]
 
 
@@ -395,7 +402,10 @@ def test_migration_rejects_symlink_boundaries(tmp_path, component):
 
 
 def test_runtime_partial_limits_use_inherited_values_and_ipv6_inventory_is_canonical(tmp_path):
-    path = write(tmp_path / "app.yaml", {"config_version": 2, "network": {"request_concurrency": 20}})
+    path = write(
+        tmp_path / "app.yaml",
+        {"config_version": 2, "site_plugins": {"order": []}, "network": {"request_concurrency": 20}},
+    )
     config = resolve_application_config(path, runtime_override={"network": {"origin_request_concurrency": 10}}).config
     assert config.network.origin_request_concurrency == 10
     write(tmp_path / "sites/ipv6-1/app.yaml", {"unknown": True})
@@ -510,6 +520,7 @@ def test_migration_preserves_empty_plugin_entries_without_adding_processor_auth(
     assert plan.documents[destination / "plugin-settings" / (identifier + ".yaml")] == {}
     assert identifier not in plan.documents[destination / "auth.yaml"].get("plugins", {})
     apply_migration(plan)
+    _review_selection(plan.destination / "app.yaml")
     config = resolve_application_config(destination / "app.yaml").config
     runtime = PluginRuntime(config, root, mode="bypass-all")
     try:
@@ -528,6 +539,7 @@ def test_migration_validate_and_explain_cli_preserve_envelopes_and_report_comple
     assert not json.loads(output)["execution"]["result"]["writes_applied"]
     assert dispatch.main([*command, "--apply"]) == 0
     assert json.loads(capsys.readouterr().out)["execution"]["result"]["writes_applied"]
+    _review_selection(destination / "app.yaml")
     assert dispatch.main(["config", "validate", "--config", str(destination / "app.yaml"), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["execution"]["result"]["valid"]
     assert (
@@ -579,12 +591,20 @@ def test_profile_named_sites_is_not_misclassified_as_a_host_layer_during_migrati
     source = write(tmp_path / "old/app.yaml", {"profile": {"default": "sites"}})
     write(
         source.parent / "profiles/sites/app.yaml",
-        {"security": {"plugin_verification": "off"}, "network": {"max_attempts": 5}},
+        {"security": {"plugin_verification": "strict"}, "network": {"max_attempts": 5}},
     )
     write(source.parent / "profiles/sites/sites/example.com.yaml", {"network": {"request_timeout_seconds": 60}})
     destination = tmp_path / "new"
     plan = plan_migration(source, destination)
     apply_migration(plan)
+    _review_selection(plan.destination / "app.yaml")
     config = resolve_application_config(destination / "app.yaml", site="example.com").config
-    assert config.profile.default == "sites" and config.security.plugin_verification == "off"
+    assert config.profile.default == "sites" and config.security.plugin_verification == "strict"
     assert config.network.max_attempts == 5 and config.network.request_timeout_seconds == 60
+
+
+def _review_selection(path):
+    """The existing converter writes old-v2 files; the user explicitly reviews routing."""
+    value = yaml.safe_load(path.read_text(encoding="utf-8"))
+    value["site_plugins"] = {"order": []}
+    path.write_text(yaml.safe_dump(value), encoding="utf-8")

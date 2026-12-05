@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import io
 import json
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -149,10 +150,13 @@ def test_matching_call_injects_effective_config_and_app_settings(tmp_path):
     )
     record = resolve_target(directory)
     user_config = tmp_path / "user.yaml"
-    write_config(user_config, {
-        "plugin_settings": {record.id: {"config": {"hosts": ["user.test"]}}},
-        "download": {"image_concurrency_per_chapter": 3},
-    })
+    write_config(
+        user_config,
+        {
+            "plugin_settings": {record.id: {"config": {"hosts": ["user.test"]}}},
+            "download": {"image_concurrency_per_chapter": 3},
+        },
+    )
     private_config = tmp_path / "matching.yaml"
     private_config.write_text(yaml.safe_dump({"config": {"hosts": ["custom.test"]}}), encoding="utf-8")
 
@@ -164,7 +168,10 @@ def test_matching_call_injects_effective_config_and_app_settings(tmp_path):
             instance = session.ensure_instance()
             app_settings = safe_app_settings(session.config)
             for config in (
-                {}, {"hosts": None}, {"hosts": "custom.test"}, {"hosts": [1]},
+                {},
+                {"hosts": None},
+                {"hosts": "custom.test"},
+                {"hosts": [1]},
                 {"hosts": ["custom.test"], "path_prefix": None},
             ):
                 assert instance.matches("https://custom.test/gallery", config, app_settings) is False
@@ -677,7 +684,7 @@ def test_extension_conflicts_and_preapply_change_detection(tmp_path):
         apply_changes(directory, {source: b"new"}, {source: b"outdated"})
 
 
-def test_cli_child_json_channels_raw_output_and_signing(tmp_path, capfd):
+def test_cli_child_json_channels_raw_output_and_signing(tmp_path, capfd, monkeypatch):
     directory = project(tmp_path)
     source = directory / "plugin/plugin.py"
     source.write_text(
@@ -709,7 +716,21 @@ def test_cli_child_json_channels_raw_output_and_signing(tmp_path, capfd):
     events = (Path(reply["run_directory"]) / "events.jsonl").read_text(encoding="utf-8")
     assert "authorization=VISIBLE" in events
     assert "<redacted>" not in events
-    assert main(["sign", str(directory), "--key", str(tmp_path / "signing.pem"), "--create-key", "--json"]) == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO("fixture passphrase\n"))
+    assert (
+        main(
+            [
+                "sign",
+                str(directory),
+                "--key",
+                str(tmp_path / "signing.pem"),
+                "--create-key",
+                "--passphrase-stdin",
+                "--json",
+            ]
+        )
+        == 0
+    )
     capfd.readouterr()
     verify_signed_plugin_source(read_manifest(directory / "plugin"))
 

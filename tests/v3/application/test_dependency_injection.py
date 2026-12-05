@@ -21,7 +21,7 @@ def _composer(tmp_path: Path) -> RuntimeComposer:
         {
             "storage": {"data_root": str(data_root)},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
         }

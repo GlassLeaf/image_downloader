@@ -25,7 +25,7 @@ MODES = ((), ("--inspect-only",), ("--refresh-update-snapshot",))
 
 
 def option_headers(text: str) -> set[str]:
-    return set(re.findall(r"^  (--[a-z][a-z-]*)(?: [A-Z_][A-Z_=]*)?$", text, re.MULTILINE))
+    return set(re.findall(r"^  (--[a-z][a-z-]*)(?: [A-Z_][A-Z_0-9=]*)?$", text, re.MULTILINE))
 
 
 def show(arguments, capsys) -> str:
@@ -190,7 +190,8 @@ def values(tmp_path):
         "plugin-download-policy": "com.example.gallery={}",
         "plugin-download-policy-file": str(policy),
         "inspection-data": "url",
-        "selection-priority": "0",
+        "expected-key-id": "0" * 64,
+        "content-digest": "0" * 64,
         "host": "example.test",
         "chrome-user-data-dir": str(tmp_path),
         "limit": "5",

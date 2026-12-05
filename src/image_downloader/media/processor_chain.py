@@ -69,8 +69,10 @@ class OperationProcessorChain:
                 if not self.registry.enabled(record):
                     bindings.append(plugin_id)
                     continue
+                acquired = await self.registry.acquire_processor(plugin_id, self.overrides)
+                assert acquired is not None
+                record, instance = acquired
                 config = self.registry.effective_config(record, self.overrides)
-                instance = self.registry.processor_instance(record)
                 binding = PreparedProcessor(
                     plugin_id,
                     record,
@@ -79,7 +81,6 @@ class OperationProcessorChain:
                     app_settings,
                 )
                 self._constructed.append(binding)
-                PluginInvoker(plugin_id).validate_config(instance, binding.config, app_settings)
                 bindings.append(binding)
         except BaseException as exc:
             await self._close(primary=exc)
@@ -120,5 +121,7 @@ class OperationProcessorChain:
                         )
                     except BaseException:
                         pass
+            finally:
+                self.registry.release(binding.record)
         if first_error is not None and primary is None:
             raise first_error

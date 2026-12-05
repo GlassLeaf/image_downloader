@@ -120,18 +120,18 @@ COMMANDS = {
         (("NAME", "Profile name using letters, digits, underscores, or hyphens."),),
     ),
     "plugin": command("List, install, trust, revoke, or uninstall local plugins.", "plugin list"),
-    "plugin list": command("List catalog registrations and plugin loading diagnostics.", "plugin list"),
+    "plugin list": command("List catalog registrations and static verification diagnostics.", "plugin list"),
     "plugin install": command(
         "Verify, copy, and trust a plugin source directory in the configured plugin root.",
         f"plugin install {SOURCE}",
         (("SOURCE_DIR", "Existing absolute plugin source directory."),),
-        variant="--yes",
+        variant="--expected-key-id SHA256 --yes",
     ),
     "plugin trust": command(
         "Verify a plugin source and register its trust without copying the source directory.",
         f"plugin trust {SOURCE}",
         (("SOURCE_DIR", "Existing absolute plugin source directory."),),
-        variant="--selection-priority 10",
+        variant="--expected-key-id SHA256",
     ),
     "plugin revoke": command(
         "Revoke a plugin catalog registration while keeping installed files.",
@@ -140,7 +140,7 @@ COMMANDS = {
         variant="--yes",
     ),
     "plugin uninstall": command(
-        "Remove an installed plugin and its catalog registration.",
+        "Remove installed files while preserving trust and revocation history.",
         f"plugin uninstall {PLUGIN}",
         (("ID", "Installed plugin identifier."),),
         variant="--yes",

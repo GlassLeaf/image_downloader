@@ -512,11 +512,10 @@ class OutputFormatValueProvider(Protocol):
 class SitePlugin(Protocol):
     def validate_config(self, config: Mapping[str, object], app_settings: Mapping[str, object]) -> None: ...
 
-    def matches(
-        self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]
-    ) -> bool:
+    def matches(self, url: str, config: Mapping[str, object], app_settings: Mapping[str, object]) -> bool:
         """Match before validation using immutable, non-secret settings, without side effects."""
         ...
+
     async def inspect(self, url: str, context: PluginExecutionContext) -> DownloadManifest: ...
     async def create_image_request(
         self, image: ImageResource, context: PluginExecutionContext

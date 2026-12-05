@@ -4,6 +4,7 @@ import ast
 import asyncio
 import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,7 @@ def test_generated_matching_uses_one_configured_contract(render):
     assert [arg.arg for arg in matches[0].args.args] == ["self", "url", "config", "app_settings"]
     assert "matches_with_config" not in source
     assert "DEFAULT_CONFIG" not in source
+
 
 PROCESSOR = """from dataclasses import replace
 from image_downloader import ImageArtifact, TransformContext
@@ -121,7 +123,9 @@ def test_complete_inert_scaffold_and_format_v2_configuration(tmp_path, kind):
     assert validate_tree(tmp_path / "conf/app.yaml")["valid"]
     assert yaml.safe_load((tmp_path / "conf/auth.yaml").read_text(encoding="utf-8")) == {}
     private = tmp_path / "conf/plugin-settings" / (settings["id"] + ".yaml")
-    assert yaml.safe_load(private.read_text(encoding="utf-8")) == {}
+    assert yaml.safe_load(private.read_text(encoding="utf-8")) == (
+        {"selection": {"origins": ["https://example.test"]}} if kind == "site_plugin" else {}
+    )
     assert yaml.safe_load((tmp_path / "plugin/plugin.yaml").read_text(encoding="utf-8")) == {"config": {}}
     tree = ast.parse((tmp_path / "plugin/plugin.py").read_text(encoding="utf-8"))
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef))
@@ -176,7 +180,9 @@ def assert_no_github_references(paths):
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_cli_extend_refreshes_unedited_reference_urls_and_sign_preserves_relative_paths(tmp_path, kind, capsys):
+def test_cli_extend_refreshes_unedited_reference_urls_and_sign_preserves_relative_paths(
+    tmp_path, kind, capsys, monkeypatch
+):
     target = tmp_path / "project"
     assert main(["init", str(target), "--kind", kind, "--non-interactive", "--json"]) == 0
     capsys.readouterr()
@@ -213,7 +219,21 @@ def test_cli_extend_refreshes_unedited_reference_urls_and_sign_preserves_relativ
     assert main(["extend", str(target), "--non-interactive", "--json"]) == 0
     assert not json.loads(capsys.readouterr().out)["diff"]
 
-    assert main(["sign", str(target), "--key", str(tmp_path / "signing.pem"), "--create-key", "--json"]) == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO("fixture passphrase\n"))
+    assert (
+        main(
+            [
+                "sign",
+                str(target),
+                "--key",
+                str(tmp_path / "signing.pem"),
+                "--create-key",
+                "--passphrase-stdin",
+                "--json",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     assert_no_github_references([*(target / name for name in state), state_path])
 
@@ -283,7 +303,10 @@ def test_static_check_scans_runtime_helpers_but_ignores_unused_scaffolds(tmp_pat
 def test_project_path_explicit_replacement_profile_and_site_layers(tmp_path, monkeypatch):
     target = project(tmp_path / "project")
     plugin_id = "com.example.gallery"
-    write(target / f"conf/plugin-settings/{plugin_id}.yaml", {"config": {"value": "common"}})
+    write(
+        target / f"conf/plugin-settings/{plugin_id}.yaml",
+        {"config": {"value": "common"}, "selection": {"origins": ["https://example.test"]}},
+    )
     write(target / "conf/profiles/work/app.yaml", {})
     write(target / f"conf/profiles/work/plugin-settings/{plugin_id}.yaml", {"config": {"value": "profile"}})
     write(target / f"conf/sites/example.test/plugin-settings/{plugin_id}.yaml", {"config": {"value": "site"}})
@@ -293,7 +316,7 @@ def test_project_path_explicit_replacement_profile_and_site_layers(tmp_path, mon
     config = development_config({"profile": "work"}, settings, target, [record], tmp_path / "run")
     assert config.profile.default == "work"
     assert config.plugin_settings[plugin_id].config["value"] == "site"
-    alternate = write(tmp_path / "other/app.yaml", {"config_version": 2})
+    alternate = write(tmp_path / "other/app.yaml", {"config_version": 2, "site_plugins": {"order": []}})
     write(alternate.parent / f"plugin-settings/{plugin_id}.yaml", {"config": {"alternate": True}})
     config = development_config({"app_config": str(alternate)}, settings, target, [record], tmp_path / "run")
     assert dict(config.plugin_settings[plugin_id].config) == {"alternate": True}
@@ -326,7 +349,7 @@ def test_user_selected_app_config_survives_extension(tmp_path):
     spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     spec["app_config"] = "custom/app.yaml"
     write(spec_path, spec)
-    write(target / "custom/app.yaml", {"config_version": 2})
+    write(target / "custom/app.yaml", {"config_version": 2, "site_plugins": {"order": []}})
     assert inspect(target)["configuration"]["valid"]
     # The specification is user-owned after editing; regeneration cannot replace it.
     assert not extend_project(target, {})["diff"]
@@ -363,7 +386,10 @@ def test_origin_settings_only_and_processor_order(tmp_path):
 def test_explicit_main_config_keeps_legacy_effective_value_precedence(tmp_path):
     target = project(tmp_path / "site")
     plugin_id = "com.example.gallery"
-    write(target / f"conf/plugin-settings/{plugin_id}.yaml", {"config": {"from_file": True}})
+    write(
+        target / f"conf/plugin-settings/{plugin_id}.yaml",
+        {"config": {"from_file": True}, "selection": {"origins": ["https://example.test"]}},
+    )
     settings = {
         "application": {"plugin_settings": {plugin_id: {"enabled": False, "config": {"legacy": True}}}},
     }
@@ -449,6 +475,7 @@ def test_chain_order_and_transport_metadata_access(tmp_path, allowed):
             site / "conf/app.yaml",
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "image_processors": {"transport_metadata_access": {"com.example.first": ["com.example.gallery"]}},
             },
         )

@@ -6,10 +6,34 @@ import hashlib
 import json
 import stat
 from pathlib import Path
+from typing import Any, cast
 
 from .._diagnostic import classified
 from ..exceptions import PluginError
 from ..immutable import thaw_json
+
+
+def canonical_rfc8785(value: object) -> bytes:
+    """RFC 8785 bytes for the explicitly identified detached format only."""
+    import rfc8785
+
+    return rfc8785.dumps(cast(Any, thaw_json(value)))
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def strict_json_loads(value: str) -> object:
+    def invalid_constant(value: str) -> object:
+        raise ValueError("non-finite JSON number")
+
+    return json.loads(value, object_pairs_hook=_unique_object, parse_constant=invalid_constant)
 
 
 def canonical_jcs(value: object) -> bytes:
@@ -39,15 +63,16 @@ def _is_link(path: Path) -> bool:
 
 
 def _require_regular(path: Path, message: str) -> None:
-    if _is_link(path) or not stat.S_ISREG(path.lstat().st_mode):
+    state = path.lstat()
+    if _is_link(path) or not stat.S_ISREG(state.st_mode) or state.st_nlink != 1:
         raise PluginError(message)
 
 
 def _read_json(path: Path) -> object:
     _require_regular(path, "plugin metadata must be a regular non-link file")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return strict_json_loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise classified(
             PluginError("plugin JSON is invalid"), "core_plugin_json_is_invalid_c56b5d8e", {}, phase="plugin_management"
         ) from exc

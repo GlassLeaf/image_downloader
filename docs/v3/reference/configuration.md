@@ -132,7 +132,7 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | `notification.email.to` | 文字列の一覧; `[]` |
 | `notification.email.credential_service` | 非使用の互換項目。文字列、既定`image-downloader.smtp` |
 | `notification.email.credential_reference` | SMTP保管庫の参照名。大文字英数字・アンダースコア、既定`null`。旧`username`も非使用 |
-| `security.plugin_verification` | `strict|warn|off`; `strict`; メイン・プロファイルのアプリ設定レイヤーだけで指定可能 |
+| `security.plugin_verification` | `strict|bypass-catalog|bypass-signature|bypass-all`; `strict`; メイン・プロファイルのアプリ設定レイヤーだけで指定可能 |
 | `image_processors.chain` | 重複のない逆DNS形式の画像処理プラグインID; `[]` |
 | `image_processors.transport_metadata_access` | 画像処理プラグインIDから、有効な非組み込みサイトプラグインIDの空でなく重複しない一覧へのマッピング; `{}`。チェーンに含まれるプロセッサーと、列挙したサイトの組合せだけが生の画像通信メタデータを受け取る |
 | `plugin_settings.<id>.enabled` | 厳密な真偽値; `true` |
@@ -580,3 +580,11 @@ plugins:
 サイト別の提供・ログイン許可はユーザー専用の `plugin_settings.<id>.auth_access` で指定する。匿名モードは空のセッションで開始し、認証を許可すれば通常どおりCookieを利用するが、終了時に認証状態を保存しない。[サイト選択・既定値・承認・実行時上書きの仕様](../how-to/auth-access-and-ephemeral-sessions.md)。
 
 `auth_access.sites.<site>.origins`は文字列・配列・`${host_groups.<name>}`とHTTPSの左端1階層ワイルドカードを受理します。本体originは別指定し、異なるsite間の重複範囲を拒否します。新形式では認証用`host_groups`とendpoint用`connections.host_groups`を独立させ、暗黙の相互参照を認めません。プラグイン固有configへは展開しません。[変数・共有単位・展開後の表示](../how-to/auth-access-and-ephemeral-sessions.md#ユーザー管理のホスト変数とワイルドカード)を参照してください。
+
+
+## 明示的なサイトプラグイン選択
+
+メインapp.yamlに`site_plugins.order`を必ず記載します。`SitePlugins.order`は重複のない外部サイトIDの配列で、空配列を許可します。
+`PluginSettings.selection`の`PluginSelection.origins`はユーザーが許可する入力originです。共通・profile・siteで合成し、配列は置換します。
+登録IDのorigin未設定、未定義・空の接続用host_groupsはエラーです。作者設定や操作単位のconfig上書きから選択範囲を変更しません。操作時のアプリ上書きでも`site_plugins`・`selection`や、選択originが参照する接続用`host_groups`は変更できません。
+origin比較と、番号を据え置いた構造変更は[手動移行ガイド](../how-to/plugin-security-migration.md)を参照してください。

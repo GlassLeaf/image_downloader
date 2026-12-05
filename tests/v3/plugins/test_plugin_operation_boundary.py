@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -575,7 +576,7 @@ def test_download_service_routes_inspect_through_plugin_invoker(tmp_path: Path) 
             {
                 "storage": {"data_root": str(data_root)},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},
             }
@@ -583,7 +584,7 @@ def test_download_service_routes_inspect_through_plugin_invoker(tmp_path: Path) 
         service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=plugin_root).compose()
         record = service.registry.records["core.generic-html"]
         plugin = BrokenInspectPlugin()
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         try:
             with pytest.raises(PluginError, match="hook=inspect") as caught:
                 await service.download(DownloadRequest(url="https://example.test/gallery"))

@@ -71,7 +71,7 @@ def test_float_conversion_boundary_and_existing_lock_type_policy(tmp_path):
 @pytest.mark.parametrize("value", [10**400, -(10**400)], ids=["huge", "negative-huge"])
 def test_yaml_and_runtime_layers_keep_location_without_input_values(tmp_path, layer, value):
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\n", encoding="utf-8")
     document = {"network": {"request_timeout_seconds": value}}
     paths = {
         "app": main,
@@ -82,7 +82,10 @@ def test_yaml_and_runtime_layers_keep_location_without_input_values(tmp_path, la
         path = paths[layer]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            yaml.safe_dump({"config_version": 2, **document} if layer == "app" else document), encoding="utf-8"
+            yaml.safe_dump(
+                {"config_version": 2, "site_plugins": {"order": []}, **document} if layer == "app" else document
+            ),
+            encoding="utf-8",
         )
     with pytest.raises(ConfigurationError) as caught:
         resolve_application_config(

@@ -4,32 +4,32 @@ from __future__ import annotations
 
 import shutil
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any, cast
+
+from packaging.version import Version
 
 from image_downloader.plugins.plugin_catalog import PluginCatalog, _catalog_lock, _write_catalog_unlocked, catalog_path
-from image_downloader.plugins.plugin_files import _is_link
+from image_downloader.plugins.plugin_files import _is_link, _sha256
 from image_downloader.plugins.plugin_manifest import (
     CatalogEntry,
     PluginManifest,
     PluginVerificationMode,
-    author_config,
     read_manifest,
 )
 from image_downloader.plugins.plugin_verification import (
     collect_plugin_file_tree,
-    plugin_content_digest,
     verify_signed_plugin_source,
 )
 
 from .._diagnostic import classified, notice, relate
-from ..configuration.models import AppConfig
 from ..exceptions import ConfigurationError, PluginError
+from ..immutable import freeze_json
 from ..storage.path_safety import existing_directory
 from .install_area import INSTALL_AREA, is_install_area, require_recovered_installs
 from .install_transaction import PluginInstallTransaction, warn_install_cleanup
-from .lifecycle import PluginRecord, _bind_record_sources
-from .runtime import PluginRuntime
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,10 +46,26 @@ class PluginUninstallResult:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class UnapprovedInstall:
+    id: str
+    version: str | None
+
+    def as_json(self) -> dict[str, object]:
+        return {"id": self.id, "version": self.version, "approved": False}
+
+
+@dataclass(frozen=True, slots=True)
+class TrustOptions:
+    expected_key_id: str | None = None
+    allow_key_change: bool = False
+    allow_downgrade: bool = False
+    restore_trust: bool = False
+
+
 def catalog_entry_for(
     manifest: PluginManifest,
     *,
-    selection_priority: int = 0,
     revoked: bool = False,
     content_pinned: bool = False,
 ) -> CatalogEntry:
@@ -58,21 +74,26 @@ def catalog_entry_for(
             manifest.id,
             manifest.kind,
             manifest.digest,
-            selection_priority,
-            revoked,
-            content_digest=plugin_content_digest(manifest.directory),
+            revoked=revoked,
+            content_digest=_sha256(manifest.canonical(collect_plugin_file_tree(manifest.directory))),
+            approval_type="content",
+            manifest_format="jcs-detached" if manifest.signature_format == "jcs-detached" else "legacy-relaxed",
+            canonicalization=manifest.canonicalization,
+            signature_algorithm=None,
         )
     return CatalogEntry(
         manifest.id,
         manifest.kind,
         manifest.digest,
-        selection_priority,
-        revoked,
-        str(manifest.value["publisher"]),
-        str(manifest.value["version"]),
-        str(manifest.value["public_key"]),
-        str(manifest.value["key_id"]),
-        str(manifest.value["file_tree_sha256"]),
+        revoked=revoked,
+        publisher=str(manifest.value["publisher"]),
+        version=str(manifest.value["version"]),
+        public_key=manifest.public_key,
+        key_id=manifest.key_id,
+        file_tree_sha256=str(manifest.value["file_tree_sha256"]),
+        manifest_format=manifest.signature_format,
+        canonicalization=manifest.canonicalization,
+        highest_approved_version=str(manifest.value["version"]),
     )
 
 
@@ -80,63 +101,114 @@ def _validated_catalog_entry(
     catalog: PluginCatalog,
     manifest: PluginManifest,
     *,
-    selection_priority: int,
-    content_pinned: bool,
+    options: TrustOptions,
+    content_digest: str | None = None,
 ) -> CatalogEntry:
-    """Build an entry after applying the shared trust/install transition policy."""
-    entry = catalog_entry_for(manifest, selection_priority=selection_priority, content_pinned=content_pinned)
+    entry = catalog_entry_for(manifest, content_pinned=content_digest is not None)
     previous = catalog.find(entry.id)
-    if previous and previous.kind != entry.kind:
+    if previous is not None and previous.kind != entry.kind:
         raise classified(
-            ConfigurationError("plugin kind or publisher cannot change"),
-            "core_plugin_kind_or_publisher_cannot_change_4456c85f",
-            {},
-            phase="plugin_management",
+            ConfigurationError("plugin kind cannot change"), "plugin_policy_489b5d17a7ef", {}, phase="plugin_policy"
         )
-    if (
-        previous
-        and previous.publisher is not None
-        and entry.publisher is not None
-        and previous.publisher != entry.publisher
-    ):
+    if previous is not None and previous.revoked and not options.restore_trust:
         raise classified(
-            ConfigurationError("plugin kind or publisher cannot change"),
-            "core_plugin_kind_or_publisher_cannot_change_4456c85f",
+            ConfigurationError("revoked plugin requires --restore-trust"),
+            "plugin_policy_12e008680da7",
             {},
-            phase="plugin_management",
+            phase="plugin_policy",
         )
-    if (
-        previous
-        and previous.version == entry.version
-        and (previous.manifest_digest != entry.manifest_digest or previous.file_tree_sha256 != entry.file_tree_sha256)
-    ):
+    history = (
+        previous.signed_history
+        if previous is not None and previous.content_pinned
+        else previous.as_json()
+        if previous is not None
+        else None
+    )
+    if entry.content_pinned:
+        if content_digest != entry.content_digest:
+            raise classified(
+                ConfigurationError("--content-digest does not match the plugin contents"),
+                "plugin_policy_bca8a9d94ae9",
+                {},
+                phase="plugin_policy",
+            )
+        return replace(
+            entry, signed_history=cast(Mapping[str, Any], freeze_json(history)) if history is not None else None
+        )
+    if history is None:
+        if options.expected_key_id != entry.key_id:
+            raise classified(
+                ConfigurationError("first signed approval requires --expected-key-id from a trusted source"),
+                "plugin_policy_cbc297a4dcf9",
+                {},
+                phase="plugin_policy",
+            )
+    else:
+        if history["publisher"] != entry.publisher:
+            raise classified(
+                ConfigurationError("plugin publisher cannot change"),
+                "plugin_policy_dc07eef8cf8c",
+                {},
+                phase="plugin_policy",
+            )
+        if Version(str(history["version"])) == Version(str(entry.version)) and any(
+            history[key] != entry.as_json()[key]
+            for key in ("manifest_digest", "file_tree_sha256", "manifest_format", "canonicalization", "key_id")
+        ):
+            raise classified(
+                ConfigurationError("plugin content cannot change without a version change"),
+                "plugin_policy_986c2b74ae0e",
+                {},
+                phase="plugin_policy",
+            )
+        if (history["signature_algorithm"], history["key_id"]) != (entry.signature_algorithm, entry.key_id):
+            if not options.allow_key_change or options.expected_key_id != entry.key_id:
+                raise classified(
+                    ConfigurationError("key change requires --allow-key-change and --expected-key-id"),
+                    "plugin_policy_2ff411e9f4c1",
+                    {},
+                    phase="plugin_policy",
+                )
+        highest = str(history["highest_approved_version"])
+        if Version(str(entry.version)) < Version(highest) and not options.allow_downgrade:
+            raise classified(
+                ConfigurationError("downgrade requires --allow-downgrade"),
+                "plugin_policy_c480b7d38cf1",
+                {},
+                phase="plugin_policy",
+            )
+        entry = replace(entry, highest_approved_version=str(max(Version(highest), Version(str(entry.version)))))
+    if options.expected_key_id is not None and options.expected_key_id != entry.key_id:
         raise classified(
-            ConfigurationError("plugin content cannot change without a version change"),
-            "core_plugin_content_cannot_change_without_a_version_change_91f671e3",
+            ConfigurationError("--expected-key-id does not match the signing key"),
+            "plugin_policy_8dda6ed98be8",
             {},
-            phase="plugin_management",
+            phase="plugin_policy",
         )
     return entry
-
-
-def _source_requires_signature(mode: PluginVerificationMode) -> bool:
-    return mode not in {"bypass-all", "bypass-signature"}
-
-
-def _content_pinned(mode: PluginVerificationMode) -> bool:
-    return mode in {"bypass-all", "bypass-signature"}
 
 
 def trust_plugin(
     plugin_root: Path,
     directory: Path,
     *,
-    selection_priority: int = 0,
-    mode: PluginVerificationMode = "strict",
+    options: TrustOptions | None = None,
+    content_digest: str | None = None,
 ) -> CatalogEntry:
     plugin_root = existing_directory(plugin_root, "plugin root")
-    manifest = read_manifest(directory, mode=mode)
-    if _source_requires_signature(mode):
+    if (
+        content_digest is not None
+        and options is not None
+        and (options.expected_key_id is not None or options.allow_key_change or options.allow_downgrade)
+    ):
+        raise classified(
+            ConfigurationError("content approval cannot authenticate signing-key or version controls"),
+            "plugin_policy_71cab07fa9b6",
+            {},
+            phase="plugin_policy",
+        )
+    manifest = read_manifest(directory, mode="bypass-signature" if content_digest is not None else "strict")
+    if content_digest is None:
         verify_signed_plugin_source(manifest)
     with _catalog_lock(plugin_root):
         require_recovered_installs(plugin_root)
@@ -144,8 +216,8 @@ def trust_plugin(
         entry = _validated_catalog_entry(
             old,
             manifest,
-            selection_priority=selection_priority,
-            content_pinned=_content_pinned(mode),
+            options=options or TrustOptions(),
+            content_digest=content_digest,
         )
         _write_catalog_unlocked(plugin_root, old.replace(entry))
     return entry
@@ -159,24 +231,9 @@ def revoke_plugin(plugin_root: Path, plugin_id: str) -> CatalogEntry:
         existing = catalog.find(plugin_id)
         if existing is None:
             raise classified(
-                ConfigurationError("plugin ID is not trusted"),
-                "core_plugin_id_is_not_trusted_c5e4c3d9",
-                {},
-                phase="plugin_management",
+                ConfigurationError("plugin ID is not trusted"), "plugin_policy_f42f02cb34b6", {}, phase="plugin_policy"
             )
-        entry = CatalogEntry(
-            existing.id,
-            existing.kind,
-            existing.manifest_digest,
-            existing.selection_priority,
-            True,
-            existing.publisher,
-            existing.version,
-            existing.public_key,
-            existing.key_id,
-            existing.file_tree_sha256,
-            existing.content_digest,
-        )
+        entry = replace(existing, revoked=True)
         _write_catalog_unlocked(plugin_root, catalog.replace(entry))
     return entry
 
@@ -219,21 +276,30 @@ def _commit_staged_plugin(
     manifest: PluginManifest,
     transaction: PluginInstallTransaction,
     source_name: str,
-    selection_priority: int,
-    content_pinned: bool,
-) -> CatalogEntry:
+    options: TrustOptions,
+    allow_unsigned: bool,
+    expected_tree: Mapping[str, str],
+) -> CatalogEntry | UnapprovedInstall:
     with _catalog_lock(plugin_root):
         require_recovered_installs(plugin_root)
+        current = read_manifest(manifest.directory, mode="bypass-all" if allow_unsigned else "strict")
+        if current != manifest or collect_plugin_file_tree(manifest.directory) != expected_tree:
+            raise classified(
+                PluginError("staged plugin hash changed after verification"),
+                "plugin_policy_8f2463376cf7",
+                {},
+                phase="plugin_policy",
+            )
         target = _installed_plugin_target(plugin_root, manifest, source_name)
         old_catalog = (
             PluginCatalog.load(catalog_path(plugin_root)) if catalog_path(plugin_root).exists() else PluginCatalog(())
         )
-        entry = _validated_catalog_entry(
-            old_catalog,
-            manifest,
-            selection_priority=selection_priority,
-            content_pinned=content_pinned,
-        )
+        entry = None if allow_unsigned else _validated_catalog_entry(old_catalog, manifest, options=options)
+        previous = old_catalog.find(manifest.id)
+        if previous is not None and previous.kind != manifest.kind:
+            raise classified(
+                ConfigurationError("plugin kind cannot change"), "plugin_policy_489b5d17a7ef", {}, phase="plugin_policy"
+            )
         existing_directory(target.parent, "plugin install target directory")
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_directory(target.parent, "plugin install target directory", required=True)
@@ -244,23 +310,33 @@ def _commit_staged_plugin(
                 {},
                 phase="plugin_management",
             )
-        transaction.publish(target, old_catalog, old_catalog.replace(entry), _write_catalog_unlocked)
-        return entry
+        new_catalog = old_catalog if entry is None else old_catalog.replace(entry)
+        transaction.publish(target, old_catalog, new_catalog, _write_catalog_unlocked)
+        return entry if entry is not None else UnapprovedInstall(manifest.id, manifest.value.get("version"))
 
 
 def install_plugin(
     plugin_root: Path,
     source: Path,
     *,
-    selection_priority: int = 0,
-    mode: PluginVerificationMode = "strict",
-) -> CatalogEntry:
+    options: TrustOptions | None = None,
+    allow_unsigned: bool = False,
+) -> CatalogEntry | UnapprovedInstall:
     """Stage, verify, atomically install and trust one absolute source directory."""
     plugin_root = existing_directory(plugin_root, "plugin root")
+    if allow_unsigned and options is not None and options != TrustOptions():
+        raise classified(
+            ConfigurationError("--allow-unsigned cannot be combined with approval controls"),
+            "plugin_policy_1be9d9a68f53",
+            {},
+            phase="plugin_policy",
+        )
     source = existing_directory(source, "plugin install source", required=True)
+    mode: PluginVerificationMode = "bypass-all" if allow_unsigned else "strict"
     manifest = read_manifest(source, mode=mode)
     # Validate before copy, then validate the staged snapshot to close the copy boundary.
-    if _source_requires_signature(mode):
+    source_tree = collect_plugin_file_tree(source)
+    if not allow_unsigned:
         verify_signed_plugin_source(manifest)
     plugin_root.mkdir(parents=True, exist_ok=True)
     if source.name == INSTALL_AREA:
@@ -273,47 +349,31 @@ def install_plugin(
     parent_name = "site_plugins" if manifest.kind == "site_plugin" else "image_processor_plugins"
     with _catalog_lock(plugin_root):
         require_recovered_installs(plugin_root)
+        if catalog_path(plugin_root).exists():
+            PluginCatalog.load(catalog_path(plugin_root))
         transaction = PluginInstallTransaction(plugin_root, plugin_root / parent_name, manifest.id)
     staged = transaction.staged
     primary: BaseException | None = None
     try:
         shutil.copytree(source, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         staged_manifest = read_manifest(staged, mode=mode)
-        if staged_manifest.id != manifest.id:
+        if staged_manifest.digest != manifest.digest or collect_plugin_file_tree(staged) != source_tree:
             raise classified(
                 PluginError("staged plugin ID changed"),
                 "core_staged_plugin_id_changed_1439f01a",
                 {},
                 phase="plugin_management",
             )
-        if _source_requires_signature(mode):
+        if not allow_unsigned:
             verify_signed_plugin_source(staged_manifest)
-        # Validate the class contract before either destination is committed.
-        if mode != "bypass-all":
-            checker = PluginRuntime(AppConfig(), transaction.root, mode="bypass-all")
-            candidate = PluginRecord(staged_manifest, author_config(staged_manifest), None)
-            if mode == "bypass-signature":
-                _bind_record_sources(candidate, collect_plugin_file_tree(staged))
-            try:
-                if candidate.kind == "site_plugin":
-                    checker.site_instance(candidate)
-                else:
-                    checker.processor_instance(candidate)
-            except BaseException as validation_error:
-                try:
-                    checker.close()
-                except Exception as close_error:
-                    relate(validation_error, close_error, "cleanup", phase="plugin_install_validation_close")
-                raise
-            else:
-                checker.close()
         return _commit_staged_plugin(
             plugin_root,
             staged_manifest,
             transaction,
             source.name,
-            selection_priority,
-            _content_pinned(mode),
+            options or TrustOptions(),
+            allow_unsigned,
+            source_tree,
         )
     except BaseException as exc:
         primary = exc
@@ -358,7 +418,7 @@ def _installed_directories(plugin_root: Path, plugin_id: str) -> list[Path]:
     return found
 
 
-def uninstall_plugin(plugin_root: Path, plugin_id: str) -> PluginUninstallResult:
+def uninstall_plugin(plugin_root: Path, plugin_id: str, *, forget_trust: bool = False) -> PluginUninstallResult:
     """Remove one installed plugin and/or its stale catalog entry transactionally."""
     plugin_root = existing_directory(plugin_root, "plugin root", required=True)
     temporary_root: Path | None = None
@@ -388,7 +448,7 @@ def uninstall_plugin(plugin_root: Path, plugin_id: str) -> PluginUninstallResult
             if target is not None:
                 temporary_root = Path(tempfile.mkdtemp(prefix=".plugin-uninstall-", dir=target.parent))
                 target.replace(temporary_root / "removed")
-            if existing is not None:
+            if existing is not None and forget_trust:
                 _write_catalog_unlocked(plugin_root, catalog.remove(plugin_id))
         except Exception as primary:
             removed = temporary_root / "removed" if temporary_root is not None else None
@@ -403,4 +463,4 @@ def uninstall_plugin(plugin_root: Path, plugin_id: str) -> PluginUninstallResult
             shutil.rmtree(temporary_root)
         except Exception as cleanup_error:
             notice(cleanup_error, "plugin_uninstall")
-    return PluginUninstallResult(plugin_id, target is not None, existing is not None)
+    return PluginUninstallResult(plugin_id, target is not None, existing is not None and forget_trust)

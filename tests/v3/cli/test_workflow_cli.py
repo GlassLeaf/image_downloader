@@ -6,6 +6,7 @@ from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -95,7 +96,7 @@ def test_dry_run_cli_is_sinkless_and_emits_one_safe_document(tmp_path, monkeypat
         service = real._compose_for_workflow_plan()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(check_updates=check, auth_flow=lambda context: None, cleanup_after_use=cleanup)
-        service.registry.resolve = lambda *args, **kwargs: (record, plugin)
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kwargs: (record, plugin))
         service.run = forbidden
         service.workflow = forbidden
         services.append(service)
@@ -193,14 +194,14 @@ def test_scope_rejected_for_other_commands(arguments, capsys):
         "--inspect-only",
         "--manifest-only",
         "--host",
-        "--selection-priority",
+        "--expected-key-id",
         "--inspection-data",
     ],
 )
 def test_workflow_rejects_incompatible_global_options(option, capsys, tmp_path):
     values = {
         "--host": "example.test",
-        "--selection-priority": "3",
+        "--expected-key-id": "3",
         "--inspection-data": "all",
     }
     options = [option] + ([values[option]] if option in values else [])
@@ -234,6 +235,7 @@ def test_workflow_json_is_single_safe_document_and_keeps_partial_results(tmp_pat
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
             }

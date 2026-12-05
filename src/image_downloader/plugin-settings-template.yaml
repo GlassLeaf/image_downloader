@@ -5,3 +5,5 @@
 # download_policy also accepts chapter_concurrency, image_concurrency_per_chapter
 # (null or positive integer) and preserve_image_start_order (boolean, default false).
 {}
+# selection:
+#   origins: [https://example.com]  # user-owned site routing; required for IDs in site_plugins.order

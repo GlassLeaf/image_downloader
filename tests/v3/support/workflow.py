@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 from PIL import Image
@@ -81,7 +82,7 @@ def compose(tmp_path: Path, gallery: Gallery, *, download=None, network=None, wo
         config, config_root=tmp_path.resolve(), plugin_root=(tmp_path / "plugins").resolve()
     ).compose()
     record = service.registry.records["core.generic-html"]
-    service.registry.resolve = lambda *_args, **_kwargs: (record, gallery)
+    service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, gallery))
     return service
 
 

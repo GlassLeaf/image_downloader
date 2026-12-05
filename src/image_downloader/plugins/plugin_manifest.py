@@ -6,13 +6,19 @@ import base64
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Literal, cast
 
 import yaml
 from packaging.version import InvalidVersion, Version
 
-from image_downloader.plugins.plugin_files import _read_json, _require_regular, _sha256, canonical_jcs
+from image_downloader.plugins.plugin_files import (
+    _read_json,
+    _require_regular,
+    _sha256,
+    canonical_jcs,
+    canonical_rfc8785,
+)
 
 from .._diagnostic import classified
 from ..exceptions import ConfigurationError, PluginError
@@ -25,13 +31,11 @@ PluginDownloadPolicyOverrides = Mapping[str, Mapping[str, Any]]
 PluginAuthAccessOverrides = Mapping[str, Mapping[str, Any]]
 PluginVerificationMode = Literal[
     "strict",
-    "warn",
-    "off",
     "bypass-all",
     "bypass-catalog",
     "bypass-signature",
 ]
-PluginVerificationOverride = Literal["bypass-all", "bypass-catalog", "bypass-signature"]
+PluginVerificationOverride = Literal["strict", "bypass-all", "bypass-catalog", "bypass-signature"]
 _KINDS: frozenset[str] = frozenset(("site_plugin", "image_processor_plugin"))
 _MANIFEST_FIELDS = frozenset(
     (
@@ -56,14 +60,19 @@ _SHA256 = re.compile(r"[0-9a-f]{64}$")
 
 
 def effective_verification_mode(
-    configured: Literal["strict", "warn", "off"],
+    configured: PluginVerificationMode,
     override: PluginVerificationOverride | None = None,
 ) -> PluginVerificationMode:
     """Resolve persisted verification policy and one-shot CLI override."""
-    if override is not None:
-        return override
-    # ``off`` is intentionally the broad, explicitly configured escape hatch.
-    return "bypass-all" if configured == "off" else configured
+    selected = override if override is not None else configured
+    if selected not in {"strict", "bypass-all", "bypass-catalog", "bypass-signature"}:
+        raise classified(
+            ConfigurationError("unsupported plugin verification mode; see docs/v3/how-to/plugin-security-migration.md"),
+            "plugin_policy_72f8778ede50",
+            {},
+            phase="plugin_policy",
+        )
+    return selected
 
 
 def _relative_path(value: object, *, suffix: str | None = None) -> str:
@@ -75,7 +84,13 @@ def _relative_path(value: object, *, suffix: str | None = None) -> str:
             phase="plugin_management",
         )
     path = PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or "." in path.parts:
+    if (
+        path.is_absolute()
+        or PureWindowsPath(value).drive
+        or ":" in value
+        or "\x00" in value
+        or any(part in {"", ".", ".."} or part != part.rstrip(" .") for part in value.split("/"))
+    ):
         raise classified(
             PluginError("manifest path escapes plugin directory"),
             "core_manifest_path_escapes_plugin_directory_333d7331",
@@ -98,6 +113,28 @@ class PluginManifest:
     signature: str | None
     digest: str
     directory: Path
+    signature_format: str = "legacy"
+    signer: Mapping[str, str] | None = None
+
+    @property
+    def public_key(self) -> str | None:
+        return self.signer["public_key"] if self.signer else self.value.get("public_key")
+
+    @property
+    def key_id(self) -> str | None:
+        return self.signer["key_id"] if self.signer else self.value.get("key_id")
+
+    @property
+    def canonicalization(self) -> str:
+        return "rfc8785" if self.signature_format == "jcs-detached" else "legacy-json-v1"
+
+    def canonical(self, value: object) -> bytes:
+        return canonical_rfc8785(value) if self.signature_format == "jcs-detached" else canonical_jcs(value)
+
+    def signing_bytes(self) -> bytes:
+        if self.signature_format != "jcs-detached":
+            return canonical_jcs(self.value)
+        return detached_signing_bytes(self.value, self.signer)
 
     @property
     def id(self) -> str:
@@ -108,49 +145,72 @@ class PluginManifest:
         return cast(PluginKind, self.value["kind"])
 
 
+def detached_signing_bytes(manifest: object, signer: object) -> bytes:
+    return b"image-downloader/plugin-manifest/jcs-detached\0" + canonical_rfc8785(
+        {"signature_format": "jcs-detached", "manifest": manifest, "signer": signer}
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CatalogEntry:
     id: str
     kind: PluginKind
     manifest_digest: str
-    selection_priority: int
-    revoked: bool
+    revoked: bool = False
     publisher: str | None = None
     version: str | None = None
     public_key: str | None = None
     key_id: str | None = None
     file_tree_sha256: str | None = None
     content_digest: str | None = None
+    approval_type: str = "signed"
+    manifest_format: str = "legacy"
+    canonicalization: str = "legacy-json-v1"
+    signature_algorithm: str | None = "ed25519"
+    highest_approved_version: str | None = None
+    signed_history: Mapping[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if self.signed_history is not None:
+            object.__setattr__(self, "signed_history", freeze_json(self.signed_history))
 
     @property
     def content_pinned(self) -> bool:
         return self.content_digest is not None
 
     def as_json(self) -> dict[str, object]:
-        if self.content_pinned:
-            return {
-                "id": self.id,
-                "kind": self.kind,
-                "manifest_digest": self.manifest_digest,
-                "content_digest": self.content_digest,
-                "selection_priority": self.selection_priority,
-                "revoked": self.revoked,
-            }
-        return {
+        common: dict[str, object] = {
             "id": self.id,
             "kind": self.kind,
+            "manifest_digest": self.manifest_digest,
+            "revoked": self.revoked,
+            "approval_type": self.approval_type,
+            "manifest_format": self.manifest_format,
+            "canonicalization": self.canonicalization,
+        }
+        if self.content_pinned:
+            return {
+                **common,
+                "content_digest": self.content_digest,
+                "signed_history": dict(self.signed_history) if self.signed_history is not None else None,
+            }
+        return {
+            **common,
             "publisher": self.publisher,
             "version": self.version,
             "public_key": self.public_key,
             "key_id": self.key_id,
-            "manifest_digest": self.manifest_digest,
             "file_tree_sha256": self.file_tree_sha256,
-            "selection_priority": self.selection_priority,
-            "revoked": self.revoked,
+            "signature_algorithm": self.signature_algorithm,
+            "highest_approved_version": self.highest_approved_version or self.version,
         }
 
 
-def _manifest_file_tree(manifest: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]:
+def _manifest_file_tree(
+    manifest: dict[str, Any],
+    entry: dict[str, Any],
+    canonical: Callable[[object], bytes] = canonical_jcs,
+) -> dict[str, str]:
     config_file = _relative_path(manifest["config_file"], suffix=".yaml")
     if not isinstance(manifest["file_tree"], dict) or not _SHA256.fullmatch(str(manifest["file_tree_sha256"])):
         raise classified(
@@ -177,7 +237,7 @@ def _manifest_file_tree(manifest: dict[str, Any], entry: dict[str, Any]) -> dict
             {},
             phase="plugin_management",
         )
-    if _sha256(canonical_jcs(tree)) != manifest["file_tree_sha256"]:
+    if _sha256(canonical(tree)) != manifest["file_tree_sha256"]:
         raise classified(
             PluginError("manifest file tree digest is invalid"),
             "core_manifest_file_tree_digest_is_invalid_d7ae374b",
@@ -187,7 +247,12 @@ def _manifest_file_tree(manifest: dict[str, Any], entry: dict[str, Any]) -> dict
     return tree
 
 
-def _validate_manifest(value: object, directory: Path) -> PluginManifest:
+def _validate_manifest(
+    value: object,
+    directory: Path,
+    *,
+    canonical: Callable[[object], bytes] = canonical_jcs,
+) -> PluginManifest:
     if (
         not isinstance(value, dict)
         or set(value) != {"manifest", "signature"}
@@ -201,7 +266,13 @@ def _validate_manifest(value: object, directory: Path) -> PluginManifest:
             phase="plugin_management",
         )
     manifest = value["manifest"]
-    if set(manifest) != _MANIFEST_FIELDS or manifest.get("schema_version") != 1 or manifest.get("api_version") != "3":
+    if (
+        set(manifest) != _MANIFEST_FIELDS
+        or type(manifest.get("schema_version")) is not int
+        or manifest.get("schema_version") != 1
+        or manifest.get("api_version") != "3"
+        or not isinstance(manifest.get("version"), str)
+    ):
         raise classified(
             PluginError("manifest schema/API is unsupported"),
             "core_manifest_schema_api_is_unsupported_67a94b48",
@@ -257,7 +328,7 @@ def _validate_manifest(value: object, directory: Path) -> PluginManifest:
             phase="plugin_management",
         )
     _relative_path(entry["file"])
-    _manifest_file_tree(manifest, entry)
+    _manifest_file_tree(manifest, entry, canonical)
     try:
         public = base64.b64decode(str(manifest["public_key"]), validate=True)
     except (TypeError, ValueError) as exc:
@@ -325,6 +396,14 @@ def _validate_relaxed_manifest(value: object, directory: Path) -> PluginManifest
             phase="plugin_management",
         )
     manifest = dict(value["manifest"])
+    if (
+        manifest.get("api_version", "3") != "3"
+        or type(manifest.get("schema_version", 1)) is not int
+        or manifest.get("schema_version", 1) != 1
+    ):
+        raise classified(
+            PluginError("manifest schema/API is unsupported"), "plugin_policy_3e92a1f8ad7e", {}, phase="plugin_policy"
+        )
     plugin_id, kind = manifest.get("id"), manifest.get("kind")
     if not isinstance(plugin_id, str) or not _ID.fullmatch(plugin_id) or kind not in _KINDS:
         raise classified(
@@ -367,7 +446,63 @@ def _validate_relaxed_manifest(value: object, directory: Path) -> PluginManifest
 
 
 def _relaxed_manifest_mode(mode: PluginVerificationMode) -> bool:
-    return mode in {"off", "bypass-all", "bypass-signature"}
+    return mode in {"bypass-all", "bypass-signature"}
+
+
+def _validate_detached(value: dict[str, Any], directory: Path) -> PluginManifest:
+    if set(value) != {"signature_format", "manifest", "signatures"} or value["signature_format"] != "jcs-detached":
+        raise classified(
+            PluginError("unsupported or mixed manifest signature format"),
+            "plugin_policy_8fe33637b542",
+            {},
+            phase="plugin_policy",
+        )
+    manifest, signatures = value["manifest"], value["signatures"]
+    fields = _MANIFEST_FIELDS - {"match_priority", "public_key", "key_id"}
+    if not isinstance(manifest, dict) or set(manifest) != fields:
+        raise classified(
+            PluginError("detached manifest schema is invalid"), "plugin_policy_eee5018ee92b", {}, phase="plugin_policy"
+        )
+    if not isinstance(signatures, list) or len(signatures) > 1:
+        raise classified(
+            PluginError("detached manifest must contain zero or one signature"),
+            "plugin_policy_cb9c72c72f23",
+            {},
+            phase="plugin_policy",
+        )
+    signer, signature = None, None
+    if signatures:
+        item = signatures[0]
+        if not isinstance(item, dict) or set(item) != {"algorithm", "key_id", "public_key", "signature"}:
+            raise classified(
+                PluginError("detached signature schema is invalid"),
+                "plugin_policy_bf7959c1997e",
+                {},
+                phase="plugin_policy",
+            )
+        if item["algorithm"] != "ed25519":
+            raise classified(
+                PluginError("unsupported plugin signature algorithm"),
+                "plugin_policy_2fbfce0058ef",
+                {},
+                phase="plugin_policy",
+            )
+        signer = {key: item[key] for key in ("algorithm", "key_id", "public_key")}
+        signature = item["signature"]
+    # Reuse identity, path, version and tree validation without altering signed bytes.
+    public = signer["public_key"] if signer else base64.b64encode(bytes(32)).decode("ascii")
+    key_id = signer["key_id"] if signer else _sha256(bytes(32))
+    validation = {**manifest, "match_priority": 0, "public_key": public, "key_id": key_id}
+    placeholder = signature if signature is not None else base64.b64encode(bytes(64)).decode("ascii")
+    _validate_manifest({"manifest": validation, "signature": placeholder}, directory, canonical=canonical_rfc8785)
+    return PluginManifest(
+        cast(Mapping[str, Any], freeze_json(manifest)),
+        signature,
+        _sha256(canonical_rfc8785(manifest)),
+        directory,
+        "jcs-detached",
+        cast(Mapping[str, str], freeze_json(signer)) if signer is not None else None,
+    )
 
 
 def read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -> PluginManifest:
@@ -376,6 +511,8 @@ def read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -
     except ConfigurationError as exc:
         raise PluginError(str(exc)) from exc
     value = _read_json(directory / "manifest.json")
+    if isinstance(value, dict) and ("signature_format" in value or "signatures" in value):
+        return _validate_detached(value, directory)
     return (
         _validate_relaxed_manifest(value, directory)
         if _relaxed_manifest_mode(mode)
@@ -383,7 +520,11 @@ def read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -
     )
 
 
-def author_settings(manifest: PluginManifest, *, read_yaml: Callable[[Path], Any] | None = None) -> Mapping[str, Any]:
+def author_settings(
+    manifest: PluginManifest,
+    *,
+    source_hashes: Mapping[str, str] | None = None,
+) -> Mapping[str, Any]:
     config_file = manifest.value.get("config_file")
     if config_file is None:
         return cast(Mapping[str, Any], freeze_json({"config": {}}))
@@ -397,7 +538,10 @@ def author_settings(manifest: PluginManifest, *, read_yaml: Callable[[Path], Any
     path = manifest.directory / config_file
     _require_regular(path, "plugin author config must be a regular non-link file")
     try:
-        value = read_yaml(path) if read_yaml is not None else yaml.safe_load(path.read_text(encoding="utf-8"))
+        from .source_loader import _SourceContext
+
+        source = _SourceContext(manifest.directory, source_hashes).read_source(path)
+        value = yaml.safe_load(source.decode("utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise classified(
             PluginError("plugin author YAML is invalid"),

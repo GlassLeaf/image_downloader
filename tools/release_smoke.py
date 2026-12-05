@@ -99,6 +99,7 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
         "plugins/plugin_catalog.py",
         "plugins/plugin_verification.py",
         "plugins/runtime.py",
+        "plugins/selection.py",
         "privacy/log_safety.py",
         "storage/path_safety.py",
         "storage/reading.py",
@@ -294,7 +295,12 @@ def verify(*, offline: bool) -> None:
         config = base / "app.yaml"
         config.write_text(
             json.dumps(
-                {"config_version": 2, "storage": {"data_root": str(data_root)}, "plugins": {"root": str(plugin_root)}}
+                {
+                    "config_version": 2,
+                    "site_plugins": {"order": []},
+                    "storage": {"data_root": str(data_root)},
+                    "plugins": {"root": str(plugin_root)},
+                }
             ),
             encoding="utf-8",
         )
@@ -322,6 +328,9 @@ def verify(*, offline: bool) -> None:
         if migrated.exists():
             raise RuntimeError("installed migration dry run created output")
         _run(*migration, "--apply")
+        # Simulate the user's explicit manual routing review; no product converter.
+        with (migrated / "app.yaml").open("a", encoding="utf-8") as reviewed:
+            reviewed.write("\nsite_plugins:\n  order: []\n")
         _run(
             str(python),
             "-m",
@@ -347,6 +356,8 @@ def verify(*, offline: bool) -> None:
             "plugin",
             "install",
             str(source),
+            "--expected-key-id",
+            json.loads((source / "manifest.json").read_text(encoding="utf-8"))["manifest"]["key_id"],
             "--config",
             str(config),
             "--plugin-root",

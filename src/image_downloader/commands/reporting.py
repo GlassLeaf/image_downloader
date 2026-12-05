@@ -30,6 +30,7 @@ def _plugin_diagnostic_payload(item: PluginDiagnostic) -> dict[str, object]:
         "plugin unit must be a non-link directory",
         "trusted catalog entry is not installed",
         "disabled processor skipped",
+        "editable development source; signature, tree, approval and revocation checks skipped",
     }
     result: dict[str, object] = {
         "name": item.name,
@@ -259,20 +260,22 @@ def _doctor_plugin_details(
                 "api_version": manifest.get("api_version"),
                 "source": "builtin" if record.builtin else str(record.manifest.directory),
                 "enabled": registry.enabled(record),
-                "status": "failed" if record.id in failed_ids else "loaded",
-                "match_priority": manifest["match_priority"],
+                "status": "failed" if record.id in failed_ids else "statically-checked",
+                "matches": "not-executed",
                 "capabilities": list(manifest.get("capabilities", ())),
                 "entry": dict(manifest["entry"]),
                 "config_file": manifest.get("config_file"),
-                "key_id": manifest.get("key_id"),
+                "key_id": record.manifest.key_id,
                 "manifest_digest": record.manifest.digest,
                 "file_tree_sha256": manifest.get("file_tree_sha256"),
-                "verification": ("builtin" if record.builtin else "trusted" if catalog is not None else "not-pinned"),
+                "verification": (
+                    "builtin" if record.builtin else "verified" if registry.mode == "strict" and catalog else "bypassed"
+                ),
                 "catalog": (
                     None
                     if catalog is None
                     else {
-                        "selection_priority": catalog.selection_priority,
+                        "approval_type": catalog.approval_type,
                         "revoked": catalog.revoked,
                         "key_id": catalog.key_id,
                         "manifest_digest": catalog.manifest_digest,

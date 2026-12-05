@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any, cast
 
 from ..immutable import freeze_json
-from ..plugins.lifecycle import PluginClassLoader, PluginRecord
+from ..plugins.lifecycle import PluginClassLoader, PluginDiagnostic, PluginRecord, PluginRegistry
 from ..plugins.plugin_files import canonical_jcs
-from ..plugins.plugin_manifest import PluginManifest, author_settings, read_manifest
+from ..plugins.plugin_manifest import PluginConfigOverrides, PluginManifest, author_settings, read_manifest
+from ..plugins.runtime import PluginRuntime
 from ..ports import is_auth_flow
 from .output import RawOutput, read_document
 
@@ -48,6 +49,46 @@ def workspace_for(target: Path) -> Path:
     return directory.parent if (directory / "manifest.json").exists() else directory
 
 
+class DevelopmentRuntime(PluginRuntime):
+    """Explicit editable-source overlays owned by the development tools only."""
+
+    def register_editable(self, record: PluginRecord) -> None:
+        if not hasattr(self, "_editable"):
+            self._editable: set[str] = set()
+        self._editable.add(record.id)
+        self.registry = PluginRegistry({**self.records, record.id: record}, catalog=self.catalog)
+
+    def verified_record(self, record: PluginRecord) -> PluginRecord:
+        if record.id in getattr(self, "_editable", set()):
+            return record
+        return super().verified_record(record)
+
+    def verification_policy(self) -> dict[str, object]:
+        policy = super().verification_policy()
+        editable = sorted(getattr(self, "_editable", set()))
+        if editable:
+            policy["editable_sources"] = editable
+            policy["development_skipped"] = ["signature", "tree", "approval-pin", "revocation"]
+        return policy
+
+    def doctor_validate(self, overrides: PluginConfigOverrides | None = None) -> None:
+        editable = {key: self.records[key] for key in getattr(self, "_editable", set())}
+        super().doctor_validate(overrides)
+        self.registry = PluginRegistry({**self.records, **editable}, catalog=self.catalog)
+        self.diagnostics = [item for item in self.diagnostics if item.name not in editable]
+        for record in editable.values():
+            self.effective_connections(record, plugin_config=self.effective_config(record, overrides))
+            self.diagnostics.append(
+                PluginDiagnostic(
+                    record.id,
+                    str(record.manifest.directory),
+                    True,
+                    "editable development source; signature, tree, approval and revocation checks skipped",
+                    warning=True,
+                )
+            )
+
+
 def resolve_target(target: Path, *, class_name: str | None = None, kind: str | None = None) -> PluginRecord:
     connections = {}
     target = target.resolve(strict=True)
@@ -61,7 +102,7 @@ def resolve_target(target: Path, *, class_name: str | None = None, kind: str | N
         directory = target if target.is_dir() else target.parent
         manifest = read_manifest(directory, mode="bypass-all")
         value = dict(manifest.value)
-        settings = author_settings(manifest, read_yaml=read_document)
+        settings = author_settings(manifest)
         defaults = settings["config"]
         connections = {key: item for key, item in settings.items() if key != "config"}
     else:

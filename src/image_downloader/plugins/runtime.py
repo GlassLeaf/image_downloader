@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -18,9 +18,10 @@ from image_downloader.plugins.plugin_manifest import (
     PluginDownloadPolicyOverrides,
     PluginManifest,
     PluginVerificationMode,
+    effective_verification_mode,
 )
 
-from .._diagnostic import DiagnosticSnapshot, RelatedDiagnostic, classified, configuration_context, snapshot_for
+from .._diagnostic import DiagnosticSnapshot, RelatedDiagnostic, classified, relate, snapshot_for
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy, PluginSettings
 from ..credentials.access import compile_auth_access
 from ..diagnostics import configuration_error, diagnostic_for, validation_diagnostic
@@ -36,9 +37,15 @@ from .lifecycle import (
     PluginManifestVerifier,
     PluginRecord,
     PluginRegistry,
+    _bind_record_sources,
+    _record_with_settings,
     bind_plugin_diagnostic,
 )
+from .plugin_catalog import catalog_path
 from .plugin_invoker import PluginInvoker
+from .plugin_manifest import read_manifest
+from .plugin_verification import _verify_manifest_with_tree
+from .selection import SelectionDecision, plan_selection, validate_selection
 
 
 def _validate_plugin_config(
@@ -75,93 +82,6 @@ def _builtin_manifest() -> PluginManifest:
     )
 
 
-class PluginSelector:
-    """Select one enabled site plugin using manifest and catalog priorities."""
-
-    def __init__(self, loader: PluginClassLoader) -> None:
-        self.loader = loader
-
-    def select(
-        self,
-        records: Mapping[str, PluginRecord],
-        url: str,
-        *,
-        fallback_enabled: bool,
-        overrides: PluginConfigOverrides | None,
-        enabled: Callable[[PluginRecord], bool],
-        effective_config: Callable[[PluginRecord, PluginConfigOverrides | None], Mapping[str, Any]],
-        app_settings: Mapping[str, Any],
-    ) -> tuple[PluginRecord, SitePlugin, tuple[Mapping[str, Any], ...]]:
-        matches: list[tuple[PluginRecord, SitePlugin]] = []
-        diagnostics: list[Mapping[str, Any]] = []
-        for record in records.values():
-            if record.kind != "site_plugin" or record.builtin or not enabled(record):
-                continue
-            instance = self.loader.site_instance(record)
-            matched = PluginInvoker(record.id).matches(
-                instance,
-                url,
-                config=effective_config(record, overrides),
-                app_settings=app_settings,
-            )
-            diagnostics.append({"id": record.id, "matcher": "matches", "matched": matched})
-            if matched:
-                matches.append((record, instance))
-        if matches:
-            record, instance = self._winner(matches)
-        elif fallback_enabled:
-            record = self._fallback(records)
-            instance = self.loader.site_instance(record)
-            matched = PluginInvoker(record.id).matches(instance, url, config={}, app_settings=app_settings)
-            if not matched:
-                raise classified(
-                    PluginError("no plugin can handle URL"),
-                    "core_no_plugin_can_handle_url_acdd5c28",
-                    {},
-                    phase="plugin_selection",
-                )
-            diagnostics.append({"id": record.id, "matcher": "builtin", "matched": True})
-        else:
-            raise classified(
-                PluginError("no enabled site plugin matched and generic fallback is disabled"),
-                "core_no_enabled_site_plugin_matched_and_generic_fallback_is__b2ca6b1a",
-                {},
-                phase="plugin_selection",
-            )
-        return record, instance, tuple(diagnostics)
-
-    @staticmethod
-    def _winner(matches: list[tuple[PluginRecord, SitePlugin]]) -> tuple[PluginRecord, SitePlugin]:
-        priority = max(int(record.manifest.value["match_priority"]) for record, _ in matches)
-        highest = [item for item in matches if item[0].manifest.value["match_priority"] == priority]
-        catalog_priority = max(record.catalog.selection_priority if record.catalog else 0 for record, _ in highest)
-        winners = [
-            item
-            for item in highest
-            if (item[0].catalog.selection_priority if item[0].catalog else 0) == catalog_priority
-        ]
-        if len(winners) != 1:
-            raise classified(
-                PluginError("plugin priority conflict for URL"),
-                "plugin_priority_conflict",
-                {"plugin_ids": tuple(record.id for record, _ in winners[:16]), "count": len(winners)},
-                phase="plugin_selection",
-            )
-        return winners[0]
-
-    @staticmethod
-    def _fallback(records: Mapping[str, PluginRecord]) -> PluginRecord:
-        fallback = records.get("core.generic-html")
-        if fallback is None:
-            raise classified(
-                PluginError("generic fallback is unavailable"),
-                "core_generic_fallback_is_unavailable_8f3ead7f",
-                {},
-                phase="plugin_selection",
-            )
-        return fallback
-
-
 class PluginRuntime:
     """Coordinate plugin configuration, loading and selection around a record snapshot."""
 
@@ -174,20 +94,59 @@ class PluginRuntime:
         loader: PluginClassLoader | None = None,
     ) -> None:
         self.config, self.plugin_root, self.mode = config, existing_directory(plugin_root, "plugin root"), mode
+        effective_verification_mode(mode)
         discovery = PluginDiscovery(self.plugin_root, mode=mode).discover()
-        verification = PluginManifestVerifier(self.plugin_root, mode=mode).verify(discovery)
-        self.registry = PluginRegistry(verification.records, catalog=verification.catalog)
-        self.diagnostics = [*discovery.diagnostics, *verification.diagnostics]
+        catalog = self._current_catalog()
+        records = tuple(
+            _bind_record_sources(PluginRecord(item.manifest, {}, None), None)
+            if mode == "bypass-all"
+            else PluginRecord(item.manifest, {}, None)
+            for item in discovery.candidates
+        )
+        self.registry = PluginRegistry(records, catalog=catalog)
+        self.diagnostics = list(discovery.diagnostics)
+        self._verified: dict[str, PluginRecord] = {}
+        self._approval_snapshots: dict[str, object] = {}
+        self._active: dict[str, int] = {}
+        self._discard_on_release: set[str] = set()
+        self.verification_source = "configuration"
         self.selection_diagnostics: tuple[Mapping[str, Any], ...] = ()
         self.loader = loader if loader is not None else PluginClassLoader()
-        self.selector = PluginSelector(self.loader)
-        self._unavailable_diagnostics: dict[str, DiagnosticSnapshot] = {
-            plugin_id: diagnostic
-            for item in verification.diagnostics
-            if not item.loaded
-            and (plugin_id := getattr(item, "_plugin_id", None)) is not None
-            and (diagnostic := getattr(item, "_snapshot", None)) is not None
-        }
+        self._unavailable_diagnostics: dict[str, DiagnosticSnapshot] = {}
+
+    def _current_catalog(self) -> PluginCatalog | None:
+        if self.mode == "bypass-all":
+            return None
+        path = catalog_path(self.plugin_root)
+        return PluginCatalog.load(path) if path.exists() else None
+
+    def verified_record(self, record: PluginRecord) -> PluginRecord:
+        if record.builtin:
+            return record
+        catalog = self._current_catalog()
+        approval = catalog.find(record.id) if catalog is not None else None
+        snapshot = approval.as_json() if approval is not None else None
+        if record.id in self._verified and self._approval_snapshots[record.id] != snapshot:
+            raise classified(
+                PluginError("plugin approval changed; recreate the runtime before continuing"),
+                "plugin_policy_0ae3221c2087",
+                {},
+                phase="plugin_policy",
+            )
+        manifest = read_manifest(record.manifest.directory, mode=self.mode)
+        if manifest != record.manifest:
+            raise classified(
+                PluginError("plugin manifest changed; recreate the runtime before continuing"),
+                "plugin_policy_228e34fc487f",
+                {},
+                phase="plugin_policy",
+            )
+        pin, hashes = _verify_manifest_with_tree(manifest, catalog, mode=self.mode)
+        fresh = _bind_record_sources(_record_with_settings(manifest, pin, hashes), hashes)
+        self._verified[record.id] = fresh
+        self._approval_snapshots[record.id] = snapshot
+        self.registry = PluginRegistry({**self.records, record.id: fresh}, catalog=catalog)
+        return fresh
 
     @property
     def records(self) -> Mapping[str, PluginRecord]:
@@ -243,24 +202,6 @@ class PluginRuntime:
         return error
 
     def validate_settings(self) -> None:
-        invalid = set(self.config.plugin_settings) - set(self.records)
-        if invalid:
-            plugin_id = sorted(invalid)[0]
-            error = classified(
-                ConfigurationError(f"plugin_settings contains unknown plugin ID: {plugin_id}"),
-                "plugin_id_unknown",
-                {"plugin_id": plugin_id},
-                **{
-                    "plugin_id": plugin_id,
-                    "field": "plugin_settings." + plugin_id,
-                    "phase": "plugin_configuration",
-                    **configuration_context(self.config, plugin_id),
-                },
-            )
-            cause, value = self._unavailable_diagnostics.get(plugin_id), snapshot_for(error)
-            if cause is not None and value is not None:
-                error._core_snapshot = replace(value, related=(RelatedDiagnostic("cause", cause),))
-            raise error
         generic = self.config.plugin_settings.get("core.generic-html")
         if generic is not None and not generic.model_fields_set.issubset({"auth_access", "host_groups"}):
             raise classified(
@@ -508,13 +449,16 @@ class PluginRuntime:
             )
 
     def site_instance(self, record: PluginRecord) -> SitePlugin:
-        return self.loader.site_instance(record)
+        return self.loader.site_instance(self.verified_record(record))
 
     def processor_instance(self, record: PluginRecord) -> ImageProcessor:
-        return self.loader.processor_instance(record)
+        return self.loader.processor_instance(self.verified_record(record))
 
     def module_namespace(self, record: PluginRecord) -> str | None:
         return self.loader.module_namespace(record)
+
+    def planned_module_namespace(self, record: PluginRecord) -> str | None:
+        return self.loader.planned_namespace(record)
 
     def close(self) -> None:
         """Release all dynamically imported modules owned by this runtime."""
@@ -524,77 +468,102 @@ class PluginRuntime:
         return self.loader.typed_instance(record)
 
     def prepare(self) -> None:
+        """Validate static configuration without importing external code."""
         self.validate_settings()
-        for record in list(self.records.values()):
-            if record.builtin:
-                continue
-            should_import = (record.kind == "site_plugin" and self.enabled(record)) or (
-                record.kind == "image_processor_plugin"
-                and record.id in self.config.image_processors.chain
-                and self.enabled(record)
-            )
-            if not should_import:
-                if record.kind == "image_processor_plugin" and record.id in self.config.image_processors.chain:
-                    self.diagnostics.append(
-                        PluginDiagnostic(
-                            record.id, str(record.manifest.directory), True, "disabled processor skipped", True
-                        )
-                    )
-                continue
-            try:
-                self._typed_instance(record)
-            except Exception as exc:
-                self.loader.unload(record)
-                diagnostic = snapshot_for(exc)
-                if diagnostic is not None:
-                    self._unavailable_diagnostics[record.id] = diagnostic
-                remaining = {name: item for name, item in self.records.items() if name != record.id}
-                self.registry = PluginRegistry(remaining, catalog=self.catalog)
-                self.diagnostics.append(
-                    bind_plugin_diagnostic(
-                        PluginDiagnostic(record.id, str(record.manifest.directory), False, ""),
-                        exc,
-                        record.id,
-                    )
-                )
+        validate_selection(self.config)
 
     def doctor_validate(self, overrides: PluginConfigOverrides | None = None) -> None:
-        """Import and validate every static plugin, including disabled units."""
-        self.validate_settings()
-        for record in list(self.records.values()):
-            try:
-                plugin_config = self.effective_config(record, overrides)
-                self.effective_connections(record, plugin_config=plugin_config)
-                instance = self._typed_instance(record)
-                _validate_plugin_config(
-                    record.id,
-                    instance,
-                    plugin_config,
-                    safe_app_settings(self.config),
+        """Verify installed bytes and core configuration without constructing plugins."""
+        self.prepare()
+        discovery = PluginDiscovery(self.plugin_root, mode=self.mode).discover()
+        verification = PluginManifestVerifier(self.plugin_root, mode=self.mode).verify(discovery)
+        builtins = {key: record for key, record in self.records.items() if record.builtin}
+        self.registry = PluginRegistry(
+            {**{record.id: record for record in verification.records}, **builtins},
+            catalog=verification.catalog,
+        )
+        self.diagnostics.extend(verification.diagnostics)
+        for plugin_id in self.config.site_plugins.order:
+            record = self.records.get(plugin_id)
+            if record is None or record.kind != "site_plugin":
+                self.diagnostics.append(
+                    bind_plugin_diagnostic(
+                        PluginDiagnostic(plugin_id, "configuration", False),
+                        self._unavailable(plugin_id),
+                        plugin_id,
+                    )
                 )
+        for record in verification.records:
+            try:
+                self.effective_connections(record, plugin_config=self.effective_config(record, overrides))
             except Exception as exc:
                 self.diagnostics.append(
                     bind_plugin_diagnostic(
-                        PluginDiagnostic(record.id, str(record.manifest.directory), False, ""),
+                        PluginDiagnostic(record.id, str(record.manifest.directory), False),
                         exc,
                         record.id,
                     )
                 )
 
-    def validate_all(self, overrides: PluginConfigOverrides | None = None) -> None:
-        self.validate_settings()
-        for record in self.records.values():
-            plugin_config = self.effective_config(record, overrides)
-            self.effective_connections(record, plugin_config=plugin_config)
-            instance = self._typed_instance(record)
-            _validate_plugin_config(
-                record.id,
-                instance,
-                plugin_config,
-                safe_app_settings(self.config),
-            )
+    def plan_selection(
+        self,
+        url: str,
+        *,
+        fallback_enabled: bool,
+        plugin_id: str | None = None,
+        force_plugin: bool = False,
+    ) -> SelectionDecision:
+        decision = plan_selection(
+            self.config,
+            url,
+            fallback_enabled=fallback_enabled,
+            plugin_id=plugin_id,
+            force_plugin=force_plugin,
+        )
+        self.selection_diagnostics = (
+            *decision.candidates,
+            {"id": decision.plugin_id, "origin": decision.origin, "reason": decision.reason, "matches": "not-executed"},
+        )
+        return decision
 
-    def resolve(
+    def verification_policy(self) -> dict[str, object]:
+        skipped = {
+            "strict": (),
+            "bypass-catalog": ("approval-pin",),
+            "bypass-signature": ("signature",),
+            "bypass-all": ("signature", "tree", "approval-pin", "revocation"),
+        }
+        return {
+            "mode": self.mode,
+            "source": self.verification_source,
+            "skipped": list(skipped[self.mode]),
+            "revocation_checked": self.mode != "bypass-all" and self.catalog is not None,
+        }
+
+    def release(self, record: PluginRecord, *, discard: bool = False) -> None:
+        """Keep namespaces alive until the last overlapping operation releases them."""
+        if discard:
+            self._discard_on_release.add(record.id)
+        count = self._active.get(record.id, 0)
+        if count > 1:
+            self._active[record.id] = count - 1
+        else:
+            self._active.pop(record.id, None)
+            should_discard = record.id in self._discard_on_release
+            self._discard_on_release.discard(record.id)
+            if should_discard and not record.builtin and self.loader.module_namespace(record) is not None:
+                self.loader.unload(record)
+
+    async def _failed_acquisition(self, record: PluginRecord, instance: object | None, primary: BaseException) -> None:
+        try:
+            if instance is not None:
+                await PluginInvoker(record.id).cleanup_after_use(instance)
+        except BaseException as cleanup_error:
+            relate(primary, cleanup_error)
+        finally:
+            self.release(record, discard=True)
+
+    async def acquire_site(
         self,
         url: str,
         *,
@@ -603,84 +572,79 @@ class PluginRuntime:
         plugin_id: str | None = None,
         force_plugin: bool = False,
     ) -> tuple[PluginRecord, SitePlugin]:
-        if force_plugin and plugin_id is None:
-            raise classified(
-                ConfigurationError("force_plugin requires plugin_id"),
-                "core_force_plugin_requires_plugin_id_fd19a8cd",
-                {},
-                phase="plugin_selection",
-            )
-        self.validate_candidate_overrides(overrides)
-        app_settings = safe_app_settings(self.config)
-        if plugin_id is None:
-            record, instance, diagnostics = self.selector.select(
-                self.records,
+        decision = self.plan_selection(
+            url,
+            fallback_enabled=fallback_enabled,
+            plugin_id=plugin_id,
+            force_plugin=force_plugin,
+        )
+        record = self.records.get(decision.plugin_id)
+        if record is None or record.kind != "site_plugin" or not self.enabled(record):
+            raise self._unavailable(decision.plugin_id)
+        record = self.verified_record(record)
+        self.validate_operation_overrides(record, overrides)
+        self._active[record.id] = self._active.get(record.id, 0) + 1
+        instance: object | None = None
+        try:
+            instance = self.loader.construct(record)
+            plugin = self.loader.validate_site_instance(instance, record)
+            app_settings = safe_app_settings(self.config)
+            config = self.effective_config(record, overrides)
+            _validate_plugin_config(record.id, plugin, config, app_settings)
+            matched = force_plugin or PluginInvoker(record.id).matches(
+                plugin,
                 url,
-                fallback_enabled=fallback_enabled,
-                overrides=overrides,
-                enabled=self.enabled,
-                effective_config=self.effective_config,
+                config=config,
                 app_settings=app_settings,
             )
-        else:
-            selected_record = self.records.get(plugin_id)
-            if (
-                selected_record is None
-                or selected_record.kind != "site_plugin"
-                or selected_record.builtin
-                or not self.enabled(selected_record)
-            ):
-                raise self._unavailable(plugin_id)
-            record = selected_record
-            instance = self.loader.site_instance(record)
-            if force_plugin:
-                diagnostics = ({"id": record.id, "matcher": "forced", "matched": True},)
-            else:
-                matched = PluginInvoker(record.id).matches(
-                    instance,
-                    url,
-                    config=self.effective_config(record, overrides),
-                    app_settings=app_settings,
+            self.selection_diagnostics = (
+                *decision.candidates,
+                {
+                    "id": record.id,
+                    "origin": decision.origin,
+                    "reason": decision.reason,
+                    "matcher": "forced" if force_plugin else "matches",
+                    "matched": matched,
+                },
+            )
+            if not matched:
+                raise classified(
+                    PluginError("selected plugin did not match URL; no fallback was attempted"),
+                    "plugin_policy_82b15df1978a",
+                    {},
+                    phase="plugin_policy",
                 )
-                diagnostics = ({"id": record.id, "matcher": "matches", "matched": matched},)
-                if not matched:
-                    self.selection_diagnostics = diagnostics
-                    raise classified(
-                        PluginError("requested plugin did not match URL"),
-                        "core_requested_plugin_did_not_match_url_70063f09",
-                        {},
-                        phase="plugin_selection",
-                    )
-        self.selection_diagnostics = diagnostics
-        _validate_plugin_config(record.id, instance, self.effective_config(record, overrides), app_settings)
-        return record, instance
+            return record, plugin
+        except BaseException as primary:
+            await self._failed_acquisition(record, instance, primary)
+            raise
 
-    def processor(
+    async def acquire_processor(
         self,
         plugin_id: str,
         overrides: PluginConfigOverrides | None = None,
     ) -> tuple[PluginRecord, ImageProcessor] | None:
         record = self.records.get(plugin_id)
         if record is None or record.kind != "image_processor_plugin":
-            raise self._with_unavailable_diagnostic(
-                classified(
-                    ConfigurationError(f"configured image processor is unavailable: {plugin_id}"),
-                    "core_configured_image_processor_is_unavailable_1de3996c",
-                    {"plugin_id": plugin_id},
-                    phase="plugin_selection",
-                ),
-                plugin_id,
-            )
+            raise ConfigurationError(f"configured image processor is unavailable: {plugin_id}")
         if not self.enabled(record):
             return None
-        instance = self.processor_instance(record)
-        _validate_plugin_config(
-            record.id,
-            instance,
-            self.effective_config(record, overrides),
-            safe_app_settings(self.config),
-        )
-        return record, instance
+        record = self.verified_record(record)
+        self._active[record.id] = self._active.get(record.id, 0) + 1
+        instance: object | None = None
+        try:
+            instance = self.loader.construct(record)
+            plugin = self.loader.validate_processor_instance(instance)
+            _validate_plugin_config(
+                record.id,
+                plugin,
+                self.effective_config(record, overrides),
+                safe_app_settings(self.config),
+            )
+            return record, plugin
+        except BaseException as primary:
+            await self._failed_acquisition(record, instance, primary)
+            raise
 
 
 def safe_app_settings(config: AppConfig) -> Mapping[str, Any]:

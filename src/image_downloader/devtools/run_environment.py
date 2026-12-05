@@ -20,11 +20,10 @@ from ..configuration.paths import resolve_paths
 from ..credentials.vault import CredentialVault
 from ..observability.log_sinks import LogSink
 from ..observability.logging import DownloadLogger
-from ..plugins.lifecycle import PluginRegistry
 from ..plugins.plugin_manifest import PluginVerificationMode
 from ..plugins.runtime import PluginRuntime
 from ..transport.gateway import RequestGateway
-from .loading import DevelopmentLoader, resolve_target
+from .loading import DevelopmentLoader, DevelopmentRuntime, resolve_target
 from .output import RawOutput, read_document
 from .runtime import DevelopmentKeys
 from .transport import FixtureTransport, TraceTransport
@@ -195,7 +194,7 @@ class RunInfrastructure(RuntimeInfrastructure):
         return gateway
 
     def registry(self, config: AppConfig, root: Path, *, mode: PluginVerificationMode) -> PluginRuntime:
-        registry = PluginRuntime(config, root, mode=mode, loader=DevelopmentLoader(self.output))
+        registry = DevelopmentRuntime(config, root, mode=mode, loader=DevelopmentLoader(self.output))
         if self.options.get("installed_only"):
             return registry
         try:
@@ -204,10 +203,8 @@ class RunInfrastructure(RuntimeInfrastructure):
             records = [resolve_target(path) for path in sources]
             if len({record.id for record in records}) != len(records):
                 raise ValueError("development sources have duplicate plugin IDs")
-            merged = dict(registry.records)
             for record in records:
-                merged[record.id] = record
-            registry.registry = PluginRegistry(merged, catalog=registry.catalog)
+                registry.register_editable(record)
             # A selected source replaces the unavailable installed version as well.
             ids = {record.id for record in records}
             registry.diagnostics = [item for item in registry.diagnostics if item.name not in ids]

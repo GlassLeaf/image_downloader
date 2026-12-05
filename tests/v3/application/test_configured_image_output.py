@@ -58,7 +58,7 @@ def test_configured_original_quality_conflict_stops_before_plugins_and_network(t
             def unexpected(*args, **kwargs):
                 pytest.fail("invalid output settings must stop before plugins, network, events, and retries")
 
-            monkeypatch.setattr(service.registry, "resolve", unexpected)
+            monkeypatch.setattr(service.registry, "acquire_site", unexpected)
             monkeypatch.setattr(service.gateway, "execute", unexpected)
             monkeypatch.setattr(service.events, "emit", unexpected)
             if operation == "download":

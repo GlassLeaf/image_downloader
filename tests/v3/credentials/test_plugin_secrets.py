@@ -12,13 +12,13 @@ import httpx
 import pytest
 import yaml
 from pydantic import ValidationError
+from support.plugins import install_fixture
 from support.vault import MemoryKeys
 
 from image_downloader import AppConfig, DownloadRequest, RuntimeComposer, SecretNotFoundError
 from image_downloader.credentials import CredentialVault
 from image_downloader.credentials.keyring import MasterKeyStore
 from image_downloader.runtime import RuntimeSecrets
-from image_downloader.security import install_plugin
 from image_downloader.storage.cookies import CookieStore
 
 PREFIX = "IMAGE_DOWNLOADER_PLUGIN_"
@@ -87,7 +87,7 @@ UNIT_SECRETS = {
 
 def _compose(tmp_path, plugin_sources, unit, *, references=None):
     root = tmp_path / "plugins"
-    install_plugin(root, plugin_sources / unit)
+    install_fixture(root, plugin_sources / unit)
     plugin_id = "local.image-downloader." + unit
     if references is None:
         references = {name: ref for name, ref, _, _ in UNIT_SECRETS[unit]}
@@ -99,8 +99,10 @@ def _compose(tmp_path, plugin_sources, unit, *, references=None):
             "network": {"max_attempts": 1},
             "download": {"allow_empty_chapter_manifest": True},
             "security": {"plugin_verification": "strict"},
+            "site_plugins": {"order": [plugin_id]},
             "plugin_settings": {
                 plugin_id: {
+                    "selection": {"origins": [f"https://{UNIT_HOST[unit]}.example.test"]},
                     "auth_access": {
                         "sites": {
                             "gallery": {
@@ -109,7 +111,7 @@ def _compose(tmp_path, plugin_sources, unit, *, references=None):
                                 "secrets": references,
                             }
                         }
-                    }
+                    },
                 }
             },
         }
@@ -221,7 +223,7 @@ def test_documented_registrations_and_yaml_feed_signed_auth_samples(
     )
     config = tmp_path / "app.yaml"
     data = tmp_path / "data"
-    config.write_text("config_version: 2\n", encoding="utf-8")
+    config.write_text("config_version: 2\nsite_plugins:\n  order: []\n", encoding="utf-8")
     config.with_name("auth.yaml").write_text(yaml.safe_dump({"plugins": settings}), encoding="utf-8")
     values = {
         (

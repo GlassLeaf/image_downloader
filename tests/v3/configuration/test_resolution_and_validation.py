@@ -55,7 +55,9 @@ def test_output_name_format_defaults_match_model_bundled_config_and_template() -
 @pytest.mark.parametrize("token", ("%NUM%", "%TITLE%", "%SUBTITLE%"))
 def test_resolver_rejects_legacy_format_tokens(tmp_path: Path, field: str, token: str) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text(f"config_version: 2\noutput: {{{field}: '{token}'}}\n", encoding="utf-8")
+    main.write_text(
+        f"config_version: 2\nsite_plugins:\n  order: []\noutput: {{{field}: '{token}'}}\n", encoding="utf-8"
+    )
 
     with pytest.raises(ConfigurationError, match=rf"cannot contain {token}"):
         resolve_application_config(main, source="explicit")
@@ -63,7 +65,9 @@ def test_resolver_rejects_legacy_format_tokens(tmp_path: Path, field: str, token
 
 def test_resolver_records_effective_value_origin_in_layer_order(tmp_path: Path) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nnetwork: {request_concurrency: 4}\n", encoding="utf-8")
+    main.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 4}\n", encoding="utf-8"
+    )
     profile = tmp_path / "profiles" / "default" / "app.yaml"
     profile.parent.mkdir(parents=True)
     profile.write_text("network: {max_attempts: 5}\n", encoding="utf-8")
@@ -99,7 +103,7 @@ def test_explicit_package_baseline_is_not_merged_twice() -> None:
 
 def test_invalid_lower_layer_is_not_hidden_by_a_later_override(tmp_path: Path) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nnetwork: {max_attempts: -1}\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nnetwork: {max_attempts: -1}\n", encoding="utf-8")
     profile = tmp_path / "profiles" / "default" / "app.yaml"
     profile.parent.mkdir(parents=True)
     profile.write_text("network: {max_attempts: 3}\n", encoding="utf-8")
@@ -196,14 +200,14 @@ def test_legacy_layer_constraints_and_cleanup_write_failures_still_stop_resoluti
 
 def test_cleanup_atomic_replace_rejects_a_content_change_without_overwriting(tmp_path: Path) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nunknown: old\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nunknown: old\n", encoding="utf-8")
     expected = main.read_bytes()
-    main.write_text("config_version: 2\nunknown: newer\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nunknown: newer\n", encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match=r"configuration changed while normalizing"):
         normalization._atomic_replace(main, expected, b"{}\n")
 
-    assert main.read_text(encoding="utf-8") == "config_version: 2\nunknown: newer\n"
+    assert main.read_text(encoding="utf-8") == "config_version: 2\nsite_plugins:\n  order: []\nunknown: newer\n"
 
 
 @pytest.mark.parametrize(
@@ -226,7 +230,10 @@ def test_config_explain_includes_layers_effective_values_and_origins(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     main = tmp_path / "app.yaml"
-    original = "config_version: 2\nnetwork: {request_concurrency: 3}\noutput: {image_format: PNG}\n"
+    original = (
+        "config_version: 2\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 3}\n"
+        "output: {image_format: PNG}\n"
+    )
     main.write_text(original, encoding="utf-8")
     args = build_parser().parse_args(
         [
@@ -282,7 +289,7 @@ def test_config_path_is_read_only_and_reports_the_fixed_location(
 
 def test_state_changing_command_does_not_rewrite_user_layer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nnetwork: {max_attempts: 4}\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nnetwork: {max_attempts: 4}\n", encoding="utf-8")
     composed = False
 
     class Service:
@@ -326,7 +333,7 @@ def test_unknown_field_stops_state_changing_command_before_service_composition(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nunknown: remove\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nunknown: remove\n", encoding="utf-8")
     composed = False
 
     class Composer:
@@ -357,7 +364,7 @@ def test_legacy_image_format_survives_configuration_cleanup(tmp_path):
 
 def test_image_format_layer_precedence_and_null_reset(tmp_path):
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\noutput: {image_format: JPEG}\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\noutput: {image_format: JPEG}\n", encoding="utf-8")
     assert resolve_application_config(main).config.output.image_format == "JPEG"
     profile = tmp_path / "profiles" / "default" / "app.yaml"
     profile.parent.mkdir(parents=True)

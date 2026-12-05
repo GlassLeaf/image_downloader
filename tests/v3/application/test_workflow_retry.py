@@ -5,6 +5,7 @@ import threading
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -397,7 +398,7 @@ def test_retry_feed_uses_fresh_instances_after_cleanup(tmp_path):
 
         async with compose(tmp_path, gallery, network={"max_attempts": 1}) as service:
             record = service.registry.records["core.generic-html"]
-            service.registry.resolve = lambda *_args, **_kwargs: (record, Fresh())
+            service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, Fresh()))
             await transport(service, gallery)
             result = await service.workflow(WorkflowRequest(url=FEED, workflow_retry_delay=0))
             assert result.items[0].status == "success"

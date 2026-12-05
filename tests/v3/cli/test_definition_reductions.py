@@ -158,13 +158,15 @@ def test_renamed_json_option_controls_early_error_output(change_definitions, cap
 
 def test_narrowed_scope_and_changed_default_are_used(change_definitions, capsys):
     definitions = tuple(
-        replace(spec, commands=frozenset({"plugin trust"}), default=7) if spec.name == "selection-priority" else spec
+        replace(spec, commands=frozenset({"plugin trust"}), default="fixture-key")
+        if spec.name == "expected-key-id"
+        else spec
         for spec in options.OPTIONS
     )
     change_definitions(definitions)
     args = parser.build_parser().parse_args(["plugin", "trust", str(__file__)])
-    assert args.selection_priority == 7
-    assert dispatch.main(["plugin", "install", str(__file__), "--selection-priority=7", "--json"]) == 2
+    assert args.expected_key_id == "fixture-key"
+    assert dispatch.main(["plugin", "install", str(__file__), "--expected-key-id=fixture-key", "--json"]) == 2
     payload = json.loads(capsys.readouterr().out)["execution"]["error"]
     assert payload["details"]["kind"] == "option_scope"
 
@@ -203,7 +205,10 @@ def test_removed_or_renamed_configuration_choice_is_specific_and_does_not_rewrit
     reduced_config, tmp_path, field, old, json_mode, capsys
 ):
     path = tmp_path / "app.yaml"
-    content = f"config_version: 2\nmedia:\n  {field}: {old}\nnetwork:\n  headers: {{Authorization: private-secret}}\n"
+    content = (
+        f"config_version: 2\nsite_plugins:\n  order: []\nmedia:\n  {field}: {old}\n"
+        "network:\n  headers: {Authorization: private-secret}\n"
+    )
     path.write_text(content, encoding="utf-8")
     assert dispatch.main(["config", "explain", "--config", str(path), *(["--json"] if json_mode else [])]) == 2
     output = capsys.readouterr()
@@ -212,7 +217,7 @@ def test_removed_or_renamed_configuration_choice_is_specific_and_does_not_rewrit
         payload = json.loads(output.out)["execution"]["error"]
         assert payload["code"] == "configuration_error"
         assert payload["details"]["field"] == f"media.{field}"
-        assert payload["details"]["line"] == 3 and payload["details"]["source"] == "app:app.yaml"
+        assert payload["details"]["line"] == 5 and payload["details"]["source"] == "app:app.yaml"
     else:
         assert f"media.{field} must use a supported choice" in output.err
     assert path.read_text(encoding="utf-8") == content

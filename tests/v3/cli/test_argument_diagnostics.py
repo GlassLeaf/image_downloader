@@ -109,9 +109,9 @@ def test_unknown_commands_do_not_depend_on_argparse_choice_wording(
     "command,options",
     [
         (["plugin", "list"], ["--host", "example.test"]),
-        (["plugin", "list"], ["--selection-priority", "0"]),
+        (["plugin", "list"], ["--expected-key-id", "0"]),
         (["config", "path"], ["--fallback-generic", "auto"]),
-        (["state", "workflow", "history"], ["--selection-priority", "0"]),
+        (["state", "workflow", "history"], ["--expected-key-id", "0"]),
         (["state", "workflow", "list"], ["--limit", "20"]),
         (["download", URL], ["--inspection-data", "url"]),
         (["workflow", URL], ["--inspection-data", "url"]),
@@ -216,7 +216,7 @@ def test_absolute_http_url_is_required(command, operand, capsys, no_execution):
 def test_order_duplicates_empty_values_and_command_named_values(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
-    args = build_parser().parse_args(["plugin", "install", "--yes", str(source), "--selection-priority=0"])
+    args = build_parser().parse_args(["plugin", "install", "--yes", str(source), "--expected-key-id=0"])
     assert args.command_args == ["install", str(source)]
     assert validate_arguments(args).name == "plugin"
     args = build_parser().parse_args(["config", "profile", "--json", "init", "new_profile"])
@@ -307,7 +307,7 @@ def test_precedence_is_structure_then_scope_then_conflict_then_value(capsys, no_
 def test_configuration_diagnostics_are_specific_and_private(tmp_path, content, kind, fragment, json_mode, capsys):
     path = tmp_path / "app.yaml"
     if content is not None:
-        path.write_text("config_version: 2\n" + content, encoding="utf-8")
+        path.write_text("config_version: 2\nsite_plugins:\n  order: []\n" + content, encoding="utf-8")
     words = ["config", "explain", "--config", str(path)] + (["--json"] if json_mode else [])
     assert dispatch.main(words) == 2
     captured = capsys.readouterr()
@@ -401,7 +401,7 @@ def test_override_file_is_validated_once_and_namespace_can_be_reused(tmp_path, m
 @pytest.mark.parametrize("content", ["[]", "false", "private-value", "network: {headers: {private-value: []}}"])
 def test_nonmapping_and_dynamic_field_diagnostics_do_not_expose_values(tmp_path, content, capsys):
     path = tmp_path / "app.yaml"
-    path.write_text("config_version: 2\n" + content, encoding="utf-8")
+    path.write_text("config_version: 2\nsite_plugins:\n  order: []\n" + content, encoding="utf-8")
     assert dispatch.main(["config", "explain", "--config", str(path), "--json"]) == 2
     captured = capsys.readouterr()
     assert "private-value" not in captured.out + captured.err

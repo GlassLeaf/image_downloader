@@ -6,12 +6,13 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
+from support.plugins import install_fixture
 
 from image_downloader import Chapter, DownloadManifest, ImageArtifact, ImageResource, TransformContext
 from image_downloader.config import AppConfig
 from image_downloader.plugins.plugin_manifest import read_manifest
 from image_downloader.plugins.plugin_verification import verify_signed_plugin_source
-from image_downloader.security import PluginRuntime, install_plugin, safe_app_settings
+from image_downloader.security import PluginRuntime, safe_app_settings
 
 HISTORY_ID = "local.image-downloader.artifact-history-processor"
 RESIZE_ID = "local.image-downloader.resize-processor"
@@ -44,7 +45,7 @@ def test_processor_source_units_are_signed_strictly_loaded_and_transform_artifac
     for name in ("artifact-history-processor", "resize-processor"):
         source = (plugin_sources / name).resolve()
         verify_signed_plugin_source(read_manifest(source))
-        install_plugin(root, source)
+        install_fixture(root, source)
 
     config = AppConfig.model_validate(
         {
@@ -59,11 +60,11 @@ def test_processor_source_units_are_signed_strictly_loaded_and_transform_artifac
     )
     runtime = PluginRuntime(config, root, mode="strict")
     runtime.prepare()
-    runtime.validate_all()
+    runtime.doctor_validate()
 
     image = ImageResource("https://example.test/image.png", image_id="image-7")
     artifact = ImageArtifact(_png(400, 200), "image/png", image.url, image_id=image.image_id, history=("source",))
-    history_record, history = runtime.processor(HISTORY_ID) or (None, None)
+    history_record, history = __import__("asyncio").run(runtime.acquire_processor(HISTORY_ID)) or (None, None)
     assert history_record is not None and history is not None
     history_context = _context(config, history_record, image)
     history_context = TransformContext(
@@ -79,7 +80,7 @@ def test_processor_source_units_are_signed_strictly_loaded_and_transform_artifac
     assert labeled.history == ("source", "reviewed")
     assert artifact.history == ("source",)
 
-    resize_record, resize = runtime.processor(RESIZE_ID) or (None, None)
+    resize_record, resize = __import__("asyncio").run(runtime.acquire_processor(RESIZE_ID)) or (None, None)
     assert resize_record is not None and resize is not None
     resize_context = _context(config, resize_record, image)
     resize_context = TransformContext(

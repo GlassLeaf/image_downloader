@@ -12,12 +12,19 @@ import pytest
 import yaml
 from support.configuration import write_config
 from support.operations import build_site
-from support.plugins import make_minimal_plugin, make_plugin
+from support.plugins import (
+    install_fixture,
+    make_minimal_plugin,
+    make_plugin,
+    resolve_fixture,
+    routed_config,
+    trust_fixture,
+)
 
 import image_downloader.plugins.management as plugin_management
 from image_downloader import DownloadRequest
 from image_downloader.cli import EXIT_SUCCESS, build_parser, doctor
-from image_downloader.config import AppConfig, load_application_config, site_file_name
+from image_downloader.config import load_application_config, site_file_name
 from image_downloader.exceptions import ConfigurationError, PluginError
 from image_downloader.ports import ImageProcessor as ImageProcessorProtocol
 from image_downloader.ports import SitePlugin
@@ -29,7 +36,6 @@ from image_downloader.security import (
     PluginManifestVerifier,
     PluginRegistry,
     PluginRuntime,
-    PluginSelector,
     install_plugin,
     read_manifest,
     trust_plugin,
@@ -45,12 +51,12 @@ def test_idr_025_discovery_and_verification_modes_are_independent(tmp_path: Path
 
     assert [candidate.manifest.id for candidate in discovery.candidates] == ["com.example.gallery"]
     strict = PluginManifestVerifier(root, mode="strict").verify(discovery)
-    warn = PluginManifestVerifier(root, mode="warn").verify(discovery)
-    off = PluginManifestVerifier(root, mode="off").verify(discovery)
+    warn = PluginManifestVerifier(root, mode="bypass-catalog").verify(discovery)
+    off = PluginManifestVerifier(root, mode="bypass-all").verify(discovery)
     assert strict.records == ()
     assert any(not item.loaded and "catalog is unavailable" in item.detail for item in strict.diagnostics)
     assert [record.id for record in warn.records] == ["com.example.gallery"]
-    assert any(item.warning and item.name == "com.example.gallery" for item in warn.diagnostics)
+    assert not any(item.warning for item in warn.diagnostics)
     assert [record.id for record in off.records] == ["com.example.gallery"]
     assert not any(item.warning for item in off.diagnostics)
 
@@ -59,7 +65,7 @@ def test_idr_025_registry_is_a_read_only_record_snapshot(tmp_path: Path) -> None
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
     discovery = PluginDiscovery(root).discover()
-    verified = PluginManifestVerifier(root, mode="off").verify(discovery)
+    verified = PluginManifestVerifier(root, mode="bypass-all").verify(discovery)
     registry = PluginRegistry(verified.records, catalog=verified.catalog)
     record = registry.get("com.example.gallery")
 
@@ -74,16 +80,18 @@ def test_idr_025_loader_and_selector_preserve_priority_and_fallback(tmp_path: Pa
     root = (tmp_path / "plugins").resolve()
     make_plugin(root, priority=1)
     make_plugin(root, plugin_id="com.example.preferred", priority=10)
-    runtime = PluginRuntime(AppConfig(), root, mode="off")
+    runtime = PluginRuntime(
+        routed_config(ids=("com.example.preferred", "com.example.gallery")), root, mode="bypass-all"
+    )
     from image_downloader.plugins.builtin import GenericHtmlPlugin
 
     runtime.register_builtin(GenericHtmlPlugin)
     runtime.prepare()
 
     assert isinstance(runtime.loader, PluginClassLoader)
-    assert isinstance(runtime.selector, PluginSelector)
-    preferred, _ = runtime.resolve("https://example.test/item", fallback_enabled=True)
-    fallback, _ = runtime.resolve("https://unmatched.test/item", fallback_enabled=True)
+    assert runtime.plan_selection("https://example.test/", fallback_enabled=True).plugin_id == "com.example.preferred"
+    preferred, _ = resolve_fixture(runtime, "https://example.test/item", fallback_enabled=True)
+    fallback, _ = resolve_fixture(runtime, "https://unmatched.test/item", fallback_enabled=True)
     assert preferred.id == "com.example.preferred"
     assert fallback.id == "core.generic-html"
 
@@ -91,7 +99,7 @@ def test_idr_025_loader_and_selector_preserve_priority_and_fallback(tmp_path: Pa
 def test_explicit_plugin_selection_and_download_policy_are_scoped_to_the_selected_site(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
-    config = AppConfig.model_validate(
+    config = routed_config(
         {
             "plugin_settings": {
                 "com.example.gallery": {
@@ -101,33 +109,37 @@ def test_explicit_plugin_selection_and_download_policy_are_scoped_to_the_selecte
                     }
                 }
             }
-        }
+        },
+        origins=("https://example.test", "https://unmatched.test"),
     )
-    runtime = PluginRuntime(config, root, mode="off")
+    runtime = PluginRuntime(config, root, mode="bypass-all")
     runtime.prepare()
 
-    selected, _ = runtime.resolve(
+    selected, _ = resolve_fixture(
+        runtime,
         "https://example.test/item",
         fallback_enabled=False,
         plugin_id="com.example.gallery",
     )
     assert selected.id == "com.example.gallery"
-    assert runtime.selection_diagnostics == ({"id": "com.example.gallery", "matcher": "matches", "matched": True},)
+    assert runtime.selection_diagnostics[-1]["matched"] is True
     policy = runtime.effective_download_policy(selected, {"com.example.gallery": {"chapter_concurrency": 1}})
     assert policy.request_concurrency == 2
     assert policy.chapter_concurrency == 1
     assert policy.preserve_image_start_order is True
 
-    forced, _ = runtime.resolve(
+    forced, _ = resolve_fixture(
+        runtime,
         "https://unmatched.test/item",
         fallback_enabled=False,
         plugin_id="com.example.gallery",
         force_plugin=True,
     )
     assert forced.id == "com.example.gallery"
-    assert runtime.selection_diagnostics == ({"id": "com.example.gallery", "matcher": "forced", "matched": True},)
-    with pytest.raises(PluginError, match="requested plugin did not match"):
-        runtime.resolve(
+    assert runtime.selection_diagnostics[-1]["matcher"] == "forced"
+    with pytest.raises(PluginError, match="selected plugin did not match"):
+        resolve_fixture(
+            runtime,
             "https://unmatched.test/item",
             fallback_enabled=False,
             plugin_id="com.example.gallery",
@@ -142,7 +154,7 @@ def test_explicit_plugin_selection_and_download_policy_are_scoped_to_the_selecte
 def test_idr_040_049_plugin_records_are_immutable_runtime_descriptions(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
-    runtime = PluginRuntime(AppConfig(), root, mode="off")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-all")
     record = runtime.records["com.example.gallery"]
 
     assert not hasattr(record, "plugin_class")
@@ -155,8 +167,8 @@ def test_idr_040_049_plugin_records_are_immutable_runtime_descriptions(tmp_path:
 def test_idr_040_049_loader_caches_classes_and_isolates_runtime_namespaces(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
-    first = PluginRuntime(AppConfig(), root, mode="off")
-    second = PluginRuntime(AppConfig(), root, mode="off")
+    first = PluginRuntime(routed_config(), root, mode="bypass-all")
+    second = PluginRuntime(routed_config(), root, mode="bypass-all")
     first_record = first.records["com.example.gallery"]
     second_record = second.records["com.example.gallery"]
     entry = root / "site_plugins" / "gallery" / "entry.source"
@@ -184,7 +196,7 @@ def test_idr_040_049_loader_caches_classes_and_isolates_runtime_namespaces(tmp_p
 def test_idr_040_049_failed_import_rolls_back_all_new_module_entries(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root)
-    runtime = PluginRuntime(AppConfig(), root, mode="off")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-all")
     record = runtime.records["com.example.gallery"]
     (directory / "entry.source").write_text("raise RuntimeError('broken import')\n", encoding="utf-8")
     before = set(sys.modules)
@@ -201,15 +213,17 @@ def test_idr_040_049_failed_import_rolls_back_all_new_module_entries(tmp_path: P
 def test_idr_040_049_service_close_releases_its_plugin_modules(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
-    config = AppConfig.model_validate(
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
         }
     )
     service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=root).compose()
     record = service.registry.records["com.example.gallery"]
+    assert service.registry.module_namespace(record) is None
+    resolve_fixture(service.registry, "https://example.test/a", fallback_enabled=False)
     namespace = service.registry.module_namespace(record)
     assert namespace is not None and namespace in sys.modules
 
@@ -224,7 +238,7 @@ def test_typed_plugin_instance_boundaries_accept_only_the_declared_kind(tmp_path
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
     make_plugin(root, plugin_id="com.example.processor", kind="image_processor_plugin")
-    registry = PluginRuntime(AppConfig(), root, mode="off")
+    registry = PluginRuntime(routed_config(), root, mode="bypass-all")
     site_record = registry.records["com.example.gallery"]
     processor_record = registry.records["com.example.processor"]
 
@@ -248,7 +262,7 @@ def test_typed_plugin_instance_boundaries_reject_incomplete_contracts(tmp_path: 
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
     make_plugin(root, plugin_id="com.example.processor", kind="image_processor_plugin")
-    registry = PluginRuntime(AppConfig(), root, mode="off")
+    registry = PluginRuntime(routed_config(), root, mode="bypass-all")
     site_record = registry.records["com.example.gallery"]
     processor_record = registry.records["com.example.processor"]
     registry.loader.register_class(site_record, IncompleteSitePlugin)
@@ -262,7 +276,9 @@ def test_typed_plugin_instance_boundaries_reject_incomplete_contracts(tmp_path: 
 
 def test_config_tree_profile_is_fixed_and_psl_layers(tmp_path: Path) -> None:
     (tmp_path / "app.yaml").write_text(
-        "config_version: 2\nprofile: {default: alpha}\nnetwork: {request_timeout_seconds: 1}\n", encoding="utf-8"
+        "config_version: 2\nsite_plugins:\n  order: []\nprofile: {default: alpha}\n"
+        "network: {request_timeout_seconds: 1}\n",
+        encoding="utf-8",
     )
     for relative, timeout in (
         ("profiles/alpha/app.yaml", 2),
@@ -292,8 +308,8 @@ def test_config_tree_profile_is_fixed_and_psl_layers(tmp_path: Path) -> None:
 def test_signed_directory_plugin_is_pinned_and_merges_private_config(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root)
-    trust_plugin(root, directory.resolve())
-    config = AppConfig.model_validate(
+    trust_fixture(root, directory.resolve())
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
@@ -306,7 +322,7 @@ def test_signed_directory_plugin_is_pinned_and_merges_private_config(tmp_path: P
 
     registry.register_builtin(GenericHtmlPlugin)
     registry.prepare()
-    record, _ = registry.resolve("https://example.test/a", fallback_enabled=False)
+    record, _ = resolve_fixture(registry, "https://example.test/a", fallback_enabled=False)
     module_namespace = registry.module_namespace(record)
     assert module_namespace is not None
     assert module_namespace.startswith("_image_downloader_plugins.com_example_gallery_")
@@ -315,10 +331,12 @@ def test_signed_directory_plugin_is_pinned_and_merges_private_config(tmp_path: P
 
     service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=root).compose()
     try:
-        operation = build_site(
-            service,
-            "https://example.test/a",
-            {"com.example.gallery": {"inline": 1}},
+        operation = asyncio.run(
+            build_site(
+                service,
+                "https://example.test/a",
+                {"com.example.gallery": {"inline": 1}},
+            )
         )
         selected, context = operation.record, operation.context
         assert service._operations.python_log_namespaces(selected, include_processors=True) == (
@@ -329,16 +347,14 @@ def test_signed_directory_plugin_is_pinned_and_merges_private_config(tmp_path: P
         with pytest.raises(TypeError):
             context.manifest["id"] = "changed"  # type: ignore[index]
     finally:
-        import asyncio
-
         asyncio.run(service.close())
 
 
 def test_configured_match_can_enable_an_alternate_host_and_reports_selection(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root, configured_match=True)
-    trust_plugin(root, directory)
-    config = AppConfig.model_validate(
+    trust_fixture(root, directory)
+    config = routed_config(
         {
             "plugin_settings": {"com.example.gallery": {"config": {"alternate_host": "alternate.test"}}},
             "security": {"plugin_verification": "strict"},
@@ -349,16 +365,16 @@ def test_configured_match_can_enable_an_alternate_host_and_reports_selection(tmp
 
     registry.register_builtin(GenericHtmlPlugin)
     registry.prepare()
-    record, _ = registry.resolve("https://alternate.test/item", fallback_enabled=False)
+    record, _ = resolve_fixture(registry, "https://alternate.test/item", fallback_enabled=False)
 
     assert record.id == "com.example.gallery"
-    assert registry.selection_diagnostics == ({"id": "com.example.gallery", "matcher": "matches", "matched": True},)
+    assert registry.selection_diagnostics[-1]["matched"] is True
 
 
 def test_doctor_uses_configured_matching_for_a_bare_host(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root, configured_match=True)
-    trust_plugin(root, directory)
+    trust_fixture(root, directory)
     config = tmp_path / "app.yaml"
     write_config(
         config,
@@ -378,23 +394,32 @@ def test_doctor_uses_configured_matching_for_a_bare_host(tmp_path: Path, capsys:
             + "\n"
         ),
     )
+    data = yaml.safe_load(config.read_text())
+    data["site_plugins"] = {"order": ["com.example.gallery"]}
+    config.write_text(yaml.safe_dump(data))
+    private = config.parent / "plugin-settings/com.example.gallery.yaml"
+    data = yaml.safe_load(private.read_text())
+    data["selection"] = {"origins": ["https://alternate.test"]}
+    private.write_text(yaml.safe_dump(data))
     args = build_parser().parse_args(["doctor", "--config", str(config), "--host", "alternate.test", "--json"])
 
     assert asyncio.run(doctor(args)) == EXIT_SUCCESS
     report = json.loads(capsys.readouterr().out)["execution"]["result"]
-    assert report["configuration"]["selection"] == [
-        {"id": "com.example.gallery", "matcher": "matches", "matched": True}
-    ]
+    selected = report["configuration"]["selection"][-1]
+    assert selected["id"] == "com.example.gallery"
+    assert selected["matches"] == "not-executed"
 
 
-def test_equal_match_and_catalog_priorities_remain_an_error(tmp_path: Path) -> None:
+def test_equal_legacy_priorities_use_the_explicit_user_order(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     first = make_plugin(root)
     second = make_plugin(root, plugin_id="com.example.second")
-    trust_plugin(root, first)
-    trust_plugin(root, second)
+    trust_fixture(root, first)
+    trust_fixture(root, second)
     registry = PluginRuntime(
-        AppConfig.model_validate({"security": {"plugin_verification": "strict"}}),
+        routed_config(
+            {"security": {"plugin_verification": "strict"}}, ids=("com.example.second", "com.example.gallery")
+        ),
         root,
         mode="strict",
     )
@@ -402,34 +427,34 @@ def test_equal_match_and_catalog_priorities_remain_an_error(tmp_path: Path) -> N
 
     registry.register_builtin(GenericHtmlPlugin)
     registry.prepare()
-    with pytest.raises(PluginError, match="priority conflict"):
-        registry.resolve("https://example.test/item", fallback_enabled=False)
+    selected, _ = resolve_fixture(registry, "https://example.test/item", fallback_enabled=False)
+    assert selected.id == "com.example.second"
 
 
 def test_runtime_override_for_a_non_winner_is_rejected_after_selection(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     first = make_plugin(root)
     second = make_plugin(root, plugin_id="com.example.second", configured_match=True)
-    trust_plugin(root, first)
-    trust_plugin(root, second)
-    config = AppConfig.model_validate({"security": {"plugin_verification": "strict"}})
+    trust_fixture(root, first)
+    trust_fixture(root, second)
+    config = routed_config({"security": {"plugin_verification": "strict"}})
     registry = PluginRuntime(config, root, mode="strict")
     from image_downloader.plugins.builtin import GenericHtmlPlugin
 
     registry.register_builtin(GenericHtmlPlugin)
     registry.prepare()
     overrides = {"com.example.second": {"alternate_host": "other.test"}}
-    winner, _ = registry.resolve("https://example.test/item", fallback_enabled=False, overrides=overrides)
-    assert winner.id == "com.example.gallery"
     with pytest.raises(ConfigurationError, match="unselected plugin"):
-        registry.validate_operation_overrides(winner, overrides)
+        resolve_fixture(registry, "https://example.test/item", fallback_enabled=False, overrides=overrides)
+    winner, _ = resolve_fixture(registry, "https://example.test/item", fallback_enabled=False)
+    assert winner.id == "com.example.gallery"
 
 
 def test_isolated_output_uses_canonical_host_then_plugin_id(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root)
-    trust_plugin(root, directory)
-    config = AppConfig.model_validate(
+    trust_fixture(root, directory)
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
@@ -462,7 +487,7 @@ def test_isolated_output_uses_canonical_host_then_plugin_id(tmp_path: Path) -> N
 
 def test_explicit_nondefault_profile_requires_an_overlay(tmp_path: Path) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nprofile: {default: default}\n", encoding="utf-8")
+    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nprofile: {default: default}\n", encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match="configuration file not found"):
         load_application_config(main, profile="work")
@@ -471,15 +496,17 @@ def test_explicit_nondefault_profile_requires_an_overlay(tmp_path: Path) -> None
 def test_strict_untrusted_and_fallback_selection(tmp_path: Path) -> None:
     root = (tmp_path / "plugins").resolve()
     make_plugin(root)
-    config = AppConfig.model_validate({"security": {"plugin_verification": "strict"}})
+    config = routed_config({"security": {"plugin_verification": "strict"}})
     registry = PluginRuntime(config, root, mode="strict")
     from image_downloader.plugins.builtin import GenericHtmlPlugin
 
     registry.register_builtin(GenericHtmlPlugin)
     registry.prepare()
-    assert any(not item.loaded for item in registry.diagnostics)
+    assert not any(not item.loaded for item in registry.diagnostics)
+    with pytest.raises(PluginError, match="catalog is unavailable"):
+        resolve_fixture(registry, "https://example.test/a", fallback_enabled=True)
     with pytest.raises(PluginError, match="fallback is disabled"):
-        registry.resolve("https://unmatched.test/a", fallback_enabled=False)
+        resolve_fixture(registry, "https://unmatched.test/a", fallback_enabled=False)
 
 
 def test_manifest_rejects_unknown_fields_and_descriptor_is_not_api(tmp_path: Path) -> None:
@@ -498,7 +525,7 @@ def test_manifest_rejects_unknown_fields_and_descriptor_is_not_api(tmp_path: Pat
 def test_install_stages_then_creates_catalog_and_target(tmp_path: Path) -> None:
     source = make_plugin((tmp_path / "source").resolve())
     root = (tmp_path / "installed" / "plugins").resolve()
-    entry = install_plugin(root, source.resolve())
+    entry = install_fixture(root, source.resolve())
     assert entry.id == "com.example.gallery"
     assert (root / "site_plugins" / source.name / "manifest.json").is_file()
     assert PluginCatalog.load(root / "catalog.json").find(entry.id) == entry
@@ -511,7 +538,7 @@ def test_bypass_all_loads_a_minimal_unsigned_manifest(tmp_path: Path) -> None:
     with pytest.raises(PluginError, match="wrapper"):
         read_manifest(root / "site_plugins" / "minimal")
 
-    runtime = PluginRuntime(AppConfig(), root, mode="bypass-all")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-all")
     try:
         record = runtime.records["com.example.minimal"]
         assert record.manifest.value["match_priority"] == 0
@@ -525,7 +552,7 @@ def test_bypass_catalog_keeps_signature_and_tree_requirements(tmp_path: Path) ->
     signed = make_plugin(root)
     make_minimal_plugin(root)
 
-    runtime = PluginRuntime(AppConfig(), root, mode="bypass-catalog")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-catalog")
     try:
         assert signed.name
         assert "com.example.gallery" in runtime.records
@@ -537,47 +564,53 @@ def test_bypass_catalog_keeps_signature_and_tree_requirements(tmp_path: Path) ->
 def test_bypass_signature_requires_content_pinned_catalog_entry(tmp_path: Path) -> None:
     source = make_minimal_plugin((tmp_path / "source").resolve())
     root = (tmp_path / "plugins").resolve()
-    entry = install_plugin(root, source, mode="bypass-signature")
+    install_plugin(root, source, allow_unsigned=True)
+    installed_unit = root / "site_plugins" / source.name
+    from image_downloader.security import plugin_content_digest
+
+    entry = trust_plugin(root, installed_unit, content_digest=plugin_content_digest(installed_unit))
 
     assert entry.content_pinned
-    runtime = PluginRuntime(AppConfig(), root, mode="bypass-signature")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-signature")
     try:
+        runtime.doctor_validate()
         assert "com.example.minimal" in runtime.records
     finally:
         runtime.close()
 
     installed = root / "site_plugins" / source.name / "entry.source"
     installed.write_text("tampered", encoding="utf-8")
-    runtime = PluginRuntime(AppConfig(), root, mode="bypass-signature")
+    runtime = PluginRuntime(routed_config(), root, mode="bypass-signature")
     try:
+        runtime.doctor_validate()
         assert "com.example.minimal" not in runtime.records
         assert any("catalog pin" in item.detail for item in runtime.diagnostics)
     finally:
         runtime.close()
 
 
-def test_uninstall_removes_installed_directory_and_catalog_entry(tmp_path: Path) -> None:
+def test_uninstall_removes_files_and_preserves_catalog_history(tmp_path: Path) -> None:
     source = make_plugin((tmp_path / "source").resolve())
     root = (tmp_path / "plugins").resolve()
-    install_plugin(root, source)
+    install_fixture(root, source)
 
     result = uninstall_plugin(root, "com.example.gallery")
 
     assert result.as_json() == {
         "id": "com.example.gallery",
         "removed_directory": True,
-        "removed_catalog_entry": True,
+        "removed_catalog_entry": False,
     }
     assert not (root / "site_plugins" / source.name).exists()
-    assert PluginCatalog.load(root / "catalog.json").find("com.example.gallery") is None
+    assert PluginCatalog.load(root / "catalog.json").find("com.example.gallery") is not None
 
 
 def test_uninstall_cleans_up_a_stale_catalog_entry(tmp_path: Path) -> None:
     source = make_plugin((tmp_path / "source").resolve())
     root = (tmp_path / "plugins").resolve()
-    trust_plugin(root, source)
+    trust_fixture(root, source)
 
-    result = uninstall_plugin(root, "com.example.gallery")
+    result = uninstall_plugin(root, "com.example.gallery", forget_trust=True)
 
     assert not result.removed_directory
     assert result.removed_catalog_entry
@@ -589,14 +622,14 @@ def test_uninstall_restores_directory_when_catalog_commit_fails(
 ) -> None:
     source = make_plugin((tmp_path / "source").resolve())
     root = (tmp_path / "plugins").resolve()
-    install_plugin(root, source)
+    install_fixture(root, source)
 
     def fail_catalog(*_args: object, **_kwargs: object) -> None:
         raise OSError("catalog unavailable")
 
     monkeypatch.setattr(plugin_management, "_write_catalog_unlocked", fail_catalog)
     with pytest.raises(OSError, match="catalog unavailable"):
-        uninstall_plugin(root, "com.example.gallery")
+        uninstall_plugin(root, "com.example.gallery", forget_trust=True)
 
     assert (root / "site_plugins" / source.name).exists()
 
@@ -613,9 +646,9 @@ def test_trust_and_install_share_signed_source_validation(tmp_path: Path, operat
 
     with pytest.raises(PluginError, match="plugin signature is invalid"):
         if operation == "trust":
-            trust_plugin(root, source)
+            trust_fixture(root, source)
         else:
-            install_plugin(root, source)
+            install_fixture(root, source)
 
 
 @pytest.mark.parametrize("operation", ("trust", "install"))
@@ -626,9 +659,9 @@ def test_trust_and_install_share_file_tree_validation(tmp_path: Path, operation:
 
     with pytest.raises(PluginError, match="plugin file tree hash does not match"):
         if operation == "trust":
-            trust_plugin(root, source)
+            trust_fixture(root, source)
         else:
-            install_plugin(root, source)
+            install_fixture(root, source)
 
 
 @pytest.mark.parametrize("operation", ("trust", "install"))
@@ -638,15 +671,15 @@ def test_trust_and_install_share_catalog_transition_policy(tmp_path: Path, opera
     root = (tmp_path / "plugins").resolve()
 
     if operation == "trust":
-        trust_plugin(root, first)
+        trust_fixture(root, first)
     else:
-        install_plugin(root, first)
+        install_fixture(root, first)
 
     with pytest.raises(ConfigurationError, match="content cannot change without a version change"):
         if operation == "trust":
-            trust_plugin(root, second)
+            trust_fixture(root, second)
         else:
-            install_plugin(root, second)
+            install_fixture(root, second)
 
 
 def test_install_updates_existing_plugin_id_when_source_directory_name_changes(tmp_path: Path) -> None:
@@ -655,8 +688,8 @@ def test_install_updates_existing_plugin_id_when_source_directory_name_changes(t
     shutil.copytree(source, renamed_source)
     root = (tmp_path / "installed" / "plugins").resolve()
 
-    install_plugin(root, source.resolve())
-    install_plugin(root, renamed_source)
+    install_fixture(root, source.resolve())
+    install_fixture(root, renamed_source)
 
     installed = [
         path for path in (root / "site_plugins").iterdir() if path.is_dir() and path.name != ".id-install-transactions"
@@ -676,7 +709,7 @@ def test_install_rolls_back_new_target_when_catalog_commit_fails(
 
     monkeypatch.setattr(plugin_management, "_write_catalog_unlocked", fail_catalog)
     with pytest.raises(OSError, match="catalog unavailable"):
-        install_plugin(root, source.resolve())
+        install_fixture(root, source.resolve())
     assert not (root / "site_plugins" / source.name).exists()
 
 
@@ -708,7 +741,7 @@ def test_doctor_reports_runtime_and_plugin_provenance(tmp_path: Path, capsys: py
     write_config(config, yaml.safe_load(config_content))
     root = (tmp_path / "plugins").resolve()
     directory = make_plugin(root)
-    trust_plugin(root, directory.resolve())
+    trust_fixture(root, directory.resolve())
     args = build_parser().parse_args(["doctor", "--config", str(config), "--plugin-root", str(root), "--json"])
 
     assert asyncio.run(doctor(args)) == EXIT_SUCCESS
@@ -728,7 +761,7 @@ def test_doctor_reports_runtime_and_plugin_provenance(tmp_path: Path, capsys: py
     plugin = next(item for item in report["loaded_plugins"] if item["id"] == "com.example.gallery")
     assert plugin["publisher"] == "com.example"
     assert plugin["version"] == "1.0"
-    assert plugin["verification"] == "trusted"
+    assert plugin["verification"] == "verified"
     assert plugin["effective_config"]["mode"] == "test"
     assert any(item["id"] == "core.generic-html" for item in report["loaded_plugins"])
 
@@ -765,8 +798,8 @@ def test_selected_dynamic_plugin_logging_is_captured_during_run(tmp_path: Path) 
     async def scenario() -> None:
         root = (tmp_path / "plugins").resolve()
         directory = make_plugin(root, runnable=True)
-        trust_plugin(root, directory)
-        config = AppConfig.model_validate(
+        trust_fixture(root, directory)
+        config = routed_config(
             {
                 "storage": {"data_root": str((tmp_path / "data").resolve())},
                 "plugins": {"root": str(root)},
@@ -792,9 +825,9 @@ def test_download_log_capture_includes_enabled_processor_namespace(tmp_path: Pat
     root = (tmp_path / "plugins").resolve()
     site_directory = make_plugin(root)
     processor_directory = make_plugin(root, plugin_id="com.example.resize", kind="image_processor_plugin")
-    trust_plugin(root, site_directory)
-    trust_plugin(root, processor_directory)
-    config = AppConfig.model_validate(
+    trust_fixture(root, site_directory)
+    trust_fixture(root, processor_directory)
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
@@ -804,12 +837,12 @@ def test_download_log_capture_includes_enabled_processor_namespace(tmp_path: Pat
     )
     service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=root).compose()
     try:
-        selected = build_site(service, "https://example.test/a").record
+        selected = asyncio.run(build_site(service, "https://example.test/a")).record
         namespaces = service._operations.python_log_namespaces(selected, include_processors=True)
         processor = service.registry.records["com.example.resize"]
         assert namespaces == (
             service.registry.module_namespace(selected),
-            service.registry.module_namespace(processor),
+            service.registry.planned_module_namespace(processor),
         )
         assert service._operations.python_log_namespaces(selected, include_processors=False) == (
             service.registry.module_namespace(selected),

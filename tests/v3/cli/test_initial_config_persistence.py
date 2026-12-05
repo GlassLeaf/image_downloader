@@ -29,7 +29,7 @@ def _config(tmp_path: Path) -> AppConfig:
 
 
 def _snapshot() -> dict[str, object]:
-    return {"config_version": 2}
+    return {"config_version": 2, "site_plugins": {"order": []}}
 
 
 def test_persist_initial_user_config_writes_sparse_v2_template(
@@ -274,9 +274,10 @@ def test_plugin_mutations_create_initial_user_configuration(
         manifest = SimpleNamespace(
             id=entry.id,
             kind="site_plugin",
+            key_id="key",
             value={"key_id": "key", "publisher": "publisher", "version": entry.version, "file_tree_sha256": "tree"},
         )
-        monkeypatch.setattr(cli_plugin, "read_manifest", lambda _path: manifest)
+        monkeypatch.setattr(cli_plugin, "read_manifest", lambda _path, **kwargs: manifest)
         words = ["plugin", command, str((tmp_path / "source").resolve()), "--yes"]
     elif command == "revoke":
         words = ["plugin", "revoke", entry.id, "--yes"]

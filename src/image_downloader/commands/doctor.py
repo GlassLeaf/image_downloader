@@ -89,8 +89,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
         if selection_url:
             fallback_override = _fallback(args)
             fallback_enabled = config.fallback.generic_html.enabled if fallback_override is None else fallback_override
-            selected, _ = registry.resolve(selection_url, fallback_enabled=fallback_enabled, overrides=overrides)
-            registry.validate_operation_overrides(selected, overrides)
+            registry.plan_selection(selection_url, fallback_enabled=fallback_enabled)
         connections = _doctor_host_connections(registry, overrides)
         diagnostics = registry.diagnostics
         healthy = not any(not item.loaded and not item.warning for item in diagnostics)
@@ -98,6 +97,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
         version = _application_version()
         payload = {
             "healthy": healthy,
+            "plugin_code_executed": False,
             "application": {
                 "version": version,
                 "root_directory": str(library_root.parent),
@@ -111,6 +111,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
                 config.security.plugin_verification,
                 args.plugin_verification_override,
             ),
+            "verification_policy": registry.verification_policy(),
             "configuration": {
                 "config_file": str(resolved.main_config_path) if resolved.main_config_path is not None else None,
                 "source": resolved.source,

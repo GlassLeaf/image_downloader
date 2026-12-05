@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from support.plugins import make_plugin
+from support.plugins import make_plugin, resolve_fixture, routed_config
 
 import image_downloader
 from image_downloader.config import AppConfig
@@ -20,7 +20,7 @@ PLUGIN_ID = "com.example.matching"
 def _runtime(tmp_path: Path, plugin: type, config: AppConfig | None = None) -> PluginRuntime:
     root = tmp_path / "plugins"
     make_plugin(root, plugin_id=PLUGIN_ID)
-    runtime = PluginRuntime(config or AppConfig(), root, mode="bypass-all")
+    runtime = PluginRuntime(config or routed_config(ids=(PLUGIN_ID,)), root, mode="bypass-all")
     runtime.register_builtin(GenericHtmlPlugin)
     runtime.loader.register_class(runtime.records[PLUGIN_ID], plugin)
     return runtime
@@ -45,19 +45,25 @@ def test_matching_receives_merged_immutable_settings_and_can_use_app_settings(tm
                 app_settings["download"]["image_concurrency_per_chapter"] = 1
             return config["marker"] == "override" and app_settings["download"]["image_concurrency_per_chapter"] == 3
 
-    config = AppConfig.model_validate({
-        "plugin_settings": {PLUGIN_ID: {"config": {"marker": "user", "nested": {"two": 2}}}},
-        "network": {"headers": {"Authorization": "private"}, "proxy": "http://proxy.test"},
-        "download": {"image_concurrency_per_chapter": 3},
-    })
+    config = routed_config(
+        {
+            "plugin_settings": {PLUGIN_ID: {"config": {"marker": "user", "nested": {"two": 2}}}},
+            "network": {"headers": {"Authorization": "private"}, "proxy": "http://proxy.test"},
+            "download": {"image_concurrency_per_chapter": 3},
+        },
+        ids=(PLUGIN_ID,),
+    )
     runtime = _runtime(tmp_path, Plugin, config)
     try:
-        selected, _ = runtime.resolve(
-            "https://example.test/", fallback_enabled=False, overrides={PLUGIN_ID: {"marker": "override"}},
+        selected, _ = resolve_fixture(
+            runtime,
+            "https://example.test/",
+            fallback_enabled=False,
+            overrides={PLUGIN_ID: {"marker": "override"}},
         )
         assert selected.id == PLUGIN_ID
         assert len(received) == 1
-        assert runtime.selection_diagnostics == ({"id": PLUGIN_ID, "matcher": "matches", "matched": True},)
+        assert runtime.selection_diagnostics[-1]["matched"] is True
     finally:
         runtime.close()
 
@@ -79,17 +85,20 @@ class _ConfiguredOnly:
         raise AssertionError("removed hook must not execute")
 
 
-@pytest.mark.parametrize("plugin", [
-    type("Legacy", (GenericHtmlPlugin,), {"matches": _legacy}),
-    type("Async", (GenericHtmlPlugin,), {"matches": _async_matches}),
-    type("KeywordOnly", (GenericHtmlPlugin,), {"matches": _keyword_only}),
-    _ConfiguredOnly,
-])
+@pytest.mark.parametrize(
+    "plugin",
+    [
+        type("Legacy", (GenericHtmlPlugin,), {"matches": _legacy}),
+        type("Async", (GenericHtmlPlugin,), {"matches": _async_matches}),
+        type("KeywordOnly", (GenericHtmlPlugin,), {"matches": _keyword_only}),
+        _ConfiguredOnly,
+    ],
+)
 def test_loader_rejects_old_or_async_matching_before_execution(tmp_path: Path, plugin: type) -> None:
     runtime = _runtime(tmp_path, plugin)
     try:
         with pytest.raises(PluginError, match=r"matches.*\(url, config, app_settings\)"):
-            runtime.resolve("https://example.test/", fallback_enabled=True)
+            resolve_fixture(runtime, "https://example.test/", fallback_enabled=True)
     finally:
         runtime.close()
 
@@ -116,7 +125,10 @@ def test_matching_requires_a_bool_result(result: object) -> None:
 
     with pytest.raises(PluginError, match="must return bool"):
         PluginInvoker(PLUGIN_ID).matches(
-            cast(SitePlugin, Broken()), "https://example.test/", config={}, app_settings={},
+            cast(SitePlugin, Broken()),
+            "https://example.test/",
+            config={},
+            app_settings={},
         )
 
 
@@ -132,7 +144,10 @@ def test_matching_closes_an_accidentally_returned_coroutine() -> None:
 
     with pytest.raises(PluginError, match="must return bool"):
         PluginInvoker(PLUGIN_ID).matches(
-            cast(SitePlugin, Broken()), "https://example.test/", config={}, app_settings={},
+            cast(SitePlugin, Broken()),
+            "https://example.test/",
+            config={},
+            app_settings={},
         )
     assert value.cr_frame is None
 
@@ -153,15 +168,20 @@ def test_selection_only_validates_the_winner_and_preserves_false_fallback(tmp_pa
 
     runtime = _runtime(tmp_path, Plugin)
     try:
-        selected, _ = runtime.resolve("https://example.test/", fallback_enabled=True)
-        assert selected.id == "core.generic-html"
-        assert calls == ["matches"]
-        calls.clear()
         with pytest.raises(PluginError, match="hook=validate_config"):
-            runtime.resolve(
-                "https://example.test/", fallback_enabled=True, overrides={PLUGIN_ID: {"hosts": ["example.test"]}},
+            resolve_fixture(
+                runtime,
+                "https://example.test/",
+                fallback_enabled=True,
+                overrides={PLUGIN_ID: {"hosts": ["example.test"]}},
             )
-        assert calls == ["matches", "validate"]
+        assert calls == ["validate"]
+        calls.clear()
+        with pytest.raises(PluginError, match="no fallback"):
+            resolve_fixture(
+                runtime, "https://example.test/", fallback_enabled=True, overrides={PLUGIN_ID: {"required": True}}
+            )
+        assert calls == ["validate", "matches"]
     finally:
         runtime.close()
 

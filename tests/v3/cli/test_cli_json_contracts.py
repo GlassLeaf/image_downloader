@@ -118,6 +118,12 @@ def test_plugin_list_applies_ephemeral_verification_override_only_to_diagnostics
     class Runtime:
         diagnostics = ()
 
+        def doctor_validate(self):
+            pass
+
+        def verification_policy(self):
+            return {"mode": observed[-1]}
+
         def close(self):
             pass
 

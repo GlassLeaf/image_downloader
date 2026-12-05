@@ -94,7 +94,21 @@ OPTION_HELP = {
     ),
     "plugin-download-policy-file": ("Plugins", "Read an absolute JSON file with plugin_id and download_policy.", ""),
     "fallback-generic": ("Plugins", "Control generic HTML fallback; auto preserves the configured setting.", ""),
-    "selection-priority": ("Plugins", "Set plugin selection priority as an integer during registration.", ""),
+    "expected-key-id": (
+        "Plugins",
+        "Expected SHA-256 signing-key fingerprint obtained from a trusted source.",
+        "Use an existing approved key",
+    ),
+    "allow-key-change": ("Plugins", "Approve a key change together with --expected-key-id.", ""),
+    "allow-downgrade": ("Plugins", "Approve a downgrade while preserving the highest approved version.", ""),
+    "restore-trust": ("Plugins", "Explicitly restore approval for a revoked plugin ID.", ""),
+    "allow-unsigned": ("Plugins", "Install files without granting or restoring catalog approval.", ""),
+    "content-digest": (
+        "Plugins",
+        "Approve this exact content digest for bypass-signature mode only.",
+        "Verify signature",
+    ),
+    "forget-trust": ("Plugins", "Explicitly remove trust, revocation, and version history when uninstalling.", ""),
     "inspect-only": (
         "Operation mode",
         "Inspect the manifest and image requests instead of downloading; alias of inspect.",

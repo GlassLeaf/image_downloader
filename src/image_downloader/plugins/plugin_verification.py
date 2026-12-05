@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from .._diagnostic import classified
 from ..exceptions import PluginError
 from .plugin_catalog import PluginCatalog
-from .plugin_files import _is_link, _require_regular, _sha256, canonical_jcs
-from .plugin_manifest import CatalogEntry, PluginManifest, PluginVerificationMode
+from .plugin_files import _is_link, _require_regular, _sha256
+from .plugin_manifest import CatalogEntry, PluginManifest, PluginVerificationMode, read_manifest
 
 
 def collect_plugin_file_tree(directory: Path) -> dict[str, str]:
@@ -75,7 +75,7 @@ def _verified_plugin_tree(manifest: PluginManifest) -> dict[str, str]:
             phase="plugin_verification",
         )
     expected = {str(key): str(value) for key, value in declared_tree.items()}
-    if actual != expected or _sha256(canonical_jcs(actual)) != declared_digest:
+    if actual != expected or _sha256(manifest.canonical(actual)) != declared_digest:
         raise classified(
             PluginError("plugin file tree hash does not match"),
             "core_plugin_file_tree_hash_does_not_match_362fbba0",
@@ -87,7 +87,8 @@ def _verified_plugin_tree(manifest: PluginManifest) -> dict[str, str]:
 
 def plugin_content_digest(directory: Path) -> str:
     """Return the canonical digest of every regular plugin file."""
-    return _sha256(canonical_jcs(collect_plugin_file_tree(directory)))
+    manifest = read_manifest(directory, mode="bypass-signature")
+    return _sha256(manifest.canonical(collect_plugin_file_tree(directory)))
 
 
 def verify_plugin_signature(manifest: PluginManifest, *, public_key: str | None = None) -> None:
@@ -95,12 +96,12 @@ def verify_plugin_signature(manifest: PluginManifest, *, public_key: str | None 
     try:
         if manifest.signature is None:
             raise classified(ValueError("signature missing"), "core_constraint_9cc5adc21818", phase="plugins")
-        key = public_key or manifest.value.get("public_key")
+        key = public_key or manifest.public_key
         if not isinstance(key, str):
             raise classified(ValueError("public key missing"), "core_constraint_2800f062bc5f", phase="plugins")
         public = base64.b64decode(key, validate=True)
         Ed25519PublicKey.from_public_bytes(public).verify(
-            base64.b64decode(manifest.signature, validate=True), canonical_jcs(manifest.value)
+            base64.b64decode(manifest.signature, validate=True), manifest.signing_bytes()
         )
     except (TypeError, ValueError, InvalidSignature) as exc:
         raise classified(
@@ -123,8 +124,11 @@ def _legacy_catalog_pin_matches(manifest: PluginManifest, entry: CatalogEntry) -
         and entry.kind == manifest.kind
         and entry.publisher == manifest.value.get("publisher")
         and entry.version == manifest.value.get("version")
-        and entry.public_key == manifest.value.get("public_key")
-        and entry.key_id == manifest.value.get("key_id")
+        and entry.public_key == manifest.public_key
+        and entry.key_id == manifest.key_id
+        and entry.signature_algorithm == "ed25519"
+        and entry.manifest_format == manifest.signature_format
+        and entry.canonicalization == manifest.canonicalization
         and entry.manifest_digest == manifest.digest
         and entry.file_tree_sha256 == manifest.value.get("file_tree_sha256")
     )
@@ -148,14 +152,22 @@ def _verify_manifest_with_tree(
     mode: PluginVerificationMode,
 ) -> tuple[CatalogEntry | None, dict[str, str] | None]:
     """Keep the very same tree used to accept a signature or content pin."""
-    if mode in {"off", "bypass-all"}:
+    if mode == "bypass-all":
+        collect_plugin_file_tree(manifest.directory)
         return None, None
+    if mode not in {"strict", "bypass-catalog", "bypass-signature"}:
+        raise classified(
+            PluginError("unsupported plugin verification mode"), "plugin_policy_ec4402d52663", {}, phase="plugin_policy"
+        )
+    entry = catalog.find(manifest.id) if catalog is not None else None
+    if entry is not None and entry.revoked:
+        raise classified(PluginError("plugin is revoked"), "plugin_policy_f02a00b3f721", {}, phase="plugin_policy")
     actual: dict[str, str] | None = None
     if mode == "bypass-catalog":
         actual = _verified_plugin_tree(manifest)
         verify_plugin_signature(manifest)
         return None, actual
-    if mode in {"strict", "warn"}:
+    if mode == "strict":
         actual = _verified_plugin_tree(manifest)
     if catalog is None:
         raise classified(
@@ -175,7 +187,10 @@ def _verify_manifest_with_tree(
             matches = (
                 entry.kind == manifest.kind
                 and entry.manifest_digest == manifest.digest
-                and entry.content_digest == _sha256(canonical_jcs(actual))
+                and entry.manifest_format
+                == ("jcs-detached" if manifest.signature_format == "jcs-detached" else "legacy-relaxed")
+                and entry.canonicalization == manifest.canonicalization
+                and entry.content_digest == _sha256(manifest.canonical(actual))
             )
         else:
             matches = _legacy_catalog_pin_matches(manifest, entry)

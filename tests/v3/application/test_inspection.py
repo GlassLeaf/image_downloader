@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -27,7 +28,7 @@ def _service(tmp_path: Path):
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
             "plugin_settings": {
@@ -54,7 +55,7 @@ def test_inspection_composition_does_not_create_a_debug_log(tmp_path: Path) -> N
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
         }
@@ -139,7 +140,7 @@ def test_inspection_resolves_requests_in_manifest_order_and_records_partial_fail
             service.registry.records["core.generic-html"],
             connection_defaults={"endpoints": {"assets": {"origin": "https://cdn.example.test", "auth": "session"}}},
         )
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         observed_events: list[object] = []
         for event in service.events._handlers:
             service.events.on(event, lambda payload: observed_events.append(payload))
@@ -217,7 +218,7 @@ def test_manifest_only_skips_request_hooks_and_inspection_cookie_changes_are_dis
         service = _service(tmp_path)
         plugin = Plugin()
         record = service.registry.records["core.generic-html"]
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         original = RequestGateway
         monkeypatch.setattr("image_downloader.transport.gateway.RequestGateway", InspectionGateway)
         debug_path = resolve_paths(service.config)["logs"] / "debug.log"
@@ -305,7 +306,7 @@ def test_inspection_previews_the_effective_request_without_sending_an_image(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str((tmp_path / "plugins").resolve())},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
             "network": {"headers": {"X-Default": "default"}},
@@ -318,7 +319,7 @@ def test_inspection_previews_the_effective_request_without_sending_an_image(
         service = RuntimeComposer(config, config_root=tmp_path.resolve(), plugin_root=plugin_root).compose()
         plugin = Plugin()
         record = service.registry.records["core.generic-html"]
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         service.gateway.client.cookies.set("jar", "cookie", domain="example.test")
         service._cookie_baseline = service.cookie_store.snapshot(service.gateway.client.cookies.jar)
         original = RequestGateway
@@ -396,7 +397,7 @@ def test_inspection_keeps_a_source_request_when_effective_request_preparation_fa
         service = _service(tmp_path)
         plugin = Plugin()
         record = service.registry.records["core.generic-html"]
-        service.registry.resolve = lambda *_args, **_kwargs: (record, plugin)  # type: ignore[method-assign]
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *_args, **_kwargs: (record, plugin))  # type: ignore[method-assign]
         try:
             result = await service.inspect(InspectRequest(url="https://example.test/gallery"))
             failed, resolved = result.image_requests

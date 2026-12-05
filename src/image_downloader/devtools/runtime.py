@@ -35,16 +35,22 @@ from ..observability.notifications import NotificationService
 from ..output.output_lock import OutputDirectoryLocks
 from ..plugins import plugin_validation as validation
 from ..plugins.builtin import GenericHtmlPlugin
-from ..plugins.lifecycle import PluginRegistry
 from ..plugins.plugin_invoker import PluginInvoker
-from ..plugins.runtime import PluginRuntime, safe_app_settings
+from ..plugins.runtime import safe_app_settings
 from ..ports import PluginExecutionContext, PluginFormatContext, TransformContext, is_auth_flow
 from ..storage.cookies import CookieStore
 from ..storage.filesystem import FileSystem
 from ..storage.state import UpdateState
 from ..transport.gateway import RequestGateway
 from .inputs import DevelopmentInputError, decode_input
-from .loading import OFFICIAL_HOOKS, DevelopmentLoader, describe_methods, resolve_target, workspace_for
+from .loading import (
+    OFFICIAL_HOOKS,
+    DevelopmentLoader,
+    DevelopmentRuntime,
+    describe_methods,
+    resolve_target,
+    workspace_for,
+)
 from .output import RawOutput, read_document
 from .project import development_config, source_report
 from .transport import FixtureTransport, TraceTransport
@@ -205,10 +211,11 @@ class DevelopmentSession:
     async def open(self) -> None:
         self.config = self._config()
         paths = resolve_paths(self.config)
-        self.registry = PluginRuntime(
+        self.registry = DevelopmentRuntime(
             self.config, self.output.directory / "plugins", mode="bypass-all", loader=DevelopmentLoader(self.output)
         )
-        self.registry.registry = PluginRegistry(tuple(self.records))
+        for record in self.records:
+            self.registry.register_editable(record)
         self.registry.register_builtin(GenericHtmlPlugin)
         self.logger = DevelopmentLogger(self.output)
         self.gateway = RequestGateway(

@@ -7,10 +7,9 @@ from pathlib import Path
 import httpx
 import pytest
 from PIL import Image
-from support.plugins import make_plugin
+from support.plugins import make_plugin, routed_config
 
 from image_downloader import DownloadRequest
-from image_downloader.config import AppConfig
 from image_downloader.exceptions import PluginError
 from image_downloader.models import Chapter, DownloadManifest, ImageArtifact, ImageResource, RequestSpec
 from image_downloader.runtime import RuntimeComposer
@@ -37,11 +36,11 @@ def _service(
     make_plugin(plugin_root, plugin_id=SITE_ID)
     for processor_id in processors:
         make_plugin(plugin_root, plugin_id=processor_id, kind="image_processor_plugin")
-    config = AppConfig.model_validate(
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "output": {"directory_format": directory_format, "filename_format": filename_format},
             "image_processors": {"chain": list(processors)},
             "logging": {"console": {"enabled": False}},

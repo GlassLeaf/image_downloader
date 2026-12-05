@@ -63,7 +63,7 @@ def _composer(tmp_path: Path) -> RuntimeComposer:
         {
             "storage": {"data_root": str(tmp_path / "data")},
             "plugins": {"root": str(root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
             "notification": {"enabled": False},
         }
@@ -337,6 +337,8 @@ def test_registry_composition_failure_unloads_its_own_modules(tmp_path, monkeypa
     def fail(self, *args):
         if stage == "prepare":
             original(self)
+            assert self.module_namespace(self.records[PLUGIN_ID]) is None
+            self.loader.load_class(self.records[PLUGIN_ID])
             assert self.module_namespace(self.records[PLUGIN_ID]) is not None
         raise error
 

@@ -73,7 +73,8 @@ EXPECTED_EXPORTS = {
         """
         AppConfig DEFAULT_CONFIG Profile Output ImageFormat Media ConsoleLogging Download Logging Network
         Email Notification
-        NotificationMethod NotificationCategory PluginSettings AuthenticationPolicy EndpointSettings
+        NotificationMethod NotificationCategory PluginSettings PluginSelection SitePlugins
+        AuthenticationPolicy EndpointSettings
         EndpointVerification PluginConnections Security Storage Plugins PluginDownloadPolicy
         ImageProcessors
         GenericHtmlFallback Fallback WorkflowHistory WorkflowLogging StrictModel validate_config deep_merge
@@ -96,9 +97,11 @@ EXPECTED_EXPORTS = {
         CatalogEntry PluginCatalog PluginConfigOverrides PluginDownloadPolicyOverrides PluginKind PluginManifest
         PluginVerificationMode
         PluginVerificationOverride PluginClassLoader PluginDiagnostic PluginDiscovery PluginDiscoveryResult
-        PluginManifestVerifier PluginRecord PluginRegistry PluginVerificationResult PluginRuntime PluginSelector
+        PluginManifestVerifier PluginRecord PluginRegistry PluginVerificationResult PluginRuntime
+        SelectionDecision plan_selection
         safe_app_settings catalog_entry_for install_plugin revoke_plugin trust_plugin uninstall_plugin
-        PluginUninstallResult author_config canonical_jcs catalog_path effective_verification_mode
+        PluginUninstallResult TrustOptions UnapprovedInstall author_config canonical_jcs canonical_rfc8785
+        catalog_path effective_verification_mode
         plugin_content_digest read_manifest verify_manifest verify_signed_plugin_source write_catalog
         """.split()
     ),
@@ -129,7 +132,10 @@ def _documented_inventory(repository_root: Path) -> dict[str, tuple[str, ...]]:
 
 def test_public_configuration_helpers_are_available_from_package_root(tmp_path: Path) -> None:
     config_path = tmp_path / "app.yaml"
-    config_path.write_text("config_version: 2\nstorage: {data_root: null}\nplugins: {root: null}\n", encoding="utf-8")
+    config_path.write_text(
+        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        encoding="utf-8",
+    )
 
     loaded = load_application_config(config_path, require_config=True)
     resolved = resolve_application_config(config_path, require_config=True)
@@ -283,6 +289,7 @@ def test_representative_signatures_and_result_dtos_are_stable() -> None:
         "profile",
         "storage",
         "plugins",
+        "site_plugins",
         "output",
         "media",
         "logging",

@@ -4,6 +4,8 @@
 # defaults continue to apply until you explicitly choose an override. Inspect
 # active values and their source with: image-downloader config explain --json
 config_version: 2
+site_plugins:
+  order: []                       # explicitly list automatic site plugin IDs in preferred order
 #
 # `null` is meaningful only where documented: roots use the platform default,
 # optional limits are disabled, and optional network limits inherit their
@@ -73,7 +75,7 @@ config_version: 2
 #     from: ''
 #     to: []
 # security:
-#   plugin_verification: strict      # strict, warn, off
+#   plugin_verification: strict      # strict, bypass-catalog, bypass-signature, bypass-all
 # image_processors:
 #   chain: []
 #   # processor ID -> selected site plugin IDs allowed to see raw image transport metadata

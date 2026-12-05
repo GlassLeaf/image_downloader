@@ -19,6 +19,7 @@ from image_downloader.plugins.install_area import INSTALL_AREA
 from image_downloader.plugins.install_transaction import PluginInstallTransaction
 from image_downloader.plugins.lifecycle import PluginDiscovery
 from image_downloader.plugins.plugin_catalog import PluginCatalog, write_catalog
+from image_downloader.plugins.plugin_verification import plugin_content_digest
 
 
 @pytest.fixture
@@ -26,7 +27,9 @@ def upgrade(tmp_path):
     source = make_minimal_plugin((tmp_path / "source").resolve())
     (source / "version.txt").write_text("old")
     root = (tmp_path / "plugins").resolve()
-    management.install_plugin(root, source, mode="bypass-all")
+    management.install_plugin(root, source, allow_unsigned=True)
+    target = root / "site_plugins" / source.name
+    management.trust_plugin(root, target, content_digest=plugin_content_digest(target))
     (source / "version.txt").write_text("new")
     return root, source, root / "site_plugins" / source.name
 
@@ -49,7 +52,7 @@ def test_failed_publication_restores_old_plugin_and_catalog(upgrade, monkeypatch
 
     monkeypatch.setattr(Path, "replace", replace)
     with pytest.raises(failure_type) as caught:
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     assert caught.value is failure
     assert (target / "version.txt").read_text() == "old"
     assert (root / "catalog.json").read_bytes() == before
@@ -68,10 +71,10 @@ def test_exception_after_catalog_replace_preserves_committed_upgrade(upgrade, mo
 
     monkeypatch.setattr(management, "_write_catalog_unlocked", write)
     if failure_type is OSError:
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     else:
         with pytest.raises(failure_type) as caught:
-            management.install_plugin(root, source, mode="bypass-all")
+            management.install_plugin(root, source, allow_unsigned=True)
         assert caught.value is failure
     assert (target / "version.txt").read_text() == "new"
     assert PluginCatalog.load(root / "catalog.json").find("com.example.minimal") is not None
@@ -92,7 +95,7 @@ def test_failed_restore_retains_both_versions_and_blocks_mutations(upgrade, monk
     with monkeypatch.context() as patch:
         patch.setattr(Path, "replace", replace)
         with pytest.raises(OSError) as caught:
-            management.install_plugin(root, source, mode="bypass-all")
+            management.install_plugin(root, source, allow_unsigned=True)
         assert caught.value is failure
     transaction = next(path for path in (target.parent / INSTALL_AREA).iterdir() if path.is_dir())
     assert (transaction / ".previous/version.txt").read_text() == "old"
@@ -100,8 +103,8 @@ def test_failed_restore_retains_both_versions_and_blocks_mutations(upgrade, monk
     assert (transaction / "catalog.before.json").is_file()
     assert json.loads((transaction / "transaction.json").read_text())["phase"] == "recovery_required"
     for change in (
-        lambda: management.install_plugin(root, source, mode="bypass-all"),
-        lambda: management.trust_plugin(root, source, mode="bypass-all"),
+        lambda: management.install_plugin(root, source, allow_unsigned=True),
+        lambda: management.trust_plugin(root, source, content_digest=plugin_content_digest(source)),
         lambda: management.revoke_plugin(root, "com.example.minimal"),
         lambda: management.uninstall_plugin(root, "com.example.minimal"),
         lambda: write_catalog(root, PluginCatalog(())),
@@ -118,7 +121,7 @@ def test_committed_cleanup_failure_is_warning_and_not_a_failed_install(upgrade, 
         raise PermissionError("private diagnostic")
 
     monkeypatch.setattr("image_downloader.plugins.install_transaction.shutil.rmtree", fail_cleanup)
-    entry = management.install_plugin(root, source, mode="bypass-all")
+    entry = management.install_plugin(root, source, allow_unsigned=True)
     assert entry.id == "com.example.minimal"
     assert (target / "version.txt").read_text() == "new"
     discovery = PluginDiscovery(root, mode="bypass-all").discover()
@@ -142,7 +145,7 @@ def test_stage_shares_even_the_kind_directory_filesystem(upgrade, monkeypatch):
         return original(path, destination)
 
     monkeypatch.setattr(Path, "replace", replace)
-    management.install_plugin(root, source, mode="bypass-all")
+    management.install_plugin(root, source, allow_unsigned=True)
     assert (target / "version.txt").read_text() == "new"
 
 
@@ -158,7 +161,7 @@ def test_unknown_reserved_contents_are_rejected_without_removal(tmp_path, conten
         if content == "plugin":
             (area / "manifest.json").write_bytes((source / "manifest.json").read_bytes())
     with pytest.raises(ConfigurationError):
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     assert (area / "precious.txt").read_text() == "keep"
 
 
@@ -188,7 +191,7 @@ def replace(path, destination):
         os._exit(73)
     return result
 Path.replace = replace
-install_plugin(Path(sys.argv[1]), Path(sys.argv[2]), mode='bypass-all')
+install_plugin(Path(sys.argv[1]), Path(sys.argv[2]), allow_unsigned=True)
 """
     process = subprocess.run([sys.executable, "-c", script, str(root), str(source)], capture_output=True, timeout=30)
     assert process.returncode == 73, process.stderr.decode()
@@ -197,7 +200,7 @@ install_plugin(Path(sys.argv[1]), Path(sys.argv[2]), mode='bypass-all')
     assert (transaction / ".previous/version.txt").read_text() == "old"
     assert json.loads((transaction / "transaction.json").read_text())["phase"] == "publishing"
     with pytest.raises(ConfigurationError, match="manual recovery"):
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
 
 
 def test_parallel_preparations_merge_both_catalog_entries(tmp_path):
@@ -206,8 +209,9 @@ def test_parallel_preparations_merge_both_catalog_entries(tmp_path):
         make_minimal_plugin((tmp_path / str(index)).resolve(), plugin_id=f"test.parallel{index}") for index in range(2)
     ]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        entries = list(pool.map(lambda source: management.install_plugin(root, source, mode="bypass-all"), sources))
-    assert {entry.id for entry in PluginCatalog.load(root / "catalog.json").entries} == {entry.id for entry in entries}
+        entries = list(pool.map(lambda source: management.install_plugin(root, source, allow_unsigned=True), sources))
+    assert PluginCatalog.load(root / "catalog.json").entries == ()
+    assert {entry.id for entry in entries} == {"test.parallel0", "test.parallel1"}
     result = PluginDiscovery(root, mode="bypass-all").discover()
     assert len(result.candidates) == 2
     assert not result.diagnostics
@@ -222,7 +226,7 @@ def test_fatal_cleanup_preserves_committed_plugin(upgrade, monkeypatch):
 
     monkeypatch.setattr("image_downloader.plugins.install_transaction.shutil.rmtree", interrupt)
     with pytest.raises(KeyboardInterrupt) as caught:
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     assert caught.value is failure
     assert (target / "version.txt").read_text() == "new"
     assert PluginCatalog.load(root / "catalog.json").find("com.example.minimal") is not None
@@ -236,7 +240,7 @@ def test_unknown_transaction_content_is_retained_and_blocks_mutation(upgrade):
     precious.write_text("keep")
     transaction.close()
     with pytest.raises(ConfigurationError, match="metadata is invalid"):
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     assert precious.read_text() == "keep"
     assert (target / "version.txt").read_text() == "old"
 
@@ -254,6 +258,6 @@ def test_reparse_install_area_is_rejected_without_cleanup(upgrade, monkeypatch):
 
     monkeypatch.setattr(Path, "lstat", lstat)
     with pytest.raises(ConfigurationError, match="reparse point"):
-        management.install_plugin(root, source, mode="bypass-all")
+        management.install_plugin(root, source, allow_unsigned=True)
     assert (area / "owner.json").is_file()
     assert (target / "version.txt").read_text() == "old"

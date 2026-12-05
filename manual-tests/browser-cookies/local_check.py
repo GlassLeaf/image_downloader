@@ -288,6 +288,7 @@ def exercise(work: Path, chrome: Path) -> int:
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "profile": {"default": "browser-lab"},
                 "storage": {"data_root": str(work / "data")},
                 "plugins": {"root": str(work / "plugins")},

@@ -46,7 +46,7 @@ def _service(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "output": {"existing_file": existing_file},
             "media": {"input_validation": input_validation},
             "logging": {"console": {"enabled": False}},

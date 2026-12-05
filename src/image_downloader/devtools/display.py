@@ -12,17 +12,44 @@ from typing import Any, TextIO
 LEVELS = {name: getattr(logging, name) for name in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")}
 SOURCES = ("event", "python", "stdout", "stderr")
 _INFO_EVENTS = {
-    "session_opened", "simulation_started", "simulation_finished", "method_started", "method_returned",
-    "runtime_log", "runtime_operation_started", "runtime_operation_finished",
-    "runtime_download_started", "runtime_download_finished",
+    "session_opened",
+    "simulation_started",
+    "simulation_finished",
+    "method_started",
+    "method_returned",
+    "runtime_log",
+    "runtime_operation_started",
+    "runtime_operation_finished",
+    "runtime_download_started",
+    "runtime_download_finished",
 }
 _WARNING_EVENTS = {
-    "http_error", "runtime_request_retry", "runtime_workflow_retry_wait", "runtime_workflow_retry_started",
-    "runtime_download_cancelled", "development_sources_missing",
+    "http_error",
+    "runtime_request_retry",
+    "runtime_workflow_retry_wait",
+    "runtime_workflow_retry_started",
+    "runtime_download_cancelled",
+    "development_sources_missing",
 }
 _SUMMARY_FIELDS = {
-    "sequence", "event", "source", "level", "method", "url", "status", "logger", "plugin_id",
-    "chapter_id", "module", "action", "attempt", "count", "message", "mode", "path", "category",
+    "sequence",
+    "event",
+    "source",
+    "level",
+    "method",
+    "url",
+    "status",
+    "logger",
+    "plugin_id",
+    "chapter_id",
+    "module",
+    "action",
+    "attempt",
+    "count",
+    "message",
+    "mode",
+    "path",
+    "category",
 }
 
 
@@ -37,15 +64,13 @@ def event_level(event: str, values: Mapping[str, Any]) -> str:
         return "WARNING"
     if event == "http_response" and values.get("status", 0) >= 400:
         return "WARNING"
-    if (
-        values.get("error") is not None
-        or event.endswith(("_failed", "_error"))
-        or event == "chapter_error_group"
-    ):
+    if values.get("error") is not None or event.endswith(("_failed", "_error")) or event == "chapter_error_group":
         return "ERROR"
     if event in {
-        "runtime_operation_started", "runtime_operation_finished",
-        "runtime_download_started", "runtime_download_finished",
+        "runtime_operation_started",
+        "runtime_operation_finished",
+        "runtime_download_started",
+        "runtime_download_finished",
     } and (values.get("chapter_id") is not None or values.get("action") == "image_fetch"):
         return "DEBUG"
     return "INFO" if event in _INFO_EVENTS else "DEBUG"
@@ -93,11 +118,12 @@ class DisplayPolicy:
             and not any(fnmatchcase(event, pattern) for pattern in self.excluded_events)
             and (
                 not self.loggers
-                or source == "python" and logger is not None and any(fnmatchcase(logger, p) for p in self.loggers)
+                or source == "python"
+                and logger is not None
+                and any(fnmatchcase(logger, p) for p in self.loggers)
             )
             and not (
-                source == "python" and logger is not None
-                and any(fnmatchcase(logger, p) for p in self.excluded_loggers)
+                source == "python" and logger is not None and any(fnmatchcase(logger, p) for p in self.excluded_loggers)
             )
         )
 
@@ -142,10 +168,14 @@ class ConsoleOutput:
     def finish(self, directory: str) -> None:
         if not self._finished:
             self._finished = True
-            self._json({
-                "event": "diagnostics_summary", "hidden_events": self.hidden_events,
-                "hidden_stream_bytes": self.hidden_bytes, "run_directory": directory,
-            })
+            self._json(
+                {
+                    "event": "diagnostics_summary",
+                    "hidden_events": self.hidden_events,
+                    "hidden_stream_bytes": self.hidden_bytes,
+                    "run_directory": directory,
+                }
+            )
 
     def _json(self, payload: dict[str, Any]) -> None:
         if self._line_open:

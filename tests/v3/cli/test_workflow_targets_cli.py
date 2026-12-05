@@ -6,6 +6,7 @@ import json
 import sys
 import threading
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from support.synchronization import managed_task, wait_until_started
@@ -32,7 +33,10 @@ C = UpdateCandidate("https://example.test/c", "c", "1")
 
 def setup_cli(tmp_path, *candidates):
     config_path = tmp_path / "app.yaml"
-    config_path.write_text(f"config_version: 2\nstorage:\n  data_root: '{tmp_path / 'data'}'\n", encoding="utf-8")
+    config_path.write_text(
+        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
+        encoding="utf-8",
+    )
     config = AppConfig.model_validate({"storage": {"data_root": str(tmp_path / "data")}})
     state = WorkflowState(FileSystem(resolve_paths(config)["state"]))
     if candidates:
@@ -173,7 +177,7 @@ def test_query_cli_without_image_downloads_and_only_approved_writes(tmp_path, mo
     def composer(config, **kwargs):
         service = RuntimeComposer(config, **kwargs)._compose_for_workflow_plan()
         record = service.registry.records["core.generic-html"]
-        service.registry.resolve = lambda *args, **kw: (record, gallery)
+        service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kw: (record, gallery))
 
         async def forbidden(*args, **kwargs):
             pytest.fail("image download must not run")

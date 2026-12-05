@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 from server import LabSite
 
-from image_downloader.security import install_plugin
+from image_downloader.security import TrustOptions, install_plugin
 
 ROOT = Path(__file__).resolve().parent
 SLUGS = (
@@ -45,9 +45,10 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
         shutil.copytree(source, sources / slug, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     config = {
         "config_version": 2,
+        "site_plugins": {"order": []},
         "storage": {"data_root": str(work / "data")},
         "plugins": {"root": str(work / "plugins")},
-        "security": {"plugin_verification": "off"},
+        "security": {"plugin_verification": "bypass-all"},
         "logging": {"console": {"enabled": False}},
         "notification": {"enabled": False},
         "network": {"max_attempts": 1},
@@ -58,7 +59,11 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
             "filename_format": "%IMAGE_INDEX%_%ORIGINAL_STEM%.%EXT%",
         },
         "plugin_settings": {
-            plugin_id(slug): {"config": {"origin": origin, "asset_origin": asset_origin}} for slug in SLUGS
+            plugin_id(slug): {
+                "selection": {"origins": [origin]},
+                "config": {"origin": origin, "asset_origin": asset_origin},
+            }
+            for slug in SLUGS
         },
     }
     auth = {"plugins": {}}
@@ -94,14 +99,19 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
     return target
 
 
-def install(work: Path, *, strict: bool) -> None:
+def install(work: Path, *, strict: bool, expected_key_id: str | None = None) -> None:
     for slug in SLUGS:
-        install_plugin(work / "plugins", work / "sources" / slug, mode="strict" if strict else "bypass-all")
+        install_plugin(
+            work / "plugins",
+            work / "sources" / slug,
+            options=TrustOptions(expected_key_id=expected_key_id) if strict else None,
+            allow_unsigned=not strict,
+        )
     for name in ("app.yaml", "output.yaml"):
         target = work / name
         if target.exists():
             config = yaml.safe_load(target.read_text(encoding="utf-8"))
-            config["security"]["plugin_verification"] = "strict" if strict else "off"
+            config["security"]["plugin_verification"] = "strict" if strict else "bypass-all"
             target.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
 
 
@@ -140,6 +150,7 @@ def main() -> int:
     parser.add_argument("action", choices=("serve", "prepare", "install", "credentials-set", "credentials-delete"))
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--expected-key-id")
     parser.add_argument("--workflow-failure", action="store_true")
     args = parser.parse_args()
     from image_downloader.storage.path_safety import existing_directory
@@ -166,7 +177,7 @@ def main() -> int:
         endpoints = json.loads((work / "endpoints.json").read_text(encoding="utf-8"))
         print(prepare(work, endpoints["origin"], endpoints["asset_origin"]))
     else:
-        install(work, strict=args.strict)
+        install(work, strict=args.strict, expected_key_id=args.expected_key_id)
     return 0
 
 

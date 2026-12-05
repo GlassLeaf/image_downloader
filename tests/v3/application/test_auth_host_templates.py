@@ -26,9 +26,9 @@ def memory_keys(monkeypatch):
 
 
 def declare(runtime, endpoints, *, config=None):
-    original, plugin = runtime.registry.resolve("https://example.com")
+    original, plugin = runtime.registry.acquire_site.side_effect("https://example.com")
     record = replace(original, connection_defaults={"endpoints": endpoints}, author_defaults=config or {})
-    runtime.registry.resolve = lambda *a, **kw: (record, plugin)
+    runtime.registry.acquire_site = AsyncMock(side_effect=lambda *a, **kw: (record, plugin))
 
 
 def test_wildcard_session_login_redirect_preview_refresh_and_cross_domain_reuse(tmp_path, monkeypatch):

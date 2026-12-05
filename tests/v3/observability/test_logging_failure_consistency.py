@@ -26,7 +26,7 @@ def _service(tmp_path: Path) -> DownloadService:
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(plugin_root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "logging": {"console": {"enabled": False}},
         }
     )

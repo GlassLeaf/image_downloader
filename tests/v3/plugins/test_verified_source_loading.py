@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from support.plugins import make_minimal_plugin, make_plugin
+from support.plugins import install_fixture, make_minimal_plugin, make_plugin, trust_fixture
 
 from image_downloader import AppConfig, PluginError
 from image_downloader.plugins import plugin_verification, source_loader
@@ -30,7 +30,6 @@ from image_downloader.security import (
     PluginRecord,
     PluginRuntime,
     canonical_jcs,
-    install_plugin,
     read_manifest,
     trust_plugin,
 )
@@ -79,13 +78,18 @@ def _cache(source: Path, kind: str) -> tuple[Path, bytes]:
 def _runtime(directory: Path, mode: str = "strict") -> PluginRuntime:
     root = directory.parent.parent
     if mode in {"strict", "bypass-signature"}:
-        trust_plugin(root, directory, mode=mode)
-    return PluginRuntime(AppConfig(), root, mode=mode)
+        if mode == "strict":
+            trust_fixture(root, directory)
+        else:
+            trust_plugin(root, directory, content_digest=plugin_verification.plugin_content_digest(directory))
+    runtime = PluginRuntime(AppConfig(), root, mode=mode)
+    runtime.doctor_validate()
+    return runtime
 
 
 @pytest.mark.parametrize("target", ["entry.source", "helper.py", "nested/__init__.py"])
 @pytest.mark.parametrize("cache_kind", ["timestamp", "unchecked-hash", "checked-hash"])
-@pytest.mark.parametrize("mode", ["strict", "warn", "bypass-catalog", "bypass-signature", "off", "bypass-all"])
+@pytest.mark.parametrize("mode", ["strict", "bypass-catalog", "bypass-signature", "bypass-all"])
 def test_unsigned_caches_are_ignored_without_deleting_or_writing_cache_files(
     tmp_path: Path, target: str, cache_kind: str, mode: str
 ) -> None:
@@ -111,7 +115,7 @@ def test_unsigned_caches_are_ignored_without_deleting_or_writing_cache_files(
         runtime.close()
 
 
-@pytest.mark.parametrize("mode", ["strict", "warn", "bypass-catalog", "bypass-signature", "off", "bypass-all"])
+@pytest.mark.parametrize("mode", ["strict", "bypass-catalog", "bypass-signature", "bypass-all"])
 def test_mode_binding_preserves_bypass_behavior_and_rejects_changed_verified_entry(tmp_path: Path, mode: str) -> None:
     directory = _unit(tmp_path / "plugins", suffix="\nEntry.value = 1\n")
     runtime = _runtime(directory, mode)
@@ -157,7 +161,7 @@ def test_content_pin_binds_the_tree_used_for_verification_not_a_later_collection
 ) -> None:
     root = tmp_path / "plugins"
     directory = make_minimal_plugin(root)
-    trust_plugin(root, directory, mode="bypass-signature")
+    trust_plugin(root, directory, content_digest=plugin_verification.plugin_content_digest(directory))
     collect = plugin_verification.collect_plugin_file_tree
     calls = []
 
@@ -171,7 +175,7 @@ def test_content_pin_binds_the_tree_used_for_verification_not_a_later_collection
     monkeypatch.setattr(plugin_verification, "collect_plugin_file_tree", collect_then_change)
     runtime = PluginRuntime(AppConfig(), root, mode="bypass-signature")
     try:
-        record = runtime.records["com.example.minimal"]
+        record = runtime.verified_record(runtime.records["com.example.minimal"])
         assert calls == [directory]
         with pytest.raises(PluginError, match="source hash"):
             runtime.loader.load_class(record)
@@ -181,10 +185,10 @@ def test_content_pin_binds_the_tree_used_for_verification_not_a_later_collection
 
 def test_bypass_signature_preserves_normal_signed_catalog_pins(tmp_path: Path) -> None:
     directory = _unit(tmp_path / "plugins")
-    trust_plugin(directory.parent.parent, directory)
+    trust_fixture(directory.parent.parent, directory)
     runtime = PluginRuntime(AppConfig(), directory.parent.parent, mode="bypass-signature")
     try:
-        record = runtime.records["com.example.gallery"]
+        record = runtime.verified_record(runtime.records["com.example.gallery"])
         assert record.catalog is not None and not record.catalog.content_pinned
         entry = directory / "entry.source"
         entry.write_bytes(entry.read_bytes() + b"\nEntry.unsigned = True\n")
@@ -374,7 +378,9 @@ def test_manually_constructed_records_keep_public_fields_and_default_policy(tmp_
 
 def test_manually_constructed_content_pinned_record_rejects_changed_source(tmp_path: Path) -> None:
     directory = make_minimal_plugin(tmp_path / "plugins")
-    pin = trust_plugin(directory.parent.parent, directory, mode="bypass-signature")
+    pin = trust_plugin(
+        directory.parent.parent, directory, content_digest=plugin_verification.plugin_content_digest(directory)
+    )
     record = PluginRecord(read_manifest(directory, mode="bypass-signature"), {}, pin)
     entry = directory / "entry.source"
     entry.write_bytes(entry.read_bytes() + b"\nEntry.unsigned = True\n")
@@ -405,7 +411,7 @@ def test_strict_install_class_check_rejects_source_changed_after_stage_verificat
     monkeypatch.setattr(management, "verify_signed_plugin_source", verify_then_change)
     root = tmp_path / "installed" / "plugins"
     with pytest.raises(PluginError, match="hash"):
-        install_plugin(root, directory)
+        install_fixture(root, directory)
     assert not (root / "catalog.json").exists()
     assert not (root / "site_plugins" / directory.name).exists()
 
@@ -418,7 +424,7 @@ def test_source_hard_links_are_rejected(tmp_path: Path) -> None:
             os.link(directory / "entry.source", tmp_path / "entry-link")
         except OSError:
             pytest.skip("hard links are unavailable")
-        with pytest.raises(PluginError, match="source changed before read"):
+        with pytest.raises(PluginError, match="regular non-link file|source changed before read"):
             runtime.loader.load_class(runtime.records["com.example.gallery"])
     finally:
         runtime.close()
@@ -445,7 +451,7 @@ def test_source_symlinks_are_rejected_before_execution(tmp_path: Path) -> None:
 
 def test_verifier_constraints_do_not_change_record_equality(tmp_path: Path) -> None:
     directory = _unit(tmp_path / "plugins")
-    trust_plugin(directory.parent.parent, directory)
+    trust_fixture(directory.parent.parent, directory)
     discovery = PluginDiscovery(directory.parent.parent).discover()
     verified = PluginManifestVerifier(directory.parent.parent, mode="strict").verify(discovery)
     record = verified.records[0]

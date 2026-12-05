@@ -73,7 +73,7 @@ def service(tmp_path, monkeypatch, sites, handler, approver=None, flow_class=Non
             return (flow_class or LoginFlow)()
 
     record = runtime.registry.records["core.generic-html"]
-    runtime.registry.resolve = lambda *a, **kw: (record, Plugin())
+    runtime.registry.acquire_site = AsyncMock(side_effect=lambda *a, **kw: (record, Plugin()))
     return runtime
 
 
@@ -503,7 +503,7 @@ def test_anonymous_workflow_retry_preserves_cookie_and_saves_results_history_log
         runtime._operations.credentials.set_plugin("core.generic-html", "A", "workflow-canary")
         record = runtime.registry.records["core.generic-html"]
         gallery = RetryGallery()
-        runtime.registry.resolve = lambda *a, **kw: (record, gallery)
+        runtime.registry.acquire_site = AsyncMock(side_effect=lambda *a, **kw: (record, gallery))
         async with runtime:
             result = await runtime.workflow(
                 WorkflowRequest(
@@ -573,7 +573,7 @@ def test_workflow_does_not_retry_credential_denial_login_denial_or_missing_appro
         monkeypatch.setattr(runtime._operations.credentials, "get_plugin", lambda *a: pytest.fail("denied vault read"))
         record = runtime.registry.records["core.generic-html"]
         gallery = ProtectedGallery()
-        runtime.registry.resolve = lambda *a, **kw: (record, gallery)
+        runtime.registry.acquire_site = AsyncMock(side_effect=lambda *a, **kw: (record, gallery))
         async with runtime:
             result = await runtime.workflow(WorkflowRequest(url=FEED, workflow_retries=2, workflow_retry_delay=0))
         assert len(result.rounds) == 1

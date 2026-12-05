@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 import yaml
 from support.configuration import write_config
-from support.plugins import make_plugin
+from support.plugins import make_plugin, trust_fixture
 from support.workflow import FEED, A, B, snapshot
 
 from image_downloader import AppConfig, WorkflowResult, WorkflowRoundResult, WorkflowRunRecord, WorkflowStateService
@@ -24,7 +24,6 @@ from image_downloader.commands import setup
 from image_downloader.commands.parser import build_parser
 from image_downloader.commands.validation import _option_has_effect, validate_arguments
 from image_downloader.configuration.paths import resolve_paths
-from image_downloader.plugins.management import trust_plugin
 from image_downloader.plugins.runtime import PluginRuntime
 from image_downloader.storage.cookies import CookieStore
 from image_downloader.storage.filesystem import FileSystem
@@ -68,7 +67,8 @@ def query_plugin(tmp_path):
     value = {
         "storage": {"data_root": str(tmp_path / "data")},
         "plugins": {"root": str(tmp_path / "wrong-plugins")},
-        "plugin_settings": {PLUGIN: {}},
+        "site_plugins": {"order": [PLUGIN]},
+        "plugin_settings": {PLUGIN: {"selection": {"origins": ["https://example.test"]}}},
     }
     config = AppConfig.model_validate(value)
     path = tmp_path / "app.yaml"
@@ -84,7 +84,7 @@ def test_query_loads_selected_plugin_and_applies_verification(
 ):
     path, config, root, directory = query_plugin
     if mode in {None, "bypass-signature"}:
-        trust_plugin(root, directory)
+        trust_fixture(root, directory)
     if not with_root:
         value = yaml.safe_load(path.read_text(encoding="utf-8"))
         value["plugins"]["root"] = str(root)
@@ -156,23 +156,22 @@ def test_query_does_not_silently_replace_missing_plugin_settings(query_plugin, c
     selected = (
         ["--plugin-root", str(root)] if options == "root-only" else ["--plugin-verification-override", "bypass-all"]
     )
-    assert (
-        main(
-            [
-                "--config",
-                str(path),
-                "--json",
-                *selected,
-                "state",
-                "workflow",
-                "targets",
-                "--query-targets-from-workflow-url",
-                FEED,
-            ]
-        )
-        == 2
+    assert main(
+        [
+            "--config",
+            str(path),
+            "--json",
+            *selected,
+            "state",
+            "workflow",
+            "targets",
+            "--query-targets-from-workflow-url",
+            FEED,
+        ]
+    ) == (4 if options == "root-only" else 2)
+    assert json.loads(capsys.readouterr().out)["execution"]["error"]["code"] == (
+        "plugin_error" if options == "root-only" else "configuration_error"
     )
-    assert json.loads(capsys.readouterr().out)["execution"]["error"]["code"] == "configuration_error"
 
 
 def test_query_dry_run_with_plugin_options_never_prompts_or_saves(query_plugin, monkeypatch, capsys):
@@ -223,6 +222,7 @@ def test_plugin_consumers_still_reject_unusable_configured_root(tmp_path, capsys
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(root)},
             }
@@ -240,6 +240,7 @@ def test_offline_configuration_still_validates_root_schema(tmp_path, capsys, val
         json.dumps(
             {
                 "config_version": 2,
+                "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": value},
             }
@@ -351,7 +352,8 @@ def offline_config(tmp_path, monkeypatch, request):
     value = {
         "storage": {"data_root": str(tmp_path / "data")},
         "plugins": {"root": str(root)},
-        "plugin_settings": {PLUGIN: {}},
+        "site_plugins": {"order": [PLUGIN]},
+        "plugin_settings": {PLUGIN: {"selection": {"origins": ["https://example.test"]}}},
     }
     config = AppConfig.model_validate(value)
     path = tmp_path / "app.yaml"

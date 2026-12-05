@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from PIL import Image
-from support.plugins import make_plugin
+from support.plugins import make_plugin, routed_config
 
 from image_downloader import (
     AuthContext,
@@ -55,11 +55,11 @@ def _service(
         make_plugin(root, plugin_id=site_id)
     for processor_id in processors:
         make_plugin(root, plugin_id=processor_id, kind="image_processor_plugin")
-    config = AppConfig.model_validate(
+    config = routed_config(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
             "plugins": {"root": str(root)},
-            "security": {"plugin_verification": "off"},
+            "security": {"plugin_verification": "bypass-all"},
             "download": {"allow_empty_chapter_manifest": allow_empty_manifest},
             "network": network or {},
             "image_processors": {
@@ -95,7 +95,7 @@ def test_image_fetch_request_is_immutable_and_validates_plugin_data() -> None:
 
 def test_transport_metadata_access_requires_a_chain_processor_and_nonbuiltin_site(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="site IDs are invalid or duplicated"):
-        AppConfig.model_validate(
+        routed_config(
             {
                 "image_processors": {
                     "transport_metadata_access": {ALLOWED_PROCESSOR_ID: [SITE_ID, SITE_ID]},
@@ -775,7 +775,7 @@ def test_generic_html_uses_its_img_source_url_when_no_higher_priority_name_exist
             {
                 "storage": {"data_root": str((tmp_path / "data").resolve())},
                 "plugins": {"root": str(plugin_root)},
-                "security": {"plugin_verification": "off"},
+                "security": {"plugin_verification": "bypass-all"},
                 "output": {"filename_format": "%ORIGINAL_STEM%.%EXT%"},
                 "logging": {"console": {"enabled": False}},
                 "notification": {"enabled": False},

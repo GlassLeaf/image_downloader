@@ -184,22 +184,21 @@ service snapshot 後の plugin filesystem 変更は既存 service に再発見�
 | --- | --- |
 | `CatalogEntry(...)` | `content_pinned` プロパティ と `as_json() -> dict`。normal/content-pin JSON shape は [プラグインパッケージリファレンス](plugin-package.md#plugin-catalog)。 |
 | `PluginCatalog(entries)` | `load(path) -> PluginCatalog`、`find(plugin_id) -> CatalogEntry|None`、`replace(entry) -> PluginCatalog`、`remove(plugin_id) -> PluginCatalog`。新しい不変の値へ置換。 |
-| `CatalogEntry` | `(id, kind, manifest_digest, selection_priority, revoked, publisher=None, version=None, public_key=None, key_id=None, file_tree_sha256=None, content_digest=None)`。`PluginKind` は `site_plugin|image_processor_plugin`。 |
-| `PluginManifest(value, signature, digest, directory)` | verified manifest value object。value は frozen JSON mapping、signature は `str|None`、digest は manifest digest、directory は verified source root。 |
+| `CatalogEntry` | 署名付きpinとcontent pinの承認情報。形式識別子・正規化方式・失効・最高承認版を保持。詳細は[署名仕様](plugin-package.md)と[API署名](api-signatures.md)を参照。`PluginKind` は `site_plugin|image_processor_plugin`。 |
+| `PluginManifest(value, signature, digest, directory, signature_format="legacy", signer=None)` | verified manifest value object。value は frozen JSON mapping、signature は `str|None`、digest は manifest digest、directory は verified source root。 |
 | discovery/verification DTO | `PluginDiagnostic(name, source, loaded, detail="", warning=False)`、`PluginDiscoveryResult(candidates, diagnostics)`、`PluginRecord(manifest, author_defaults, catalog, builtin=False)`、`PluginVerificationResult(records, catalog, diagnostics)`。`warning=True` は failed load と同義ではない。 |
 | `PluginDiscovery(plugin_root, *, mode="strict")` | `discover() -> PluginDiscoveryResult`。 |
 | `PluginManifestVerifier(plugin_root, *, mode)` | `verify(discovery) -> PluginVerificationResult`。 |
 | `PluginClassLoader()` | `register_class`、`load_class`、`module_namespace`、`unload`、`close`、`construct`、`site_instance`、`processor_instance`、`typed_instance`。isolated module namespace を所有し、invalid source/type は `PluginError`。 |
 | `PluginRegistry(records=(), *, catalog=None)` | `records` プロパティ、`get(plugin_id) -> PluginRecord|None`。不変のレコードのスナップショット。 |
-| `PluginRuntime(config, plugin_root, *, mode, loader=None)` | `register_builtin`、`validate_settings`、`enabled`、`effective_config`、`effective_download_policy`、override validation、instance/module access、`prepare`、`doctor_validate`、`validate_all`、`resolve`、`processor`、`close`。任意の`PluginClassLoader`を渡せ、構築成功後はruntimeがその終了処理を所有する。invalid config は `ConfigurationError`、source/type は `PluginError`。 |
-| `PluginSelector(loader)` | `select(records, url, *, fallback_enabled, overrides, enabled, effective_config, app_settings)`。priority/tie behavior は [plugin hooks](plugin-hooks.md)。 |
+| `PluginRuntime(config, plugin_root, *, mode, loader=None)` | `register_builtin`、`validate_settings`、`enabled`、`effective_config`、`effective_download_policy`、override validation、instance/module access、`prepare`、`doctor_validate`、`plan_selection`、`acquire_site`、`acquire_processor`、`release`、`verified_record`、`verification_policy`、`close`。任意の`PluginClassLoader`を渡せ、構築成功後はruntimeがその終了処理を所有する。invalid config は `ConfigurationError`、source/type は `PluginError`。 |
 | `catalog_entry_for` / `catalog_path` / `canonical_jcs` / `plugin_content_digest` | 副作用のないカタログ・署名の補助関数。 |
 | `read_manifest` / `verify_signed_plugin_source` / `verify_manifest` | filesystem/signature/trust validation。invalid schema/root は `ConfigurationError`、manifest/tree/signature は `PluginError`。 |
 | `author_config` / `safe_app_settings` | 作者既定値・プラグインに公開する秘匿化済みのアプリ設定マッピング。 |
 | `write_catalog` / `trust_plugin` / `revoke_plugin` / `install_plugin` / `uninstall_plugin` | catalog/filesystem mutation。transaction and confirmation policy は [プラグインパッケージリファレンス](plugin-package.md)。 |
-| `PluginUninstallResult(id, removed_directory, removed_catalog_entry)` | `as_json()` は `plugin_id`、`removed_installation`、`removed_catalog` を返す。 |
+| `PluginUninstallResult(id, removed_directory, removed_catalog_entry)` | `as_json()` は `id`、`removed_directory`、`removed_catalog_entry` を返す。既定では承認履歴を残し、`forget_trust=True`でだけ削除する。 |
 
-`PluginConfigOverrides` は `Mapping[str, Mapping[str, Any]]`。outer key は plugin ID、inner value は mapping だけで scalar/list は不可。`PluginVerificationMode` は `strict|warn|off|bypass-all|bypass-catalog|bypass-signature`、persisted security value は最初の三つ、ephemeral override は三つの bypass 値だけを受ける。
+`PluginConfigOverrides` は `Mapping[str, Mapping[str, Any]]`。outer key は plugin ID、inner value は mapping だけで scalar/list は不可。`PluginVerificationMode`と`PluginVerificationOverride`は`strict`・`bypass-catalog`・`bypass-signature`・`bypass-all`の四つを受ける。共通・profileへ保存でき、一時指定が優先する。`warn`・`off`は拒否する。
 
 <a id="api-errors"></a>
 
@@ -337,3 +336,6 @@ preview = state.prune_history(dry_run=True)
 | `CredentialAccessDeniedError` | `credential_access_denied` | credential delivery is denied for this site |
 | `LoginDeniedError` | `login_denied` | login or credential renewal is denied for this site |
 | `LoginApprovalRequiredError` | `login_approval_required` | login requires approval; configure auth_access for unattended use |
+
+`SelectionDecision`と`plan_selection(config, url, ...)`は設定だけで選択結果を返します。`PluginRuntime.acquire_site`と`acquire_processor`は非同期で取得し、失敗時に生成済みインスタンスをcleanupします。成功時のcleanupと`release(record)`は呼出側の責任です。通常のDownloadService操作APIは所有権を管理します。
+`install_plugin`・`trust_plugin`は`TrustOptions(expected_key_id, allow_key_change, allow_downgrade, restore_trust)`で承認を明示します。実行モードの引数は受け取りません。未承認installは`UnapprovedInstall`を返します。旧署名用`canonical_jcs`と新形式用`canonical_rfc8785`を混用しないでください。
