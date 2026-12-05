@@ -100,6 +100,10 @@ class ConfigArguments(ConfigurationArguments):
     login: str | None = None
     session_persistence: str | None = None
     explain_url: str | None = None
+    auth_use: str | None = None
+    target: str | None = None
+    credentials: str | None = None
+    input_file: Path | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -120,6 +124,8 @@ class CookieArguments(ConfigurationArguments):
     cookie_action: Literal["export", "import", "browser-import"]
     cookie_value: str | Path
     chrome_user_data_dir: Path | None = None
+    plugin_id: str | None = None
+    binding: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

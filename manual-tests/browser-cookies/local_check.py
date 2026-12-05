@@ -158,6 +158,10 @@ def import_with_cli(config: Path, profile: Path) -> int:
                 [
                     "cookie",
                     "browser-import",
+                    "--plugin",
+                    "core.generic-html",
+                    "--binding",
+                    "browser",
                     "127.0.0.1",
                     "--chrome-user-data-dir",
                     str(profile),
@@ -265,9 +269,9 @@ def _site_class():
 
 
 def exercise(work: Path, chrome: Path) -> int:
+    from image_downloader import load_runtime_configuration
     from image_downloader.credentials import CredentialVault
-    from image_downloader.storage import FileSystem
-    from image_downloader.storage.cookies import CookieStore
+    from image_downloader.storage.auth_sessions import BindingCookieStore
     from image_downloader.storage.path_safety import existing_directory, existing_regular_file
 
     work = existing_directory(work, "local test")
@@ -288,6 +292,7 @@ def exercise(work: Path, chrome: Path) -> int:
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "profile": {"default": "browser-lab"},
                 "storage": {"data_root": str(work / "data")},
@@ -297,7 +302,27 @@ def exercise(work: Path, chrome: Path) -> int:
         encoding="utf-8",
     )
     vault = CredentialVault(work / "data")
-    store = CookieStore(FileSystem(work / "data/profiles/browser-lab/cookie"), store=vault.profile("browser-lab"))
+    private = work / "plugin-settings/core.generic-html.yaml"
+    private.parent.mkdir()
+    private.write_text(
+        json.dumps(
+            {
+                "auth": {
+                    "bindings": {
+                        "browser": {
+                            "origins": ["http://127.0.0.1"],
+                            "access": {"credential_access": "deny", "login": "deny", "auth_use": "allow"},
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    binding = load_runtime_configuration(config).bindings["core.generic-html"]["browser"]
+    store = BindingCookieStore(
+        vault.profile("browser-lab"), binding.session_id("browser-lab", "core.generic-html"), binding.site.origins
+    )
     previous_temp = tempfile.tempdir
     previous_environment = {name: os.environ.get(name) for name in ("TEMP", "TMP", "TMPDIR")}
     tempfile.tempdir = str(scratch)

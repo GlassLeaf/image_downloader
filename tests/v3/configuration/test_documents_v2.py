@@ -300,6 +300,7 @@ def test_incomplete_output_refused_and_diagnostic_redacts_proxy_headers_referenc
         tmp_path / "app.yaml",
         {
             "config_version": 2,
+            "config_format": "auth-targets",
             "site_plugins": {"order": []},
             "network": {"proxy": "http://name:PRIVATE_PROXY@localhost:8080", "headers": {"X-Value": "PRIVATE_HEADER"}},
         },
@@ -307,6 +308,22 @@ def test_incomplete_output_refused_and_diagnostic_redacts_proxy_headers_referenc
     write(tmp_path / "auth.yaml", {"smtp": {"credential_reference": "PRIVATE_SMTP"}})
     auth_value = {"bindings": {"x": binding(credentials={"password": "PRIVATE_REF"})}}
     write(tmp_path / "auth.yaml", {"plugins": {PLUGIN: auth_value}, "smtp": {"credential_reference": "PRIVATE_SMTP"}})
+    from support.configuration import write_runtime_config
+
+    write_runtime_config(
+        path,
+        {
+            "network": {"proxy": "http://name:PRIVATE_PROXY@localhost:8080", "headers": {"X-Value": "PRIVATE_HEADER"}},
+            "plugin_settings": {
+                PLUGIN: {
+                    "auth_access": {
+                        "sites": {"x": {"origins": ["https://example.com"], "secrets": {"password": "PRIVATE_REF"}}}
+                    }
+                }
+            },
+        },
+    )
+    path.with_name("auth.yaml").write_text("smtp: {credential_reference: PRIVATE_SMTP}\n", encoding="utf-8")
     assert (
         dispatch.main(
             [
@@ -326,7 +343,9 @@ def test_incomplete_output_refused_and_diagnostic_redacts_proxy_headers_referenc
     assert "PRIVATE_" not in capsys.readouterr().out
     (tmp_path / INCOMPLETE_MARKER).write_text("incomplete")
     with pytest.raises(ConfigurationError, match="incomplete"):
-        resolve_application_config(path)
+        from image_downloader.config import load_runtime_configuration
+
+        load_runtime_configuration(path)
 
 
 def test_migration_rebuilds_global_profile_permissions_and_keeps_equal_explicit_values(tmp_path):
@@ -370,7 +389,8 @@ def test_migration_rebuilds_global_profile_permissions_and_keeps_equal_explicit_
     assert plan.documents[destination / "profiles/work/app.yaml"]["network"]["request_concurrency"] == 8
     apply_migration(plan)
     _review_selection(plan.destination / "app.yaml")
-    assert validate_tree(destination / "app.yaml")["valid"]
+    with pytest.raises(ConfigurationError, match="config_format"):
+        validate_tree(destination / "app.yaml")
 
 
 def test_migration_failure_keeps_marker_and_never_resumes_or_overwrites(tmp_path, monkeypatch):
@@ -549,6 +569,10 @@ def test_migration_validate_and_explain_cli_preserve_envelopes_and_report_comple
     assert dispatch.main([*command, "--apply"]) == 0
     assert json.loads(capsys.readouterr().out)["execution"]["result"]["writes_applied"]
     _review_selection(destination / "app.yaml")
+    document = yaml.safe_load((destination / "app.yaml").read_text(encoding="utf-8"))
+    document["config_format"] = "auth-targets"
+    write(destination / "app.yaml", document)
+    write(destination / "auth.yaml", {})
     assert dispatch.main(["config", "validate", "--config", str(destination / "app.yaml"), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["execution"]["result"]["valid"]
     assert (

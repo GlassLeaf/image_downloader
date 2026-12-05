@@ -158,7 +158,8 @@ def _requirements(path: str, options: Sequence[OptionDefinition], registered: se
                 "configuration files are not changed.",
                 "Apply binding replacements first, select the binding for each operation's start URL, "
                 "then apply policy patches. Read all files before inline values, preserving order within each form.",
-                "Replacement bindings require origins, credential_access and login. Omitted credentials are cleared; "
+                "Replacement bindings require target or origins and access with "
+                "credential_access, login and auth_use. Credentials select a named set; "
                 "omitted session persistence inherits the default. A null binding deletes only that binding.",
                 "Policy patches accept only credential_access, login and session.persistence. "
                 "Ephemeral sessions may still authenticate when permitted; "

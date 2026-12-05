@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ..immutable import freeze_json, thaw_json
 from .endpoint_origins import referenced_host_groups
@@ -11,12 +11,19 @@ from .file_origins import PREFIXES, HostPurpose, referenced_groups
 from .models import AppConfig, PluginConnections
 from .resolution import ResolvedApplicationConfig
 
+if TYPE_CHECKING:
+    from .runtime_configuration import RuntimeConfiguration
 
-def configuration_view(resolved: ResolvedApplicationConfig) -> Mapping[str, Any]:
+
+def configuration_view(resolved: ResolvedApplicationConfig | RuntimeConfiguration) -> Mapping[str, Any]:
+    if not isinstance(resolved, ResolvedApplicationConfig):
+        return resolved.file_configuration
     return cast(Mapping[str, Any], getattr(resolved, "_file_configuration", {}))
 
 
-def diagnosed_view(resolved: ResolvedApplicationConfig, connections: Mapping[str, PluginConnections]) -> dict[str, Any]:
+def diagnosed_view(
+    resolved: ResolvedApplicationConfig | RuntimeConfiguration, connections: Mapping[str, PluginConnections]
+) -> dict[str, Any]:
     """Complete endpoint usage only after static author declarations were composed."""
     view = cast(dict[str, Any], thaw_json(configuration_view(resolved)))
     for plugin_id, connection in connections.items():
@@ -42,7 +49,8 @@ def unused_variables(view: Mapping[str, Any]) -> list[dict[str, str]]:
         }
         for plugin_id, purposes in view.items()
         for item in purposes.values()
-        for name, variable in item["variables"].items()
+        if item.get("scope") != "shared"
+        for name, variable in item.get("variables", {}).items()
         if variable["usage_complete"] and not variable["referenced_by"]
     ]
 

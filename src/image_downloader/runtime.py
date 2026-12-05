@@ -9,6 +9,7 @@ from .application.requests import (
     WorkflowPlanRequest,
     WorkflowRequest,
 )
+from .application.runtime_configuration import compose_runtime
 from .application.service import DownloadService
 from .credentials.plugin_secrets import RuntimeSecrets
 from .media.artifact_pipeline import ArtifactPipeline
@@ -18,6 +19,7 @@ from .storage.state import UpdateState
 from .transport.gateway import RequestGateway
 
 __all__ = [
+    "compose_runtime",
     "DownloadRequest",
     "InspectRequest",
     "UpdateCheckRequest",

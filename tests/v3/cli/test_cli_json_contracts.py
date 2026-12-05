@@ -66,7 +66,7 @@ def test_cookie_json_never_exposes_passphrases_or_cookie_records(monkeypatch, tm
     calls: list[tuple[str, str, str | None]] = []
 
     class Store:
-        def __init__(self, _filesystem: object, *, store: object) -> None:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
             pass
 
         def export_file(self, path: Path, passphrase: str) -> None:
@@ -84,13 +84,30 @@ def test_cookie_json_never_exposes_passphrases_or_cookie_records(monkeypatch, tm
             "plugins": {"root": str((tmp_path / "plugins").resolve())},
         }
     )
-    monkeypatch.setattr(cookie_command, "CookieStore", Store)
-    monkeypatch.setattr(cookie_command, "_config_for", lambda *_args, **_kwargs: (config, tmp_path, tmp_path, "test"))
+    monkeypatch.setattr(cookie_command, "BindingCookieStore", Store)
+    from dataclasses import replace
+
+    from support.configuration import runtime_configuration_fixture
+
+    from image_downloader import SiteAuthAccess
+    from image_downloader.configuration.runtime_configuration import RuntimeBinding
+
+    configured = replace(
+        runtime_configuration_fixture(config, tmp_path),
+        bindings={
+            "com.example.gallery": {
+                "main": RuntimeBinding("main", SiteAuthAccess(origins=("https://example.test",)), "allow")
+            }
+        },
+    )
+    monkeypatch.setattr(cookie_command, "_resolved_config_for", lambda *_args, **_kwargs: configured)
     monkeypatch.setattr(cookie_command, "_persist_initial_user_config", lambda *_args: None)
     monkeypatch.setattr(cookie_command.getpass, "getpass", lambda *_args: "never-print-this-passphrase")
 
     destination = tmp_path / "cookies.export"
-    args = cli.build_parser().parse_args(["cookie", "export", str(destination), "--json"])
+    args = cli.build_parser().parse_args(
+        ["cookie", "export", str(destination), "--plugin", "com.example.gallery", "--binding", "main", "--json"]
+    )
     assert asyncio.run(cli.run(args)) == cli.EXIT_SUCCESS
 
     assert calls == [("export", str(destination), "never-print-this-passphrase")]

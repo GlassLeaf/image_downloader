@@ -17,7 +17,7 @@ import image_downloader.commands.setup as cli_setup
 import image_downloader.configuration.paths as configuration_paths
 from image_downloader.cli import EXIT_CONFIGURATION, EXIT_SUCCESS, build_parser, doctor
 from image_downloader.commands.validation import validate_arguments
-from image_downloader.config import AppConfig, apply_overrides, load_application_config
+from image_downloader.config import AppConfig, apply_overrides, load_runtime_configuration
 from image_downloader.diagnostics import diagnostic_for
 from image_downloader.exceptions import ConfigurationError, StorageSafetyError
 from image_downloader.plugins.plugin_manifest import effective_verification_mode
@@ -25,11 +25,15 @@ from image_downloader.plugins.runtime import PluginRuntime
 from image_downloader.storage import FileSystem
 
 
+def load_application_config(*args, **kwargs):
+    return load_runtime_configuration(*args, **kwargs).config
+
 def _user_config(path: Path, *, verification: str = "strict") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     content = "\n".join(
         (
             "config_version: 2",
+            "config_format: auth-targets",
             "site_plugins:\n  order: []",
             "storage:",
             f"  data_root: {(path.parent / 'data').resolve()}",
@@ -196,7 +200,12 @@ def test_successful_url_creates_roots_and_plugin_list_reuses_the_new_configurati
         def compose(self) -> FakeService:
             return FakeService()
 
-    monkeypatch.setattr(cli_download, "_config_for", record_config_source)
+    def record_runtime_source(*args, **kwargs):
+        result = cli_setup._resolved_config_for(*args, **kwargs)
+        sources.append(result.source)
+        return result
+
+    monkeypatch.setattr(cli_download, "_resolved_config_for", record_runtime_source)
     monkeypatch.setattr(cli_plugin, "_config_for", record_config_source)
     monkeypatch.setattr(cli_download, "RuntimeComposer", FakeComposer)
     command = ["--data-root", str(data_root), "--plugin-root", str(plugin_root)]
@@ -205,7 +214,7 @@ def test_successful_url_creates_roots_and_plugin_list_reuses_the_new_configurati
     assert asyncio.run(cli.run(build_parser().parse_args(["plugin", "list", *command]))) == EXIT_SUCCESS
     assert sources == ["defaults", "user"]
     snapshot = yaml.safe_load(user_config.read_text(encoding="utf-8"))
-    assert snapshot == {"config_version": 2, "site_plugins": {"order": []}}
+    assert snapshot == {"config_version": 2, "config_format": "auth-targets", "site_plugins": {"order": []}}
     assert "storage" not in snapshot and "plugins" not in snapshot
 
 
@@ -226,7 +235,8 @@ def test_invalid_user_root_is_rejected_without_repairing_file(tmp_path: Path, mo
     user_config = tmp_path / "user" / "conf" / "app.yaml"
     user_config.parent.mkdir(parents=True)
     user_config.write_text(
-        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: relative-data}\n"
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nstorage: {data_root: relative-data}\n"
         "plugins: {root: relative-plugins}\nnetwork: {max_attempts: 9}\n",
         encoding="utf-8",
     )
@@ -251,7 +261,8 @@ def test_profile_init_preserves_automatic_root_configuration(tmp_path: Path, mon
     config = tmp_path / "user" / "conf" / "app.yaml"
     config.parent.mkdir(parents=True)
     config.write_text(
-        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: config)
@@ -267,7 +278,8 @@ def test_profile_init_uses_explicit_configuration_without_rewriting_roots(
     config = (tmp_path / "custom" / "app.yaml").resolve()
     config.parent.mkdir()
     config.write_text(
-        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
         encoding="utf-8",
     )
     args = build_parser().parse_args(["config", "profile", "init", "work", "--config", str(config)])
@@ -297,7 +309,8 @@ def test_default_and_explicit_null_roots_work_noninteractively(
 
     explicit = tmp_path / "explicit.yaml"
     explicit.write_text(
-        "config_version: 2\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nstorage: {data_root: null}\nplugins: {root: null}\n",
         encoding="utf-8",
     )
     assert asyncio.run(doctor(build_parser().parse_args(["doctor", "--config", str(explicit)]))) == EXIT_SUCCESS
@@ -319,7 +332,9 @@ def test_unsafe_absolute_root_is_not_replaced_by_interactive_setup(
     unsafe = tmp_path / "not-a-directory"
     unsafe.write_text("not a directory", encoding="utf-8")
     user_config.write_text(
-        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: {unsafe}\nplugins:\n  root: null\n",
+        f"config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\n"
+        f"storage:\n  data_root: {unsafe}\nplugins:\n  root: null\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: user_config)
@@ -485,6 +500,7 @@ def test_config_init_creates_sparse_explicit_configuration(tmp_path: Path) -> No
     assert value.plugins.root == str(plugins)
     assert set(yaml.safe_load(config.read_text(encoding="utf-8"))) == {
         "config_version",
+        "config_format",
         "storage",
         "plugins",
         "site_plugins",
@@ -496,7 +512,11 @@ def test_config_init_without_roots_creates_sparse_template(tmp_path: Path, capsy
 
     assert asyncio.run(cli.run(build_parser().parse_args(["config", "init", str(config)]))) == EXIT_SUCCESS
     assert "created configuration" in capsys.readouterr().out
-    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {"config_version": 2, "site_plugins": {"order": []}}
+    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {
+        "config_version": 2,
+        "config_format": "auth-targets",
+        "site_plugins": {"order": []},
+    }
 
 
 def test_config_init_without_path_uses_fixed_user_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -507,6 +527,7 @@ def test_config_init_without_path_uses_fixed_user_location(tmp_path: Path, monke
     assert user_config.is_file()
     assert yaml.safe_load(user_config.read_text(encoding="utf-8")) == {
         "config_version": 2,
+        "config_format": "auth-targets",
         "site_plugins": {"order": []},
     }
 

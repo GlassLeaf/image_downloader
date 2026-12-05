@@ -9,6 +9,10 @@
 ## image_downloader
 
 <!-- api-inventory:start image_downloader -->
+RuntimeConfiguration
+load_runtime_configuration
+apply_runtime_overrides
+compose_runtime
 LoginApprovalRequest
 LoginApprover
 PluginAuthAccess
@@ -152,6 +156,9 @@ UpdateCheckUnsupportedError
 ## image_downloader.config
 
 <!-- api-inventory:start image_downloader.config -->
+RuntimeConfiguration
+load_runtime_configuration
+apply_runtime_overrides
 AppConfig
 DEFAULT_CONFIG
 Profile
@@ -204,6 +211,7 @@ default_plugin_root
 ## image_downloader.runtime
 
 <!-- api-inventory:start image_downloader.runtime -->
+compose_runtime
 DownloadRequest
 InspectRequest
 UpdateCheckRequest

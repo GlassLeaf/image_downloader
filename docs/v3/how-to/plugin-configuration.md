@@ -1,192 +1,276 @@
 # プラグインの選択・接続・認証を設定する
 
-この手順はユーザー設定ファイル用です。プラグインの配置・信頼管理は
-[パッケージリファレンス](../reference/plugin-package.md)、既存ファイルの変更は
-[手動移行ガイド](plugin-configuration-migration.md)を参照してください。
-API v3、config_version 2、manifest/catalog schema_version 1は維持します。
+通常CLIは`config_version: 2`と`config_format: auth-targets`を使います。APIは3、manifest/catalogのschemaは1、catalog_formatはtrust-pinsのままです。
+既存設定は[手動移行](plugin-configuration-migration.md)が必要です。パッケージ・作者YAML・署名・承認pinは編集しません。
 
-## 三つのホスト一覧
+## ファイルの役割
 
-| 用途 | 定義場所 | 参照式 | 適用範囲 |
+`app.yaml`は全体設定と選択順、`plugin-settings/<id>.yaml`は一つのプラグインの選択・接続・資格情報参照・認証権限を管理します。
+`auth.yaml`は共有する認証対象と認証用変数、既存のSMTP・実行方針だけを管理し、プラグインIDを記述しません。
+共有が不要ならbindingにoriginを直接書けるため、auth.yamlは不要です。
+
+| 用途 | 定義場所 | 許可する参照式 | 合成範囲 |
 | --- | --- | --- | --- |
-| 入力URLからプラグインを選択 | `plugin-settings/<id>.yaml`の`selection.host_groups` | `${selection.host_groups.<name>}` | 共通→profile→site |
-| endpointの接続先を構成 | `auth.yaml`の`plugins.<id>.connections.host_groups` | `${connections.host_groups.<name>}` | 共通→profile→site |
-| 資格情報・認証方針を共有する範囲 | `auth.yaml`の`plugins.<id>.auth_host_groups` | `${auth_host_groups.<name>}` | 共通→profile |
+| 選択 | プラグイン設定の`selection.host_groups` | `${selection.host_groups.name}` | 共通→profile→site |
+| 接続 | プラグイン設定の`connections.host_groups` | `${connections.host_groups.name}` | 共通→profile→site |
+| 認証 | auth.yamlの`auth_host_groups` | `${auth_host_groups.name}` | 共通→profile |
 
-同じ名前を定義しても別々の一覧です。接続用一覧の編集では選択・認証範囲を変更しません。
-`selection.origins`は選択用だけ、`bindings.<name>.origins`は認証用だけ、endpointの`origin`は接続用だけを
-参照できます。別用途・未定義・参照された空グループはエラーです。別ファイルや作者の設定から補完しません。
-endpointでは`${config.*}`・`${operation.*}`も利用できます。固有`config`の文字列はコアが展開しません。
+別用途の変数・未定義・参照された空グループはエラーです。別名前空間から補完しません。
+変数は任意で、originの直接記述も可能です。endpointでは`${config.*}`・`${operation.*}`も使えます。
+プラグイン固有`config`の文字列はコアが変換・展開しません。
+originはscheme・正規化host・実効portで比較します。path・query・fragment・userinfoは使えません。
+HTTPSの`*.example.com`は左端一階層だけに一致し、本体は別指定です。IP・portはoriginに直接書きます。
+グループは具体的DNSホスト名の配列、名前は`[a-z][a-z0-9_]{0,63}`です。URL・IP・port・ワイルドカード・再帰変数は値に使えません。
+IDNA・大小文字・末尾ドットを正規化し、重複を除きます。origin式の配列参照は一つまでです。
 
-変数は任意です。各originへ直接`https://example.com`と書けます。originはscheme・正規化host・実効portで比較し、
-パス・query・fragment・userinfoを含めません。IPとportはoriginに直接記述します。
-HTTPSの`*.example.com`は左端一階層だけに一致し、本体`example.com`は別指定です。
-グループの値はDNSホスト名だけです。URL・port・IP・ワイルドカード・別変数を値に書けません。
-IDNA・大小文字・末尾ドットを正規化し、重複を除きます。グループ名は`[a-z][a-z0-9_]{0,63}`です。
-一つのorigin式の配列展開は一回までで、再帰展開はしません。
-
-`app.yaml`の`site_plugins.order`は自動選択の明示順です。重複したoriginでも具体性で並べ替えません。
-無効なIDは選択候補から除きます。最初の有効な一致IDが未配置・検証失敗・matches不一致なら停止し、次順位へ進みません。
-自動選択候補がない場合だけ、既定で有効な汎用HTML fallbackを使います。
-orderにないIDは自動選択しません。`--plugin`でもorigin等の制限を適用し、`--force-plugin`が省略するのはmatchesだけです。
+`site_plugins.order`は明示した順序です。具体性で並べ替えません。最初の有効な一致IDを選び、未配置・検証失敗・matches不一致なら停止します。
+候補がない場合だけ既定で有効な汎用HTML fallbackを使います。リスト外は自動選択しません。
+`--plugin`にもenabled・origin・種別・検証を適用し、`--force-plugin`が省略するのはmatchesだけです。
+操作時に選択範囲・順序を変更できません。
 
 ## 認証なしの最小構成
 
-次の二つのファイルだけを用意します。プラグイン自体は別途配置・承認してください。
+各例の先頭コメントは配置先です。プラグイン本体は別途[配置・承認](../reference/plugin-package.md)してください。
 
 ```yaml
 # minimal/app.yaml
 config_version: 2
+config_format: auth-targets
 site_plugins:
   order: [com.example.gallery]
 ```
 
 ```yaml
 # minimal/plugin-settings/com.example.gallery.yaml
-enabled: true
 selection:
   origins: [https://gallery.example.com]
 ```
 
-`auth.yaml`は不要です。資格情報を登録しただけでは提供・新規ログインを許可しません。
-認証方針を明示して全面的に禁止する場合は、次の例のallow/askをdeny/denyにします。
+bindingがなければ、資格情報取得・ログイン・認証状態の利用はすべて拒否です。旧profile共通Cookieは読みません。
 
-## 認証あり
+## 認証あり・originを直接指定
 
 ```yaml
-# authenticated/app.yaml
+# direct/app.yaml
 config_version: 2
-site_plugins:
-  order: [com.example.gallery]
+config_format: auth-targets
+site_plugins: {order: [com.example.gallery]}
 ```
 
 ```yaml
-# authenticated/plugin-settings/com.example.gallery.yaml
+# direct/plugin-settings/com.example.gallery.yaml
+selection: {origins: [https://gallery.example.com]}
+credentials:
+  personal: {username: GALLERY_USERNAME, password: GALLERY_PASSWORD}
+auth:
+  bindings:
+    main:
+      origins: [https://gallery.example.com]
+      credentials: personal
+      access: {credential_access: allow, login: ask, auth_use: allow}
+```
+
+`credentials.personal`は論理名から保管庫参照名への対応です。秘密値は`credential plugin set com.example.gallery GALLERY_PASSWORD`等で登録します。
+設定・登録・実行でdata rootとprofileを揃えます。bindingのcredentials省略時は資格情報なしで、許可は推測しません。
+
+## 共有targetを使う
+
+```yaml
+# shared/app.yaml
+config_version: 2
+config_format: auth-targets
+site_plugins: {order: [com.example.gallery]}
+```
+
+```yaml
+# shared/auth.yaml
+auth_host_groups:
+  gallery: [gallery.example.com, login.example.com]
+targets:
+  gallery:
+    origins: ["https://${auth_host_groups.gallery}"]
+```
+
+```yaml
+# shared/plugin-settings/com.example.gallery.yaml
 selection:
-  host_groups:
-    input: [gallery.example.com]
+  host_groups: {input: [gallery.example.com]}
   origins: ["https://${selection.host_groups.input}"]
+credentials:
+  personal: {password: GALLERY_PASSWORD}
+auth:
+  defaults:
+    session: {persistence: persistent}
+  bindings:
+    main:
+      target: gallery
+      credentials: personal
+      access: {credential_access: allow, login: ask, auth_use: allow}
 ```
 
-```yaml
-# authenticated/auth.yaml
-plugins:
-  com.example.gallery:
-    auth_host_groups:
-      account: [gallery.example.com]
-    defaults:
-      session: {persistence: persistent}
-    bindings:
-      personal:
-        origins: ["https://${auth_host_groups.account}"]
-        credential_access: allow
-        login: ask
-        credentials: {password: GALLERY_PASSWORD}
-```
-
-秘密値は`image-downloader credential plugin set com.example.gallery GALLERY_PASSWORD`で登録します。
-設定・資格情報登録・実行のdata rootとprofileを一致させてください。bindingはorigin単位の認証共有範囲で、
-同じbindingの全originに資格情報参照・許可を適用します。binding同士の範囲重複は禁止です。
+targetはorigin集合だけです。権限・資格情報・セッション共有を生成しません。
+bindingはtargetかoriginsの一方だけを必須とし、targetへのorigin追加・部分上書きはできません。
+共有target同士の重複は許容します。同じプラグインの有効binding同士の重複は拒否します。
 
 ## 別ログイン先・CDNあり
 
 ```yaml
-# separate-hosts/app.yaml
+# separate/app.yaml
 config_version: 2
-site_plugins:
-  order: [com.example.gallery]
+config_format: auth-targets
+site_plugins: {order: [com.example.gallery]}
 ```
 
 ```yaml
-# separate-hosts/plugin-settings/com.example.gallery.yaml
-selection:
+# separate/plugin-settings/com.example.gallery.yaml
+selection: {origins: [https://gallery.example.com]}
+connections:
   host_groups:
-    input: [gallery.example.com]
-  origins: ["https://${selection.host_groups.input}"]
+    identity: [login.example.com]
+    assets: [cdn.example.net]
+  endpoints:
+    login: {origin: "https://${connections.host_groups.identity}", auth: session}
+    assets: {origin: "https://${connections.host_groups.assets}", auth: none}
+credentials:
+  personal: {password: GALLERY_PASSWORD}
+auth:
+  bindings:
+    main:
+      origins: [https://gallery.example.com, https://login.example.com]
+      credentials: personal
+      access: {credential_access: allow, login: ask, auth_use: allow}
+```
+
+endpoint名・auth方式は作者宣言に合わせます。CDNを接続先へ追加しても、選択範囲や認証範囲は広がりません。
+
+## 複数アカウント・profile
+
+共通設定で選択と接続を持ち、profileで資格情報セット・bindingを全置換できます。
+
+```yaml
+# accounts/app.yaml
+config_version: 2
+config_format: auth-targets
+site_plugins: {order: [com.example.gallery]}
 ```
 
 ```yaml
-# separate-hosts/auth.yaml
-plugins:
-  com.example.gallery:
-    auth_host_groups:
-      account: [gallery.example.com, login.example.com]
-    bindings:
-      personal:
-        origins: ["https://${auth_host_groups.account}"]
-        credential_access: allow
-        login: ask
-        credentials: {password: GALLERY_PASSWORD}
-    connections:
-      host_groups:
-        identity: [login.example.com]
-        assets: [cdn.example.net]
-      endpoints:
-        login: {origin: "https://${connections.host_groups.identity}", auth: session}
-        assets: {origin: "https://${connections.host_groups.assets}", auth: none}
+# accounts/plugin-settings/com.example.gallery.yaml
+selection: {origins: [https://gallery.example.com]}
+credentials:
+  personal: {password: PERSONAL_PASSWORD}
+auth:
+  bindings:
+    main:
+      origins: [https://gallery.example.com]
+      credentials: personal
+      access: {credential_access: allow, login: ask, auth_use: allow}
 ```
 
-endpoint名・auth方式はプラグインの作者宣言に合わせます。この例では入力サイトだけを自動選択対象にし、
-ログイン先だけを認証共有範囲へ追加し、CDNへ認証を送らない構成です。接続先を増やしても選択・認証範囲は広がりません。
+```yaml
+# accounts/profiles/work/app.yaml
+{}
+```
+
+```yaml
+# accounts/profiles/work/plugin-settings/com.example.gallery.yaml
+credentials:
+  personal: {password: WORK_PASSWORD}
+auth:
+  bindings:
+    main:
+      origins: [https://gallery.example.com]
+      credentials: personal
+      access: {credential_access: allow, login: ask, auth_use: allow}
+      session: {persistence: ephemeral}
+```
+
+`--profile work`で切り替えます。同じ入力originで複数bindingを重ねることはできません。
+target・資格情報セット・bindingは同名単位の全置換です。profileの`null`は名前単位の明示削除、unsetは編集レイヤーの記述だけを除去します。
+ホストグループは名前単位、配列は置換です。共通配列への将来の追加は上書き配列へ継承されません。
+認証用変数・target・資格情報セット・認証bindingはsiteへ配置できません。選択・接続はsiteで上書きできます。
+
+## 三つの権限と状態保存
+
+| 項目 | 制御する処理 |
+| --- | --- |
+| `credential_access: allow/deny` | 選択した資格情報セットからの秘密値取得 |
+| `login: allow/ask/deny` | login・refresh実行と承認 |
+| `auth_use: allow/deny` | コア管理Cookie送信・認証トークン付与・Cookie値参照 |
+
+三項目をすべて指定します。`auth_use: deny`でも許可されたログインは実行できます。Cookieは受信・保存できますが送信せず、get_cookies()は空です。
+認証必須要求は拒否時に停止し、AUTOは認証を付与せず実行できます。入力URLでbindingを決め、リダイレクトでも選び直しません。
+実通信では入力origin・有効endpoint・選択した認証範囲を照合します。拒否時に別プラグインへ進みません。
+
+保存方針はbinding→`auth.defaults.session.persistence`→persistentの順に解決します。権限とは独立です。
+新形式のCookieはprofile内でプラグインID・ローカルbinding名・正規化origin集合・論理資格情報名と保管庫参照の対応から分離します。
+target名や資格情報セット名だけの変更では別アカウントと判定しません。ephemeralは永続領域を読み書きせず、同じコマンドの同じbindingだけで共有します。
+トークン・AuthFlow・承認は実行コンテキストで分離し、inspect・workflow計画の変更を本実行へ戻しません。
+旧profile Cookieとの同期はありません。任意のPythonコードや、一度渡した秘密値の独自利用を隔離する機能ではありません。
 
 ## 管理コマンド
 
-以下では`--config C:\Config\app.yaml`を省略しています。既定の設定場所以外では各コマンドに指定してください。
+以下では`--config C:\Config\app.yaml`を省略しています。書込みは`--scope common|profile|site`が必須です。
+profileは`--profile NAME`、siteは`--site global|HOST`と必要に応じてprofileも指定します。認証項目のsite編集は拒否します。
 
 ```powershell
 image-downloader config plugin origins set com.example.gallery --origin https://gallery.example.com --scope common
 image-downloader config routing add com.example.gallery --scope common
 image-downloader config routing list
 image-downloader config routing move com.example.gallery --before com.example.other --scope common --dry-run
-image-downloader config routing remove com.example.gallery --scope common
-image-downloader config routing clear --scope common
-image-downloader config plugin enabled set com.example.gallery false --scope profile --profile work
 image-downloader config plugin enabled unset com.example.gallery --scope profile --profile work
-image-downloader config plugin origins unset com.example.gallery --scope profile --profile work
-image-downloader config hosts set com.example.gallery input --purpose selection --host gallery.example.com --host gallery.example.net --scope common
-image-downloader config hosts unset com.example.gallery input --purpose selection --scope profile --profile work
-image-downloader config auth binding set com.example.gallery personal --origin https://gallery.example.com --credential-access allow --login ask --credential password=GALLERY_PASSWORD --scope common
-image-downloader config auth binding show com.example.gallery personal
-image-downloader config auth binding remove com.example.gallery personal --scope profile --profile work
+image-downloader config hosts set com.example.gallery input --purpose selection --host gallery.example.com --scope common
+image-downloader config hosts set com.example.gallery identity --purpose connection --host login.example.com --scope common
+image-downloader config auth hosts set gallery --host gallery.example.com --host login.example.com --scope common
+image-downloader config auth target set gallery --origin 'https://${auth_host_groups.gallery}' --scope common
+image-downloader config plugin credentials set com.example.gallery personal --credential password=GALLERY_PASSWORD --scope common
+image-downloader config plugin auth binding set com.example.gallery main --target gallery --credentials personal --credential-access allow --login ask --auth-use allow --scope common
+image-downloader config plugin auth binding show com.example.gallery main
+image-downloader config plugin auth binding remove com.example.gallery main --scope profile --profile work
+image-downloader config plugin apply com.example.gallery --file C:\Config\gallery-edit.yaml --scope common --dry-run
 ```
 
-`routing add`の前に実効originが必要です。登録済みIDへのaddは拒否し、moveを案内します。
-`--before`と`--after`は排他で、addは省略時に末尾、moveではどちらかが必須です。
-hostsの`--purpose connection|auth`で別の一覧を編集できます。`--origin`・`--host`・`--credential`は繰り返し指定します。
-binding setは全置換し、origin・credential_access・loginが必須です。session persistenceは省略時に既定を継承します。
-profileで継承bindingをremoveすると、そのprofileに`null`を保存します。
+routingはlist/add/remove/move/clear、origins・enabled・hostsはset/unset、target・credentials・bindingはshow/set/unset/removeです。
+addは実効originが必要で、既定末尾です。既存IDにはmoveを使い、`--before`か`--after`を指定します。
+binding setはtargetかoriginと三権限が必須、credentials setは繰り返す`--credential 論理名=保管庫参照名`でセット全体を置換します。秘密値は扱いません。
+applyは入力に書いたトップレベル項目を置換し、未記載項目を保持します。routing・共有targetを同時更新しません。
+共有targetの変更では利用先と展開範囲を表示し、参照切れを生む削除は保存しません。
 
-書込みには`--scope`が必須です。profileは`--profile`、siteは`--site global|HOST`を指定し、siteに`--profile`も
-指定すればprofile内のsiteを編集します。認証用一覧・bindingはsiteで編集できません。
-新しいprofileは先に既存の`config profile init NAME`で初期化してください。
-unsetは編集レイヤーの記述だけを消し、表示されるafterで継承元の実効値を確認できます。
-マッピングは名前ごとに合成し、同名グループの配列は置換します。配列を上書きすると親への将来の追加も継承しません。
-空マッピングは親のグループを削除しません。
-YAMLアンカーを別用途と共有していても、編集対象を切り離して更新します。
-同じファイルの`<<`マージから直接継承している値のunsetは、マージ元の手動編集を案内して停止します。
-
-一回のコマンドが更新するのは一ファイルだけです。全profile・siteの候補設定を事前検証し、コメント・改行を保持して
-同じディレクトリの一時ファイルから原子的に置換します。管理コマンド同士は排他し、読み取ったファイル・一覧の
-変更を検出したら停止します。複数コマンドをまたぐ全体の原子性は保証しません。
-`--dry-run`は変更案だけを表示し、ファイルもロックも作成しません。外部プラグインコード・資格情報の読取り・
-catalogの承認変更は行いません。不正・旧形式の設定を管理コマンドで段階的に修復することはできず、手動編集が必要です。
-
-## 確認とPython APIとの違い
+各操作は一ファイルだけを更新します。全profile・site検証、コメント・改行保持、排他、読込ファイル・配置一覧・apply入力の変更検出、同一ディレクトリからの原子的置換を行います。
+複数コマンド間の全体原子性は保証しません。`--dry-run`は変更案だけです。外部プラグインコード・保管庫読取り・catalog更新を行いません。
+不正・旧形式の設定は管理コマンドで段階修復せず、手動編集してください。YAMLマージからのunsetは手動修正が必要な場合があります。
 
 ```powershell
 image-downloader config validate --config C:\Config\app.yaml
 image-downloader config explain --config C:\Config\app.yaml --url https://gallery.example.com/work --json
 image-downloader doctor --config C:\Config\app.yaml --host https://gallery.example.com/work --json
+image-downloader cookie export C:\Backup\gallery.enc --plugin com.example.gallery --binding main
+image-downloader cookie import C:\Backup\gallery.enc --plugin com.example.gallery --binding main
+image-downloader cookie browser-import gallery.example.com --plugin com.example.gallery --binding main
 ```
 
-explainは設定だけで候補・決定理由・fallbackを説明します。matchesは未実行で、配置・署名・実行の成功を保証しません。
-既存の`--host`も利用できます。JSONの`file_configuration`は原文の式、用途、定義元、参照箇所、選択originの展開結果を
-示します。接続先の展開結果は既存の`effective.plugin_settings.<id>.resolved_endpoints`に、認証originは
-`effective.plugin_settings.<id>.auth_access.sites.<name>.resolved_origins`に表示します。
-作者宣言を未調査の接続用変数は`usage_complete: false`で、未使用と断定しません。
-doctorは作者宣言を静的に合成して確認します。実際のmatchesとネットワーク動作は利用するprofile・siteで別途確認します。
+Cookie操作は永続bindingだけが対象です。対象外Cookieを含む入力は変更前に拒否します。
+explain/doctorの`file_configuration`・`shared_authentication`・`authentication_selection`で原式・出典・target利用先・資格情報の論理名・三権限・セッション識別を確認できます。
+秘密値と保管庫参照名は表示しません。matchesは静的説明では未実行です。作者宣言未調査の接続変数は未使用と断定しません。
 
-公開Pythonモデルの`PluginSettings.host_groups`・`PluginAuthAccess.host_groups`・`PluginSelection.origins`や
-その入力形式は変更していません。Python API入力と作者YAMLの`${host_groups.*}`は従来の意味です。
-ユーザーファイルの新名称・参照式は読込みアダプターが既存モデルへ変換し、選択用変数はレイヤー合成後に確定originへ
-展開します。ファイル用の`selection.host_groups`等をPythonモデルへ直接渡さないでください。
+## Python APIとの違い
+
+```python
+from pathlib import Path
+from image_downloader import load_runtime_configuration, apply_runtime_overrides, compose_runtime
+
+configuration = load_runtime_configuration(Path("C:/Config/app.yaml"))
+configuration = apply_runtime_overrides(configuration, auth_patches={
+    "com.example.gallery": {"login": "deny", "auth_use": "deny"}
+})
+service = compose_runtime(configuration)
+# await service.download(DownloadRequest(url=...)); finally: await service.close()
+```
+
+RuntimeConfigurationは設定・認証ポリシー・配置情報・出典を不変データとして保持します。
+既存Request型を使えますが、新経路では旧Requestの認証上書きフィールドを拒否し、apply_runtime_overridesを使います。
+`override`は共通設定、`auth_replacements`はplugin→binding単位の全置換、`auth_patches`は選択bindingの三権限・sessionだけです。
+CLIの`--auth-binding-replace`も新binding形式、`--auth-policy-patch`はこの限定patchです。
+旧load_application_config/resolve_application_config・RuntimeComposer(AppConfig)・直接構築モデルは互換Python経路として維持します。
+旧読込APIに新形式を渡すと新APIの案内付きエラーです。作者YAML・旧Python APIの`${host_groups.*}`は変更しません。
+RuntimeConfigurationをAppConfigだけへ落として権限を渡す使い方は避け、構成全体をcompose_runtimeへ渡してください。

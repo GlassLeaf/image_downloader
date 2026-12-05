@@ -5,14 +5,19 @@
 選択順・origin・用途別ホスト一覧・bindingの永続編集は
 [管理コマンドと設定例](../how-to/plugin-configuration.md#管理コマンド)を参照してください。
 `config routing list/add/remove/move/clear`、`config plugin origins|enabled set/unset`、
-`config hosts set/unset --purpose selection|connection|auth`、`config auth binding show/set/remove`を提供します。
-書込みは`--scope common|profile|site`を必須とし、`--dry-run`は検証と変更案表示だけを行います。
+`config hosts set/unset --purpose selection|connection`、共有認証用の`config auth hosts set/unset`を提供します。
+共有対象は`config auth target show/set/unset/remove NAME`、資格情報セットは`config plugin credentials show/set/unset/remove ID NAME`、
+bindingは`config plugin auth binding show/set/unset/remove ID NAME`、まとめ編集は`config plugin apply ID --file PATH`です。
+旧config auth bindingと旧--purpose authは新コマンドを案内して拒否します。
+書込みは`--scope common|profile|site`が必須で、`--dry-run`は変更案だけです。編集先は`--profile`・`--site global|HOST`で指定します。
+認証target・認証変数・資格情報セット・bindingのsite編集は拒否します。
 `config explain --url URL`は静的な選択理由を追加表示し、既存の`--host`とJSONキーを維持します。
-書込み先は`--profile`・`--site global|HOST`で指定します。host編集は`--host`を繰り返し、
-origin編集は`--origin`を繰り返します。順序指定は`--before ID`／`--after ID`で、同時指定は拒否します。
-binding setは`--origin`・`--credential-access allow|deny`・`--login allow|ask|deny`が必須です。
-`--credential NAME=VAULT_REFERENCE`は繰り返し指定でき、秘密値は既存のcredentialコマンドで登録します。
-`--session-persistence persistent|ephemeral`を省略すると既定の保存方針を継承します。
+`--origin`・`--host`は繰り返せます。順序は`--before ID`か`--after ID`で指定します。
+binding setは`--target NAME`か繰り返す`--origin`、三権限の`--credential-access allow|deny`・`--login allow|ask|deny`・`--auth-use allow|deny`が必須です。
+`--credentials NAME`は資格情報セットを選択し、省略時は資格情報なしです。資格情報セットのsetは`--credential 論理名=保管庫参照名`を繰り返します。
+秘密値は既存credentialコマンドで登録します。`--session-persistence persistent|ephemeral`省略時はbinding→auth.defaults→persistentを継承します。
+新形式のcookie export/import/browser-importは`--plugin ID --binding NAME`が必須で、永続bindingだけを対象にします。
+認証overrideは新binding形式の`--auth-binding-replace`と、三権限・sessionだけの`--auth-policy-patch`です。
 
 <a id="cli-forms"></a>
 

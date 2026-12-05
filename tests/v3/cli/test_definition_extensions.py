@@ -316,7 +316,7 @@ def test_added_config_field_diagnostics_include_field_and_location(
 ):
     path = tmp_path / "app.yaml"
     content = (
-        f"config_version: 2\nsite_plugins:\n  order: []\nnetwork:\n  {name}: {value}\n"
+        f"config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\nnetwork:\n  {name}: {value}\n"
         "  headers: {Authorization: private-secret}\n"
     )
     path.write_text(content, encoding="utf-8")
@@ -332,7 +332,7 @@ def test_added_config_field_diagnostics_include_field_and_location(
         details = payload["details"]
         assert details["kind"] == "configuration_value"
         assert details["field"] == f"network.{name}"
-        assert details["source"] == "app:app.yaml" and details["line"] == 5
+        assert details["source"] == "app:app.yaml" and details["line"] == 6
         assert details["column"] >= 1
     assert path.read_text(encoding="utf-8") == content
 

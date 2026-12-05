@@ -18,6 +18,11 @@ GROUPS = (
 
 # name: (purpose group, meaning, behavior when omitted).
 OPTION_HELP = {
+    "auth-use": ("Authentication", "Allow or deny core-managed Cookie and token use.", "required for binding set"),
+    "target": ("Authentication", "Use one shared authentication target.", "specify target or origins"),
+    "credentials": ("Authentication", "Select a named credential-reference set.", "no credentials"),
+    "binding": ("Authentication", "Select a local persistent binding for Cookie operations.", "required"),
+    "file": ("Configuration and profile", "Read top-level plugin settings to replace from this YAML file.", "required"),
     "scope": ("Configuration and profile", "Edit only the common, profile, or site layer.", "required for writes"),
     "site": (
         "Configuration and profile",
@@ -26,7 +31,7 @@ OPTION_HELP = {
     ),
     "purpose": (
         "Configuration and profile",
-        "Select the independent selection, connection, or auth namespace.",
+        "Select selection or connection; the old auth spelling redirects to config auth hosts.",
         "required",
     ),
     "origin": (

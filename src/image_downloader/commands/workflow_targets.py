@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from ..application.composer import RuntimeComposer
 from ..application.requests import WorkflowPlanRequest
+from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
 from ..application.workflow_state import WorkflowStateService
 from ..configuration.models import AppConfig
 from ..models import (
@@ -30,7 +30,7 @@ from ..storage.workflow_targets import change_result
 from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import StateArguments
-from .setup import _config_for, _plugin_root
+from .setup import _config_for, _plugin_root, _resolved_config_for
 
 
 def target_payload(row: WorkflowTargetRecord) -> dict[str, object]:
@@ -120,8 +120,10 @@ async def _query_targets_plan(
 ) -> WorkflowTargetChangePlan | None:
     assert args.query_targets_from_workflow_url is not None
     outcome.expect_shutdown()
+
+    resolved = _resolved_config_for(args, urlparse(args.query_targets_from_workflow_url).hostname)
     service = RuntimeComposer(
-        config,
+        resolved,
         config_root=config_root,
         plugin_root=_plugin_root(args, config),
         plugin_verification_override=args.plugin_verification_override,

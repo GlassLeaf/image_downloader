@@ -123,7 +123,11 @@ def test_conditional_options_and_readonly_meanings(capsys, no_execution):
 def config_operands(path):
     if path[1] == "routing":
         return ["com.example.gallery"] if path[-1] in {"add", "remove", "move"} else []
+    if path[1:3] in {("auth", "target"), ("auth", "hosts")}:
+        return ["account"]
     words = ["com.example.gallery"]
+    if path[1:3] == ("plugin", "credentials") or path[1:4] == ("plugin", "auth", "binding"):
+        words.append("personal")
     if path[1] in {"hosts", "auth"}:
         words.append("account")
     elif path[2:] == ("enabled", "set"):
@@ -179,6 +183,11 @@ def values(tmp_path):
     patch_file = tmp_path / "patch.json"
     patch_file.write_text(json.dumps({"plugin_id": "com.example.gallery", "patch": {}}), encoding="utf-8")
     result = {
+        "auth-use": "deny",
+        "target": "gallery",
+        "credentials": "personal",
+        "binding": "main",
+        "file": str(tmp_path / "plugin.yaml"),
         "scope": "common",
         "site": "global",
         "purpose": "selection",

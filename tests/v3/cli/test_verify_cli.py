@@ -70,7 +70,9 @@ def test_workflow_offline_history_without_rewrite(tmp_path, capsys, monkeypatch)
     config_path = tmp_path / "config.yaml"
     data = tmp_path / "data"
     config_path.write_text(
-        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{data}'\n", encoding="utf-8"
+        f"config_version: 2\n"
+        f"config_format: auth-targets\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{data}'\n",
+        encoding="utf-8",
     )
     config = AppConfig.model_validate({"storage": {"data_root": str(data)}})
     now = datetime.now(UTC)
@@ -101,7 +103,9 @@ def test_workflow_corrupt_history_is_indeterminate(tmp_path, capsys):
     config_path = tmp_path / "config.yaml"
     data = tmp_path / "data"
     config_path.write_text(
-        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{data}'\n", encoding="utf-8"
+        f"config_version: 2\n"
+        f"config_format: auth-targets\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{data}'\n",
+        encoding="utf-8",
     )
     config = AppConfig.model_validate({"storage": {"data_root": str(data)}})
     fs = FileSystem(resolve_paths(config)["state"])

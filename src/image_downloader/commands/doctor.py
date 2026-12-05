@@ -7,12 +7,16 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .._diagnostic import classified
-from ..application.composer import RuntimeComposer
+from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
+from ..configuration.documents import document_error
 from ..configuration.file_view import diagnosed_view, unused_variables
 from ..configuration.hosts import normalize_host
 from ..configuration.paths import resolve_paths
+from ..configuration.runtime_configuration import apply_runtime_overrides
+from ..configuration.runtime_view import shared_authentication_view
 from ..exceptions import ConfigurationError, PluginError
 from ..plugins.plugin_manifest import effective_verification_mode
+from ..plugins.selection import plan_selection
 from .constants import EXIT_PLUGIN, EXIT_SUCCESS
 from .context import execution_context
 from .outcome import CommandOutcome
@@ -74,11 +78,23 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
             site, _ = normalize_host(target)
             selection_url = f"https://{site}/"
     resolved = _resolved_config_for(args, site)
+    if command.auth_replacements or command.auth_patches:
+        if selection_url is None:
+            raise document_error("authentication_override", "doctor authentication changes require --host URL")
+        resolved = apply_runtime_overrides(
+            resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
+        )
+        decision = plan_selection(
+            resolved.config, selection_url, fallback_enabled=resolved.config.fallback.generic_html.enabled
+        )
+        if decision.plugin_id is None:
+            raise document_error("authentication_override", "doctor authentication changes require a selected plugin")
+        resolved.binding_for(decision.plugin_id, selection_url)
     config = resolved.config
     config_root = resolved.config_root
     paths = resolve_paths(config)
     registry = RuntimeComposer(
-        config,
+        resolved,
         config_root=config_root,
         plugin_root=_plugin_root(args, config),
         plugin_verification_override=args.plugin_verification_override,
@@ -122,10 +138,11 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
                 "selected_profile": config.profile.default,
                 "target_host": site,
                 "target_has_url_path": selection_url is not None,
-                "authentication_selection": _authentication_selection(config, selection_url),
+                "authentication_selection": _authentication_selection(resolved, selection_url),
                 "completeness": {"user_layers": True, "author_defaults": healthy},
                 "effective": _doctor_redact(config, origins=resolved.origins, connections=connections),
                 "file_configuration": file_view,
+                "shared_authentication": shared_authentication_view(resolved),
                 "warnings": _unused_host_group_warnings(config, connections),
                 "file_warnings": unused_variables(file_view),
                 "runtime": {

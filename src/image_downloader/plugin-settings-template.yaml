@@ -9,3 +9,24 @@ selection:
   # host_groups:
   #   input: [example.com]
   # origins: ["https://${selection.host_groups.input}"]
+# connections:
+#   host_groups: {identity: [login.example.com]}
+#   authentication:
+#     verify_on_start: false
+#     verify_before_request: false
+#     verify_interval_seconds: null
+#     refresh_skew_seconds: 0
+#   endpoints:
+#     login: {origin: "https://${connections.host_groups.identity}", auth: session}
+# credentials:
+#   personal: {username: GALLERY_USERNAME, password: GALLERY_PASSWORD}
+# auth:
+#   defaults:
+#     session: {persistence: persistent}
+#   bindings:
+#     main:
+#       target: gallery  # Or origins: [https://gallery.example.com], never both.
+#       credentials: personal
+#       access: {credential_access: allow, login: ask, auth_use: allow}
+# credentials/auth are common/profile only; connections/selection also allow sites.
+# Per-endpoint verification: {before_request: false, interval_seconds: null}

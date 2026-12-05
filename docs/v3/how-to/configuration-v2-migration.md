@@ -1,5 +1,11 @@
 # 設定形式v2への移行
 
+現在の通常CLIはconfig_version: 2に加えて`config_format: auth-targets`を必須とします。
+この文書と既存config migrateは、従来の形式v2への変換を説明する互換手順です。
+出力を通常CLIで使う前に、必ず[auth-targetsへの手動移行](plugin-configuration-migration.md)を行ってください。
+この改修用の移行コマンドや自動変換はありません。
+
+
 プラグインAPI v3はそのままです。ここでのv2はユーザー設定ファイルの形式番号です。
 通常実行はメイン設定の整数`config_version: 2`を要求します。番号を追加するだけでは移行できません。
 未知・廃止キーや誤配置はエラーになり、`rewrite_user_layers=True`を指定しても既存ファイルを書き換えません。

@@ -438,10 +438,10 @@ def validate_arguments(args: argparse.Namespace) -> PreparedCommand:
         raise min(value_errors, key=priority)
     plugin_config, policies = _check_values(args, command)
     name = command.split(" ", 1)[0]
-    from ..credentials.overrides import validate_auth_changes
+    from ..configuration.runtime_configuration import validate_runtime_auth_changes
     from .setup import _plugin_option_overrides
 
     replacements = _plugin_option_overrides(args, "auth_binding_replace", "bindings", replace_entries=True)
     patches = _plugin_option_overrides(args, "auth_policy_patch", "patch")
-    validate_auth_changes(None, replacements, patches)
+    validate_runtime_auth_changes(replacements, patches)
     return PreparedCommand(name, command_arguments(name, args), plugin_config, policies, replacements, patches)

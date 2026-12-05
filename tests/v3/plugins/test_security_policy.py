@@ -329,11 +329,11 @@ def test_cli_keeps_manual_review_guidance_in_safe_diagnostics(tmp_path, capsys):
     from image_downloader.commands.dispatch import main
 
     path = tmp_path / "app.yaml"
-    path.write_text("config_version: 2\n", encoding="utf-8")
+    path.write_text("config_version: 2\nconfig_format: auth-targets\n", encoding="utf-8")
     assert main(["doctor", "--config", str(path), "--json"]) != 0
     report = json.loads(capsys.readouterr().out)
     assert "plugin-security-migration.md" in report["execution"]["error"]["message"]
-    path.write_text("config_version: 2\nsite_plugins:\n  order: []\n", encoding="utf-8")
+    path.write_text("config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\n", encoding="utf-8")
     root = tmp_path / "plugins"
     root.mkdir()
     (root / "catalog.json").write_text('{"schema_version":1,"plugins":[]}')
@@ -409,7 +409,7 @@ def test_key_rotation_and_high_water_version_require_independent_consent(tmp_pat
 
 
 def test_management_list_and_doctor_never_execute_valid_signed_code(tmp_path, capsys):
-    from support.configuration import write_config
+    from support.configuration import write_runtime_config as write_config
 
     from image_downloader.commands.dispatch import main
 

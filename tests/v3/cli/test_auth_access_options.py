@@ -70,9 +70,8 @@ def test_replacement_files_precede_inline_and_same_binding_is_atomic(tmp_path):
                 "bindings": {
                     "x": {
                         "origins": ["https://example.com"],
-                        "credentials": {"password": "PRIVATE_REF"},
-                        "credential_access": "allow",
-                        "login": "allow",
+                        "credentials": "personal",
+                        "access": {"credential_access": "allow", "login": "allow", "auth_use": "allow"},
                     },
                     "retained": None,
                 },
@@ -80,7 +79,12 @@ def test_replacement_files_precede_inline_and_same_binding_is_atomic(tmp_path):
         ),
         encoding="utf-8",
     )
-    replacement = {"x": {"origins": ["https://other.com"], "credential_access": "deny", "login": "deny"}}
+    replacement = {
+        "x": {
+            "origins": ["https://other.com"],
+            "access": {"credential_access": "deny", "login": "deny", "auth_use": "deny"},
+        }
+    }
     prepared = validate_arguments(
         build_parser().parse_args(
             [

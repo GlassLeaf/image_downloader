@@ -1,19 +1,4 @@
-plugins:
-  local.image-downloader.lab-origin-auth-gallery:
-    auth_host_groups:
-      default: [example.com, example.co.jp]
-    bindings:
-      shared:
-        origins:
-          - "https://${auth_host_groups.default}"
-          - "https://*.${auth_host_groups.default}"
-        credentials: {api_token: LAB_TOKEN}
-        credential_access: allow
-        login: deny
-    connections:
-      host_groups:
-        default: [example.com, example.co.jp]
-      endpoints:
-        assets:
-          origin: "https://viewer.${connections.host_groups.default}"
-          auth: session
+auth_host_groups:
+  default:
+  - example.com
+  - example.co.jp

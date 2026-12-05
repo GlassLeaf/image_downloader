@@ -368,6 +368,7 @@ def test_cli_serializes_only_safe_outcomes(tmp_path, monkeypatch, capsys):
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},

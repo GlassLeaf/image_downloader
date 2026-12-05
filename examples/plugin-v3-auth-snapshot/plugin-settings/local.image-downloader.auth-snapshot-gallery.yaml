@@ -1,2 +1,16 @@
 selection:
-  origins: [https://auth-snapshot.example.test]
+  origins:
+  - https://auth-snapshot.example.test
+credentials:
+  mock_service:
+    username: USERNAME
+    password: PASSWORD
+auth:
+  bindings:
+    mock_service:
+      origins: https://auth-snapshot.example.test
+      access:
+        credential_access: allow
+        login: allow
+        auth_use: allow
+      credentials: mock_service

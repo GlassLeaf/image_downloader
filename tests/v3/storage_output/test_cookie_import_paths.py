@@ -103,7 +103,13 @@ def test_cookie_import_cli_relative_path_and_storage_status(exported, tmp_path, 
     import image_downloader.commands.cookie as command
     from image_downloader.cli import main
 
-    target = cookie_store(tmp_path / "target")
+    legacy = cookie_store(tmp_path / "target")
+    from image_downloader import SiteAuthAccess
+    from image_downloader.configuration.runtime_configuration import RuntimeBinding
+    from image_downloader.storage.auth_sessions import BindingCookieStore
+
+    binding = RuntimeBinding("main", SiteAuthAccess(origins=("https://example.test",)), "allow")
+    target = BindingCookieStore(legacy.store, binding.session_id("target", "com.example.gallery"), binding.site.origins)
     monkeypatch.setattr(
         command.CredentialVault, "from_config", lambda config: SimpleNamespace(profile=lambda _: target.store)
     )
@@ -114,15 +120,34 @@ def test_cookie_import_cli_relative_path_and_storage_status(exported, tmp_path, 
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path)},
                 "profile": {"default": "target"},
             }
         )
     )
+    private = tmp_path / "plugin-settings/com.example.gallery.yaml"
+    private.parent.mkdir()
+    private.write_text(
+        "auth:\n  bindings:\n    main:\n      origins: [https://example.test]\n"
+        "      access: {credential_access: deny, login: deny, auth_use: allow}\n",
+        encoding="utf-8",
+    )
     monkeypatch.chdir(tmp_path)
     code = main(
-        ["cookie", "import", "missing.enc" if missing else "input/cookies.enc", "--config", str(config), "--json"]
+        [
+            "cookie",
+            "import",
+            "missing.enc" if missing else "input/cookies.enc",
+            "--config",
+            str(config),
+            "--plugin",
+            "com.example.gallery",
+            "--binding",
+            "main",
+            "--json",
+        ]
     )
     output = capsys.readouterr()
     assert code == (1 if missing else 0), output

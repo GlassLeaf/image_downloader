@@ -138,13 +138,15 @@ class OperationRequestGateway:
         self._shared._validate_protocol(spec)
         current, _receipt = await self._prepare(spec)
 
-        token = COOKIE_ORIGINS.set(self.auth.cookie_origins)
+        token = COOKIE_ORIGINS.set(self.auth.send_cookie_origins)
         try:
             return _effective_request_preview(self._shared._build_request(current))
         finally:
             COOKIE_ORIGINS.reset(token)
 
     def get_cookie_snapshot(self) -> dict[str, dict[str, dict[str, str]]]:
+        if not self.auth.auth_use:
+            return {}
         self._shared._ensure_cookies()
         snapshot: dict[str, dict[str, dict[str, str]]] = {}
         for cookie in self._shared.client.cookies.jar:
@@ -227,7 +229,7 @@ class OperationRequestGateway:
         trace: _TransportTrace | None,
     ) -> RequestResponse:
 
-        token = COOKIE_ORIGINS.set(self.auth.cookie_origins)
+        token = COOKIE_ORIGINS.set(self.auth.send_cookie_origins)
         try:
             if trace is None:
                 return await self._shared._transport(
@@ -288,7 +290,7 @@ class _AuthenticationRequests:
         gateway.auth.require_declared_origin(_request_origin(spec.url))
         async with gateway._track_request():
             async with gateway._request_limit if gateway._request_limit is not None else nullcontext():
-                token = COOKIE_ORIGINS.set(gateway.auth.cookie_origins)
+                token = COOKIE_ORIGINS.set(gateway.auth.send_cookie_origins)
                 try:
                     return await gateway._shared._transport(
                         spec,

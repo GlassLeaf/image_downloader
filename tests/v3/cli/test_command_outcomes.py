@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from support.configuration import runtime_configuration_mock
 from support.synchronization import managed_task, wait_until_started
 from support.workflow import Gallery, compose
 
@@ -45,6 +46,7 @@ def install_service(
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
@@ -319,6 +321,7 @@ def test_offline_command_envelopes(tmp_path, capsys, words, shutdown, monkeypatc
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
@@ -355,7 +358,11 @@ def test_cancellation_during_history_correction_preserves_close_failure(tmp_path
         monkeypatch.setattr(
             workflow, "RuntimeComposer", lambda *_args, **_kwargs: SimpleNamespace(compose=lambda: service)
         )
-        monkeypatch.setattr(workflow, "_config_for", lambda *_args, **_kwargs: (service.config, tmp_path, {}, None))
+        monkeypatch.setattr(
+            workflow,
+            "_resolved_config_for",
+            runtime_configuration_mock(lambda *_args, **_kwargs: (service.config, tmp_path, {}, None)),
+        )
         monkeypatch.setattr(workflow, "_persist_initial_user_config", lambda _source: None)
         monkeypatch.setattr(workflow, "revise_after_close", revise)
         args = build_parser().parse_args(["workflow", URL, "--json"])
@@ -401,7 +408,11 @@ def test_failed_history_correction_does_not_rewrite_the_execution_snapshot(tmp_p
         monkeypatch.setattr(
             workflow, "RuntimeComposer", lambda *_args, **_kwargs: SimpleNamespace(compose=lambda: service)
         )
-        monkeypatch.setattr(workflow, "_config_for", lambda *_args, **_kwargs: (service.config, tmp_path, {}, None))
+        monkeypatch.setattr(
+            workflow,
+            "_resolved_config_for",
+            runtime_configuration_mock(lambda *_args, **_kwargs: (service.config, tmp_path, {}, None)),
+        )
         monkeypatch.setattr(workflow, "_persist_initial_user_config", lambda _source: None)
         monkeypatch.setattr(WorkflowHistoryStore, "revise", failed_revision)
         outcome = await dispatch._execute(build_parser().parse_args(["workflow", URL, "--json"]))
@@ -462,6 +473,7 @@ assert closed == [True]
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},

@@ -299,7 +299,7 @@ def test_generated_contract():
         + f"`image-downloader-dev simulate . {spec['sample_url']} --mode replay --fixture fixtures/replay.yaml`\n\n"
         + "`image-downloader-dev check .`\n\n"
         + "未実装箇所は `image-downloader-dev check .` で確認できます。\n\n"
-        + "認証許可はauth.yamlの `plugins.<id>.bindings` で明示します（Python APIは `auth_access`）。\n"
+        + "認証許可はplugin-settings/<id>.yamlの `auth.bindings` で明示します（Python APIは `auth_access`）。\n"
         + "開発用のsecret_referencesやfixtureから許可を生成しません。認証付きsimulateには\n"
         + "`--app-config`でユーザー設定を渡すか、plugin-dev.yamlのapplicationへ明示してください。\n"
         + "認証機能のreplayテストは、この明示設定がある場合に生成します。\n"

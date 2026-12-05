@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from support.configuration import runtime_configuration_mock
 
 from image_downloader import (
     UpdateCandidate,
@@ -178,7 +179,7 @@ def test_unsupported_updates_cli_returns_one_safe_document_and_exit_four(tmp_pat
     )
 
     def composer(config, **kwargs):
-        runtime = RuntimeComposer(config, **kwargs)
+        runtime = RuntimeComposer(config.config, **kwargs)
         service = runtime._compose_for_workflow_plan() if dry_run else runtime.compose()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(auth_flow=lambda context: None)
@@ -186,7 +187,11 @@ def test_unsupported_updates_cli_returns_one_safe_document_and_exit_four(tmp_pat
         return SimpleNamespace(compose=lambda: service, _compose_for_workflow_plan=lambda: service)
 
     monkeypatch.setattr(command, "RuntimeComposer", composer)
-    monkeypatch.setattr(command, "_config_for", lambda *args, **kwargs: (config, tmp_path, None, "defaults"))
+    monkeypatch.setattr(
+        command,
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *args, **kwargs: (config, tmp_path, None, "defaults")),
+    )
     monkeypatch.setattr(command, "_persist_initial_user_config", lambda *args: None)
     arguments = ["workflow", URL, "--json"] + (["--dry-run"] if dry_run else [])
     assert main(arguments) == 4

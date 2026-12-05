@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from support.configuration import runtime_configuration_mock
 from support.workflow import FEED, Gallery, compose
 
 from image_downloader import AuthenticationError, ConfigurationError, PluginError
@@ -34,7 +35,11 @@ def test_close_failure_keeps_cli_error_code_and_json(tmp_path, monkeypatch, caps
     module = download if command == "download" else inspect
     composer = SimpleNamespace(compose=lambda: service, _compose_for_inspection=lambda: service)
     monkeypatch.setattr(module, "RuntimeComposer", lambda *_args, **_kwargs: composer)
-    monkeypatch.setattr(module, "_config_for", lambda *_args, **_kwargs: (service.config, tmp_path, {}, None))
+    monkeypatch.setattr(
+        module,
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (service.config, tmp_path, {}, None)),
+    )
     if command == "download":
         monkeypatch.setattr(module, "_persist_initial_user_config", lambda _source: None)
     monkeypatch.setattr(service, command, execute)

@@ -17,8 +17,11 @@ if TYPE_CHECKING:
     from .config import (
         AppConfig,
         ResolvedApplicationConfig,
+        RuntimeConfiguration,
         apply_overrides,
+        apply_runtime_overrides,
         load_application_config,
+        load_runtime_configuration,
         resolve_application_config,
     )
     from .configuration.models import PluginAuthAccess, SiteAuthAccess
@@ -150,11 +153,15 @@ if TYPE_CHECKING:
         TransformContext,
         UpdateProvider,
     )
-    from .runtime import DownloadService, RuntimeComposer
+    from .runtime import DownloadService, RuntimeComposer, compose_runtime
 
 PLUGIN_API_FEATURES: frozenset[str] = frozenset({"structured_plugin_data", "auth_snapshot", "endpoint_patterns"})
 
 __all__ = [
+    "RuntimeConfiguration",
+    "load_runtime_configuration",
+    "apply_runtime_overrides",
+    "compose_runtime",
     "LoginApprovalRequest",
     "LoginApprover",
     "PluginAuthAccess",
@@ -297,6 +304,10 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "RuntimeConfiguration": (".config", "RuntimeConfiguration"),
+    "load_runtime_configuration": (".config", "load_runtime_configuration"),
+    "apply_runtime_overrides": (".config", "apply_runtime_overrides"),
+    "compose_runtime": (".runtime", "compose_runtime"),
     "AdditionalFileHookContext": (".models", "AdditionalFileHookContext"),
     "AdditionalFileHookPoint": (".models", "AdditionalFileHookPoint"),
     "AdditionalFileOutcome": (".models", "AdditionalFileOutcome"),

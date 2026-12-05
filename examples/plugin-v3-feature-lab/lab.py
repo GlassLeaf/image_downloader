@@ -45,6 +45,7 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
         shutil.copytree(source, sources / slug, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     config = {
         "config_version": 2,
+        "config_format": "auth-targets",
         "site_plugins": {"order": []},
         "storage": {"data_root": str(work / "data")},
         "plugins": {"root": str(work / "plugins")},
@@ -66,19 +67,24 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
             for slug in SLUGS
         },
     }
-    auth = {"plugins": {}}
     for slug in SECRET_UNITS:
-        auth["plugins"][plugin_id(slug)] = {
+        private = config["plugin_settings"][plugin_id(slug)]
+        private["credentials"] = {"lab": {"api_token": "LAB_TOKEN"}}
+        private["auth"] = {
             "bindings": {
                 "lab": {
                     "origins": [origin, asset_origin] if slug == "origin-auth-gallery" else [origin],
-                    "credentials": {"api_token": "LAB_TOKEN"},
-                    "credential_access": "allow",
-                    "login": "deny",
+                    "credentials": "lab",
+                    "access": {"credential_access": "allow", "login": "deny", "auth_use": "allow"},
                 }
             }
         }
-    auth["plugins"][plugin_id("origin-auth-gallery")]["connections"] = {
+    config["plugin_settings"][plugin_id("cookie-gallery")]["auth"] = {
+        "bindings": {
+            "lab": {"origins": [origin], "access": {"credential_access": "deny", "login": "deny", "auth_use": "allow"}}
+        }
+    }
+    config["plugin_settings"][plugin_id("origin-auth-gallery")]["connections"] = {
         "endpoints": {"assets": {"origin": asset_origin}}
     }
     config["plugin_settings"][plugin_id("short-lived-gallery")]["download_policy"] = {
@@ -89,7 +95,7 @@ def prepare(work: Path, origin: str, asset_origin: str) -> Path:
     private_root.mkdir()
     for identifier, settings in config.pop("plugin_settings").items():
         (private_root / (identifier + ".yaml")).write_text(yaml.safe_dump(settings), encoding="utf-8")
-    (work / "auth.yaml").write_text(yaml.safe_dump(auth), encoding="utf-8")
+    (work / "auth.yaml").write_text("{}\n", encoding="utf-8")
     target.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
     install(work, strict=False)
     config["output"]["filename_format"] = (

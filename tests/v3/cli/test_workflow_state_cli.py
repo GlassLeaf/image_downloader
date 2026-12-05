@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from image_downloader import AppConfig, UpdateCandidate, UpdateSnapshot, UpdateStateError, WorkflowStateService
+from image_downloader.application.runtime_configuration import ConfiguredRuntimeComposer
 from image_downloader.cli import main
 from image_downloader.configuration.paths import resolve_paths
 from image_downloader.storage.filesystem import FileSystem
@@ -19,7 +20,8 @@ def configuration(tmp_path):
     config_path = tmp_path / "app.yaml"
     config = AppConfig.model_validate({"storage": {"data_root": str(tmp_path / "data")}})
     config_path.write_text(
-        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
+        f"config_version: 2\n"
+        f"config_format: auth-targets\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
         encoding="utf-8",
     )
     return config_path, config
@@ -116,7 +118,7 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
     import asyncio
     from types import SimpleNamespace
 
-    from image_downloader import ConfigurationError, RuntimeComposer, StorageSafetyError
+    from image_downloader import ConfigurationError, StorageSafetyError
     from image_downloader.commands import workflow as command
 
     config_path, config = configuration(tmp_path)
@@ -126,14 +128,14 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
         return UpdateSnapshot(url, (), datetime.now(UTC))
 
     def composer(config, **kwargs):
-        service = RuntimeComposer(config, **kwargs).compose()
+        service = ConfiguredRuntimeComposer(config, **kwargs).compose()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(check_updates=check, auth_flow=lambda context: None, cleanup_after_use=lambda: None)
         service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kwargs: (record, plugin))
         original_close = service.close
 
         async def close():
-            run_ids.append(WorkflowStateService(config).list_runs()[0].run_id)
+            run_ids.append(WorkflowStateService(config.config).list_runs()[0].run_id)
             await original_close()
             raise {"storage": StorageSafetyError(), "cancel": asyncio.CancelledError(), "config": ConfigurationError()}[
                 failure

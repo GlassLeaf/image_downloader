@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
-from support.configuration import write_config
+from support.configuration import write_runtime_config as write_config
 from support.development import create_project
 
 from image_downloader.devtools.catalog import CATALOG, select_features
@@ -1066,7 +1066,7 @@ def test_development_preserves_user_host_templates_without_filling_unregistered_
             assert setting.host_groups == {"default": ("example.com",)}
             assert set(setting.auth_access.sites) == {"user_site"}
             site = setting.auth_access.sites["user_site"]
-            assert site.origins == (origin,) and not site.secrets
+            assert site.origins == ("https://*.example.com:443",) and not site.secrets
             session.execution_context()
             selected = session.service._operations.resolve_access(record.id, f"https://{host}/gallery")
             assert selected.site_id == ("user_site" if host.startswith("viewer.") else "https://example.com:443")

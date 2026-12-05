@@ -9,7 +9,9 @@ from dataclasses import dataclass, field, replace
 from pydantic import ValidationError
 
 from .._diagnostic import classified, relate
+from ..configuration.auth_origins import OriginMatcher
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy
+from ..configuration.runtime_configuration import RuntimeBinding, RuntimeConfiguration
 from ..credentials.access import CommandAuthAccess, LoginApprover, ResolvedAuthAccess
 from ..credentials.plugin_secrets import RuntimeSecrets
 from ..credentials.profile_store import ProfileCredentialStore
@@ -30,7 +32,8 @@ from ..plugins.plugin_invoker import PluginInvoker
 from ..plugins.plugin_manifest import PluginAuthAccessOverrides, PluginConfigOverrides, PluginDownloadPolicyOverrides
 from ..plugins.runtime import PluginRuntime, safe_app_settings
 from ..ports import PluginExecutionContext, SitePlugin
-from ..storage.cookies import CookieStore
+from ..storage.auth_sessions import AuthSessionStore
+from ..storage.cookies import CookieSnapshot, CookieStore
 from ..transport.endpoint_rules import expand_connections
 from ..transport.gateway import OperationRequestGateway, RequestGateway, closing_gateway
 
@@ -139,6 +142,10 @@ class SiteOperationFactory:
         self.credentials = credentials
         self.consent = CommandAuthAccess(login_approver)
         self._anonymous: dict[tuple[object, ...], RequestGateway] = {}
+        self.runtime_configuration: RuntimeConfiguration | None = None
+        self.auth_sessions: AuthSessionStore | None = None
+        self._runtime_bindings: dict[tuple[object, ...], RuntimeBinding] = {}
+        self._scoped: dict[str, tuple[RequestGateway, CookieSnapshot, RuntimeBinding]] = {}
 
     def resolve_access(
         self,
@@ -148,6 +155,15 @@ class SiteOperationFactory:
         replacements: PluginAuthAccessOverrides | None = None,
         patches: PluginAuthAccessOverrides | None = None,
     ) -> ResolvedAuthAccess:
+        if self.runtime_configuration is not None:
+            if any(value is not None for value in (overrides, replacements, patches)):
+                raise ConfigurationError(
+                    "use apply_runtime_overrides() instead of legacy Request authentication fields"
+                )
+            binding = self.runtime_configuration.binding_for(plugin_id, url)
+            access = binding.access(plugin_id)
+            self._runtime_bindings[access.key] = binding
+            return access
         setting = self.config.plugin_settings.get(plugin_id)
         base = setting.auth_access.model_dump(exclude_unset=True) if setting else {}
         from ..credentials.overrides import operation_access
@@ -177,6 +193,27 @@ class SiteOperationFactory:
             ) from exc
 
     def session(self, access: ResolvedAuthAccess, *, detached: bool = False) -> RequestGateway:
+        if self.runtime_configuration is not None:
+            binding = self._runtime_bindings[access.key]
+            session_id = binding.session_id(self.config.profile.default, access.plugin_id)
+            if session_id not in self._scoped:
+                from http.cookiejar import CookieJar
+
+                jar = (
+                    self.auth_sessions.load(session_id)
+                    if binding.site.mode == "standard" and self.auth_sessions is not None
+                    else CookieJar()
+                )
+                for cookie in tuple(jar):
+                    if not access.matcher.accepts_cookie(cookie):
+                        jar.clear(cookie.domain, cookie.path, cookie.name)
+                self._scoped[session_id] = (self.gateway._fork(jar), CookieStore.snapshot(jar), binding)
+            selected = self._scoped[session_id][0]
+            return (
+                selected._fork(CookieStore.clone_jar(selected.client.cookies.jar), diagnostics=False)
+                if detached
+                else selected
+            )
         if access.site.mode == "anonymous":
             if access.session_key not in self._anonymous:
                 self._anonymous[access.session_key] = self.gateway._fork()
@@ -192,7 +229,22 @@ class SiteOperationFactory:
 
     def clear(self) -> None:
         self._anonymous.clear()
+        self._runtime_bindings.clear()
+        self._scoped.clear()
         self.consent.clear()
+
+    def persist_sessions(self) -> None:
+        if self.auth_sessions is None:
+            return
+        for session_id, (gateway, baseline, binding) in self._scoped.items():
+            if binding.site.mode == "anonymous":
+                continue
+            jar = CookieStore.clone_jar(gateway.client.cookies.jar)
+            matcher = OriginMatcher.compile(binding.site.origins)
+            for cookie in tuple(jar):
+                if not matcher.accepts_cookie(cookie):
+                    jar.clear(cookie.domain, cookie.path, cookie.name)
+            self.auth_sessions.persist_delta(session_id, baseline, jar)
 
     async def select(
         self,
@@ -298,6 +350,8 @@ class SiteOperationFactory:
 
         def auth_flow_factory(session: OperationRequestGateway) -> object | None:
             nonlocal context
+            if self.runtime_configuration is not None:
+                session.auth.auth_use = self._runtime_bindings[access.key].auth_use == "allow"
             secrets = RuntimeSecrets(
                 record.id,
                 access.site.secrets,
@@ -327,11 +381,15 @@ class SiteOperationFactory:
             settings=connections,
             plugin_config=plugin_config,
             access=access,
-            consent=self.consent,
+            consent=CommandAuthAccess(self.consent._approver)
+            if detached and self.runtime_configuration is not None
+            else self.consent,
             host_groups=self.config.plugin_settings[record.id].host_groups
             if record.id in self.config.plugin_settings
             else {},
         )
+        if self.runtime_configuration is not None:
+            operation_gateway.auth.auth_use = self._runtime_bindings[access.key].auth_use == "allow"
         if context is None:
             raise classified(
                 RuntimeError("operation context was not initialized"),
@@ -392,6 +450,7 @@ class SiteOperationFactory:
                     download_policy_overrides,
                     request_gateway,
                     auth_access_overrides,
+                    detached=detached,
                     auth_access_replacements=auth_access_replacements,
                     auth_access_patches=auth_access_patches,
                 )

@@ -52,8 +52,13 @@ from .configuration.paths import (
     plugin_root,
     resolve_paths,
 )
+from .configuration.runtime_configuration import RuntimeConfiguration, apply_runtime_overrides
+from .configuration.runtime_loading import load_runtime_configuration
 
 __all__ = [
+    "RuntimeConfiguration",
+    "load_runtime_configuration",
+    "apply_runtime_overrides",
     "AppConfig",
     "DEFAULT_CONFIG",
     "Profile",

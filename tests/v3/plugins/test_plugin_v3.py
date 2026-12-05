@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from support.configuration import write_config
+from support.configuration import write_runtime_config as write_config
 from support.operations import build_site
 from support.plugins import (
     install_fixture,

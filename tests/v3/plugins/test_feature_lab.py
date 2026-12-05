@@ -24,7 +24,7 @@ from image_downloader import (
     SecretNotFoundError,
     WorkflowPlanRequest,
     WorkflowRequest,
-    load_application_config,
+    load_runtime_configuration,
 )
 from image_downloader.credentials import CredentialVault
 from image_downloader.credentials.keyring import MasterKeyStore
@@ -58,9 +58,8 @@ def artificial_stores(monkeypatch, tmp_path):
 
 
 def configuration(work):
-    from image_downloader import load_application_config
 
-    return load_application_config(work / "app.yaml", require_config=True)
+    return load_runtime_configuration(work / "app.yaml", require_config=True).config
 
 
 def test_cookie_login_issuance_and_expiry_are_local_states(monkeypatch, capsys):
@@ -179,7 +178,7 @@ def test_configured_matcher_and_forced_output(lab, tmp_path, artificial_stores):
     async def scenario():
         with lab.LabSite() as site:
             lab.prepare(tmp_path, site.origin, site.asset_origin)
-            config = load_application_config(tmp_path / "output.yaml", require_config=True)
+            config = load_runtime_configuration(tmp_path / "output.yaml", require_config=True).config
             async with RuntimeComposer(
                 config, config_root=tmp_path, plugin_root=tmp_path / "plugins"
             ).compose() as service:

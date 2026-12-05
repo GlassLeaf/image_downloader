@@ -45,7 +45,8 @@ TLS失敗時に平文認証へ切り替えません。認証なしのローカ�
 | --- | --- |
 | 非秘密の保管庫識別情報・認証済みマーカー | `<data-root>/security/vault.json` |
 | プラグイン資格情報・SMTPユーザー名とパスワード | `<data-root>/profiles/<profile>/credentials/credentials.enc` |
-| CookieJar | `<data-root>/profiles/<profile>/cookie/cookies.v2.enc` |
+| auth-targetsの独立Cookie jarコンテナ | `<data-root>/profiles/<profile>/cookie/auth-sessions.enc` |
+| 旧Python APIのprofile共通CookieJar | `<data-root>/profiles/<profile>/cookie/cookies.v2.enc` |
 | 更新中の認証済みジャーナル | `<data-root>/security/rotation.enc` |
 
 保管庫ID・鍵IDはランダムなUUIDです。絶対パスから生成しません。256ビットのランダムなマスターキーだけをOSストアの`image-downloader.master.<vault-id>.<key-id>`、参照名`MASTER`へ保存します。同じ項目への上書きは拒否します。通常は1保管庫につき1鍵、鍵更新・中断復旧中は最大2鍵です。旧方式のOS項目には触れません。
@@ -101,7 +102,12 @@ image-downloader vault rotate-key --resume --data-root C:\app\data
 
 旧keyring資格情報・Cookie鍵・資格情報用環境変数は読みません。旧設定・旧データの移行・削除機能はありません。必要な資格情報を新CLIでプロファイルごとに登録してください。SMTPの旧`username`・`credential_service`は互換項目として設定に残りますが使用しません。旧ユーザー名だけが設定されていれば匿名認証にせず、再設定を案内します。
 
-旧`cookie/cookies.enc`は読取り・削除・変更しません。新Cookieがなく旧ファイルがある場合は標準エラーへ固定文言で案内し、空の新セッションから開始します。Cookieを引き継ぐ場合はブラウザーから再取込するか、旧版でパスフレーズ付きexportを作り、新版で明示的に`cookie import`してください。従来のCookie export/import形式1は維持します。旧データの整理はユーザーが行います。
+auth-targets形式は旧profile共通Cookieを読み込まず、独立コンテナとの自動同期もしません。
+`cookie export/import/browser-import`は`--plugin ID --binding NAME`が必須で、永続bindingだけを対象にします。対象外Cookieを含む入力は変更前に拒否します。
+プラグイン・binding・profile単位の分離、ephemeral、手動移入は[設定ガイド](../how-to/plugin-configuration.md)と[手動移行](../how-to/plugin-configuration-migration.md)を参照してください。
+新コンテナも暗号化・サイズ制限・権限・排他・原子的更新・鍵更新と復旧・backup/restoreの対象です。汎用トークン永続化APIは追加しません。
+
+旧Python API経路では、旧`cookie/cookies.enc`は読取り・削除・変更しません。新Cookieがなく旧ファイルがある場合は標準エラーへ固定文言で案内し、空の新セッションから開始します。Cookieを引き継ぐ場合はブラウザーから再取込するか、旧版でパスフレーズ付きexportを作り、新版で明示的に`cookie import`してください。従来のCookie export/import形式1は維持します。旧データの整理はユーザーが行います。
 
 ## 直接利用するAPI
 

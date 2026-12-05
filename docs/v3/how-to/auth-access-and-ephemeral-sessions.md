@@ -7,8 +7,8 @@
 [三用途の完全なファイル例と管理コマンド](plugin-configuration.md)、[手動移行](plugin-configuration-migration.md)も参照してください。
 ファイルでは選択用`selection.host_groups`、接続用`connections.host_groups`、認証用`auth_host_groups`を
 同じ用途名で修飾した参照式から使います。以下のAPI例の共有`${host_groups.*}`と区別してください。
-`sites`は`bindings`、`secrets`は`credentials`、`mode`は`session.persistence`へ対応し、
-新形式のbindingは`credential_access/login`が必須で、同名bindingは全置換します。
+`sites`は`bindings`、`secrets`は資格情報セットへの参照、`mode`は`session.persistence`へ対応し、
+新形式のbindingは`access.credential_access/login/auth_use`が必須で、同名bindingは全置換します。
 資格情報・許可・保存方針は共通・プロファイルだけに置き、認証用と接続先用のホスト変数は独立します。
 以下のAPI形式のYAML表現を`app.yaml`としてそのまま保存することはできません。
 

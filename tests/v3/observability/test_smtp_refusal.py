@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from PIL import Image
+from support.configuration import runtime_configuration_mock
 from support.synchronization import managed_task, wait_until_started
 
 import image_downloader.cli as cli
@@ -366,7 +367,9 @@ def test_smtp_refusal_preserves_saved_results_and_cli_status(tmp_path, monkeypat
 
                 monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
                 monkeypatch.setattr(
-                    cli_download, "_config_for", lambda *_args, **_kwargs: (config, tmp_path, tmp_path, "test")
+                    cli_download,
+                    "_resolved_config_for",
+                    runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path, tmp_path, "test")),
                 )
                 args = cli.build_parser().parse_args(["download", "https://example.test/gallery"])
                 assert await cli.run(args) == cli.EXIT_SUCCESS

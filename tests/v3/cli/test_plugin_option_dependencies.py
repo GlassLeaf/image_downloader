@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 import yaml
-from support.configuration import write_config
+from support.configuration import write_runtime_config as write_config
 from support.plugins import make_plugin, trust_fixture
 from support.workflow import FEED, A, B, snapshot
 
@@ -68,7 +68,16 @@ def query_plugin(tmp_path):
         "storage": {"data_root": str(tmp_path / "data")},
         "plugins": {"root": str(tmp_path / "wrong-plugins")},
         "site_plugins": {"order": [PLUGIN]},
-        "plugin_settings": {PLUGIN: {"selection": {"origins": ["https://example.test"]}}},
+        "plugin_settings": {
+            PLUGIN: {
+                "selection": {"origins": ["https://example.test"]},
+                "auth_access": {
+                    "sites": {
+                        "main": {"origins": ["https://example.test"], "credential_access": "deny", "login": "deny"}
+                    }
+                },
+            }
+        },
     }
     config = AppConfig.model_validate(value)
     path = tmp_path / "app.yaml"
@@ -222,6 +231,7 @@ def test_plugin_consumers_still_reject_unusable_configured_root(tmp_path, capsys
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(root)},
@@ -240,6 +250,7 @@ def test_offline_configuration_still_validates_root_schema(tmp_path, capsys, val
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": value},
@@ -353,7 +364,16 @@ def offline_config(tmp_path, monkeypatch, request):
         "storage": {"data_root": str(tmp_path / "data")},
         "plugins": {"root": str(root)},
         "site_plugins": {"order": [PLUGIN]},
-        "plugin_settings": {PLUGIN: {"selection": {"origins": ["https://example.test"]}}},
+        "plugin_settings": {
+            PLUGIN: {
+                "selection": {"origins": ["https://example.test"]},
+                "auth_access": {
+                    "sites": {
+                        "main": {"origins": ["https://example.test"], "credential_access": "deny", "login": "deny"}
+                    }
+                },
+            }
+        },
     }
     config = AppConfig.model_validate(value)
     path = tmp_path / "app.yaml"
@@ -433,7 +453,8 @@ def test_other_offline_operations_do_not_inspect_plugin_root(offline_config, mon
     for method in ("export_file", "import_file", "import_browser"):
         monkeypatch.setattr(CookieStore, method, cookie_operation)
     monkeypatch.setattr("getpass.getpass", lambda *args: "artificial-passphrase")
-    assert main([*words, "--json"]) == 0
+    session = ["--plugin", PLUGIN, "--binding", "main"] if words[0] == "cookie" else []
+    assert main([*words, *session, "--json"]) == 0
     result = json.loads(capsys.readouterr().out)["execution"]["result"]
     if words == ["config", "explain"]:
         assert result["effective"]["plugins"]["root"] == config.plugins.root

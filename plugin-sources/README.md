@@ -101,46 +101,67 @@ foreach ($unit in $units) {
 }
 ```
 
-認証情報はプラグインの外部で管理します。形式v2の`auth.yaml`には資格情報そのものではなく、秘密情報への参照を設定してください。
-メイン`app.yaml`と同じディレクトリへ次の`auth.yaml`を保存し、続くCLIで参照名に対応する値を登録します。`EXAMPLE_*`は環境変数名ではありません。
+認証情報はプラグインの外部で管理します。plugin-settings/<id>.yamlには資格情報そのものではなく、秘密情報への参照と三権限を設定してください。
+メインapp.yamlに隣接するplugin-settingsへ以下の各ファイルを保存し、続くCLIで参照名に対応する値を登録します。`EXAMPLE_*`は環境変数名ではありません。
 
 ```yaml
 # app.yaml
 config_version: 2
+config_format: auth-targets
+site_plugins: {order: []}
 ```
 
 ```yaml
-# auth.yaml (next to app.yaml)
-plugins:
-  local.image-downloader.csrf-login-gallery:
-    bindings:
-      gallery:
-        origins:
-        - https://csrf-login.example.test
-        login: ask
-        credentials:
-          username: EXAMPLE_GALLERY_USERNAME
-          password: EXAMPLE_GALLERY_PASSWORD
-        credential_access: allow
-  local.image-downloader.cursor-api-gallery:
-    bindings:
-      gallery:
-        origins:
-        - https://cursor-api.example.test
-        credentials:
-          api_token: EXAMPLE_GALLERY_API_TOKEN
+# plugin-settings/local.image-downloader.csrf-login-gallery.yaml
+credentials:
+  personal:
+    username: EXAMPLE_GALLERY_USERNAME
+    password: EXAMPLE_GALLERY_PASSWORD
+auth:
+  bindings:
+    gallery:
+      origins:
+      - https://csrf-login.example.test
+      credentials: personal
+      access:
         credential_access: allow
         login: ask
-  local.image-downloader.oauth-media-api:
-    bindings:
-      gallery:
-        origins:
-        - https://oauth-media.example.test
-        login: ask
-        credentials:
-          access_token: EXAMPLE_OAUTH_ACCESS_TOKEN
-          refresh_token: EXAMPLE_OAUTH_REFRESH_TOKEN
+        auth_use: allow
+```
+
+```yaml
+# plugin-settings/local.image-downloader.cursor-api-gallery.yaml
+credentials:
+  personal:
+    api_token: EXAMPLE_GALLERY_API_TOKEN
+auth:
+  bindings:
+    gallery:
+      origins:
+      - https://cursor-api.example.test
+      credentials: personal
+      access:
         credential_access: allow
+        login: ask
+        auth_use: allow
+```
+
+```yaml
+# plugin-settings/local.image-downloader.oauth-media-api.yaml
+credentials:
+  personal:
+    access_token: EXAMPLE_OAUTH_ACCESS_TOKEN
+    refresh_token: EXAMPLE_OAUTH_REFRESH_TOKEN
+auth:
+  bindings:
+    gallery:
+      origins:
+      - https://oauth-media.example.test
+      credentials: personal
+      access:
+        credential_access: allow
+        login: ask
+        auth_use: allow
 ```
 
 ```powershell
@@ -162,7 +183,7 @@ image-downloader download 'https://csrf-login.example.test/works/1' --config $co
 資格情報本体はデータルートの`profiles/default/credentials/credentials.enc`へ暗号化保存します。
 環境変数・旧keyring資格情報へのフォールバックはありません。管理・一覧・削除は[資格情報保管庫](../docs/v3/reference/credential-vault.md)を参照してください。
 
-プラグインは認証フック内の `auth_context.credentials.get(name)` へ移行し、再署名してください。[認証アクセス設定](../docs/v3/how-to/auth-access-and-ephemeral-sessions.md)を参照してください。
+旧認証APIの作者実装を更新する場合は `auth_context.credentials.get(name)` へ移行し、新版として再署名してください。今回のユーザー設定だけの移行では、既存パッケージの編集・再署名・再承認は不要です。[認証アクセス設定](../docs/v3/how-to/auth-access-and-ephemeral-sessions.md)を参照してください。
 OAuth例で更新したaccess tokenはAuthFlowのメモリー内だけに保持し、access token・refresh tokenを保管庫へ自動保存しません。
 
 ## 同期画像変換への移行

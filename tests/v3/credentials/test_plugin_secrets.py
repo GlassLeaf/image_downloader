@@ -216,19 +216,19 @@ def test_documented_registrations_and_yaml_feed_signed_auth_samples(
     from image_downloader.cli import main
 
     readme = (repository_root / "plugin-sources/README.md").read_text(encoding="utf-8")
-    settings = next(
-        yaml.safe_load(block)["plugins"]
-        for block in re.findall(r"```yaml\n(.*?)\n```", readme, re.DOTALL)
-        if "EXAMPLE_GALLERY_USERNAME" in block
-    )
+    blocks = re.findall(r"```yaml\n# plugin-settings/([^\n]+)\.yaml\n(.*?)```", readme, re.S)
+    settings = {plugin_id: yaml.safe_load(block) for plugin_id, block in blocks}
     config = tmp_path / "app.yaml"
     data = tmp_path / "data"
-    config.write_text("config_version: 2\nsite_plugins:\n  order: []\n", encoding="utf-8")
-    config.with_name("auth.yaml").write_text(yaml.safe_dump({"plugins": settings}), encoding="utf-8")
+    config.write_text("config_version: 2\nconfig_format: auth-targets\nsite_plugins: {order: []}\n", encoding="utf-8")
+    for plugin_id, setting in settings.items():
+        destination = tmp_path / "plugin-settings" / (plugin_id + ".yaml")
+        destination.parent.mkdir(exist_ok=True)
+        destination.write_text(yaml.safe_dump(setting), encoding="utf-8")
     values = {
         (
             "local.image-downloader." + unit,
-            settings["local.image-downloader." + unit]["bindings"]["gallery"]["credentials"][name],
+            settings["local.image-downloader." + unit]["credentials"]["personal"][name],
         ): value
         for unit in UNIT_SECRETS
         for name, _, _, value in UNIT_SECRETS[unit]
@@ -248,7 +248,7 @@ def test_documented_registrations_and_yaml_feed_signed_auth_samples(
 
     async def scenario():
         for unit in UNIT_SECRETS:
-            references = settings["local.image-downloader." + unit]["bindings"]["gallery"]["credentials"]
+            references = settings["local.image-downloader." + unit]["credentials"]["personal"]
             async with _compose(tmp_path, plugin_sources, unit, references=references) as service:
                 result = await service.download(DownloadRequest(url=f"https://{UNIT_HOST[unit]}.example.test/works/1"))
                 assert not result.failures

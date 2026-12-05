@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 
 import pytest
+from support.configuration import runtime_configuration_mock
 from support.workflow import FEED, A, B, Gallery, compose, snapshot
 
 from image_downloader._diagnostic import from_wire, to_wire
@@ -107,7 +108,7 @@ def test_authentication_overrides_reach_each_application_request(words, tmp_path
     from image_downloader.configuration.models import AppConfig
 
     config = AppConfig.model_validate({"storage": {"data_root": str(tmp_path / "data")}})
-    requests, closed = [], []
+    requests, closed, configurations = [], [], []
 
     class Service:
         async def execute(self, request):
@@ -120,8 +121,8 @@ def test_authentication_overrides_reach_each_application_request(words, tmp_path
             closed.append(True)
 
     class Composer:
-        def __init__(self, *args, **kwargs):
-            pass
+        def __init__(self, configuration, **kwargs):
+            configurations.append(configuration)
 
         def compose(self):
             return Service()
@@ -130,7 +131,11 @@ def test_authentication_overrides_reach_each_application_request(words, tmp_path
 
     for module in (download, inspect, workflow):
         monkeypatch.setattr(module, "RuntimeComposer", Composer)
-        monkeypatch.setattr(module, "_config_for", lambda *a, **k: (config, tmp_path, tmp_path / "app.yaml", "test"))
+        monkeypatch.setattr(
+            module,
+            "_resolved_config_for",
+            runtime_configuration_mock(lambda *a, **k: (config, tmp_path, tmp_path / "app.yaml", "test")),
+        )
     assert (
         main(
             [
@@ -148,8 +153,10 @@ def test_authentication_overrides_reach_each_application_request(words, tmp_path
     assert len(requests) == len(closed) == 1
     request = requests[0]
     assert request.plugin_auth_access_overrides is None
-    assert request.plugin_auth_access_replacements == {"com.example.gallery": {"personal": None}}
-    assert request.plugin_auth_access_patches == {"com.example.gallery": {"login": "deny"}}
+    assert request.plugin_auth_access_replacements is None
+    assert configurations[0].auth_replacements == {"com.example.gallery": {"personal": None}}
+    assert request.plugin_auth_access_patches is None
+    assert configurations[0].auth_patches == {"com.example.gallery": {"login": "deny"}}
     assert not tmp_path.joinpath("app.yaml").exists()
 
 
@@ -171,7 +178,11 @@ def test_refresh_publishes_full_snapshots_without_downloading_or_changing_workfl
             return services.pop() if services else compose(tmp_path, gallery)
 
     monkeypatch.setattr(download, "RuntimeComposer", Composer)
-    monkeypatch.setattr(download, "_config_for", lambda *a, **k: (config, tmp_path, tmp_path / "app.yaml", "test"))
+    monkeypatch.setattr(
+        download,
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *a, **k: (config, tmp_path, tmp_path / "app.yaml", "test")),
+    )
     changed_b = UpdateCandidate(B.url, B.content_id, "2")
     c = UpdateCandidate("https://example.test/c", "c", "1")
     for candidates, expected in (

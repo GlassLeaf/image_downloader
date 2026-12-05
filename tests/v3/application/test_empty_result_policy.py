@@ -8,6 +8,7 @@ from inspect import Parameter, signature
 from types import SimpleNamespace
 
 import pytest
+from support.configuration import runtime_configuration_mock
 from support.workflow import FEED, A, Gallery, attach_transport, compose
 
 import image_downloader.cli as cli
@@ -331,7 +332,11 @@ def test_download_cli_uses_existing_plugin_failure_exit_and_closes_service(tmp_p
     gallery = ManifestGallery(DownloadManifest("empty", (Chapter(1, "empty", allow_empty_images=False),)))
     service = compose(tmp_path, gallery)
     monkeypatch.setattr(download_command, "RuntimeComposer", lambda *a, **kw: SimpleNamespace(compose=lambda: service))
-    monkeypatch.setattr(download_command, "_config_for", lambda *a, **kw: (service.config, tmp_path, None, "test"))
+    monkeypatch.setattr(
+        download_command,
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *a, **kw: (service.config, tmp_path, None, "test")),
+    )
     monkeypatch.setattr(download_command, "_persist_initial_user_config", lambda *a: None)
     try:
         assert cli.main([A.url, "--json"]) == cli.EXIT_PLUGIN

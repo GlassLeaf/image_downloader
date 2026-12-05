@@ -9,18 +9,13 @@ stable import は package root から行う。全引数・例外・resource life
 from image_downloader import DownloadRequest
 from pathlib import Path
 
-from image_downloader import RuntimeComposer, load_application_config
-from image_downloader.config import plugin_root
+from image_downloader import compose_runtime, load_runtime_configuration
 
 async def download() -> None:
     config_root = Path("config").resolve()
-    config = load_application_config(config_root / "app.yaml", require_config=True)
+    configuration = load_runtime_configuration(config_root / "app.yaml", require_config=True)
 
-    async with RuntimeComposer(
-        config,
-        config_root=config_root,
-        plugin_root=plugin_root(config),
-    ).compose() as service:
+    async with compose_runtime(configuration) as service:
         result = await service.download(DownloadRequest(url="https://example.test/gallery"))
         for chapter in result.chapters:
             for outcome in chapter.outcomes:
@@ -28,13 +23,16 @@ async def download() -> None:
                     print(outcome.image.image_id, outcome.failure.code)
 ```
 
+auth-targets形式では構成全体をcompose_runtimeへ渡し、三権限・セッション分離を保持します。
+`load_application_config`やRuntimeComposer(AppConfig)は従来形式のPython API互換経路です。
+
 `plugin_root(config)` は `plugins.root: null` の OS標準のルート を含めて安全に解決し、未作成の最終 directory でも plugin root を作成しない。`RuntimeComposer.compose()` は log、state、HTTP/worker resources を作成して service が所有するため、必ず `async with` または `await close()` で終了する。`DownloadService` は一 instance 内で operation を直列化する。並行 operation が必要なら service を別に compose する。
 
 <a id="other-embedded-operations"></a>
 
 ## その他の組み込み操作
 
-以降の例では、最初の例と同様に`config`、`config_root`、`plugin_root(config)`を準備済みとします。例示URLは、インストール済みプラグインが扱えるURLへ置き換えてください。ブラウザーは不要で、インポート時に暗黙の通信は行いません。
+以降のAppConfig例は、直接構築する旧Python APIの互換経路を示します。新形式ファイルを使う場合は、最初の例のload_runtime_configuration/compose_runtimeでサービスを作り、同じRequest型を渡してください。例示URLは、インストール済みプラグインが扱えるURLへ置き換えてください。ブラウザーは不要で、インポート時に暗黙の通信は行いません。
 
 <a id="check-a-complete-update-snapshot"></a>
 

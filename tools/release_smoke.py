@@ -90,6 +90,12 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
         "commands/config.py",
         "commands/plugin.py",
         "configuration/layers.py",
+        "configuration/runtime_configuration.py",
+        "configuration/runtime_loading.py",
+        "configuration/runtime_documents.py",
+        "configuration/runtime_layers.py",
+        "application/runtime_configuration.py",
+        "storage/auth_sessions.py",
         "configuration/normalization.py",
         "credentials/plugin_secrets.py",
         "media/artifact_pipeline.py",
@@ -297,6 +303,7 @@ def verify(*, offline: bool) -> None:
             json.dumps(
                 {
                     "config_version": 2,
+                    "config_format": "auth-targets",
                     "site_plugins": {"order": []},
                     "storage": {"data_root": str(data_root)},
                     "plugins": {"root": str(plugin_root)},
@@ -330,7 +337,9 @@ def verify(*, offline: bool) -> None:
         _run(*migration, "--apply")
         # Simulate the user's explicit manual routing review; no product converter.
         with (migrated / "app.yaml").open("a", encoding="utf-8") as reviewed:
-            reviewed.write("\nsite_plugins:\n  order: []\n")
+            reviewed.write("\nconfig_format: auth-targets\nsite_plugins:\n  order: []\n")
+        # This empty fixture has no plugin authentication to transfer.
+        (migrated / "auth.yaml").write_text("{}\n", encoding="utf-8")
         _run(
             str(python),
             "-m",

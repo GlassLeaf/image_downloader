@@ -36,6 +36,7 @@ INVENTORY = re.compile(
 EXPECTED_EXPORTS = {
     "image_downloader": tuple(
         """
+        RuntimeConfiguration load_runtime_configuration apply_runtime_overrides compose_runtime
         LoginApprovalRequest LoginApprover PluginAuthAccess SiteAuthAccess
         CredentialAccessDeniedError LoginDeniedError LoginApprovalRequiredError
         PLUGIN_API_FEATURES PluginDataView AuthSnapshot
@@ -71,6 +72,7 @@ EXPECTED_EXPORTS = {
     ),
     "image_downloader.config": tuple(
         """
+        RuntimeConfiguration load_runtime_configuration apply_runtime_overrides
         AppConfig DEFAULT_CONFIG Profile Output ImageFormat Media ConsoleLogging Download Logging Network
         Email Notification
         NotificationMethod NotificationCategory PluginSettings PluginSelection SitePlugins
@@ -86,6 +88,7 @@ EXPECTED_EXPORTS = {
     ),
     "image_downloader.runtime": tuple(
         """
+        compose_runtime
         DownloadRequest InspectRequest UpdateCheckRequest WorkflowPlanRequest WorkflowRequest
         ArtifactPipeline ChapterReporter DownloadService OutputAllocation OutputAllocator OutputFormatContext
         RequestGateway

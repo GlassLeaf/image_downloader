@@ -216,7 +216,7 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
     author = "# 作者既定値。署名対象。利用者の値はconf/plugin-settingsへ。\nconfig: {}\n"
     if site:
         author += "# authentication: {}  # 作者の認証確認方針。利用者の許可ではない\n# endpoints: {}\n"
-    app = "# 設定形式v2。config_versionはメイン設定だけに記述する。\nconfig_version: 2\n"
+    app = "# 設定形式v2。config_versionはメイン設定だけに記述する。\nconfig_version: 2\nconfig_format: auth-targets\n"
     app += f"site_plugins:\n  order: [{plugin_id if site else ''}]\n"
     app += "# storage: {data_root: null}  # nullはOS標準。指定するなら絶対パス\n"
     app += "# plugins: {root: null}      # 通常利用はインストール後に使用\n"
@@ -228,7 +228,7 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
     private = "# 利用者用。ファイル名のIDをmanifestと一致させる。\n# enabled: true\n# config: {}\n"
     if site:
         private += "# download_policy: {request_concurrency: 2, preserve_image_start_order: false}\n"
-    private += "# 認証・接続方針はauth.yamlへ。作者既定値のうち必要な値だけを上書き。\n"
+    private += "# 接続・資格情報参照・認証権限はこのファイルへ。共有対象だけをauth.yamlへ。\n"
     if site:
         from urllib.parse import urlsplit
 
@@ -236,22 +236,16 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
         private += f"selection:\n  origins: [{target.scheme}://{target.netloc}]\n"
     else:
         private += "{}\n"
-    auth = "# 利用者の認証方針。秘密値ではなく保管庫の参照名だけを書く。\n"
+    auth = "# 共有する認証対象だけ。プラグインID・資格情報・権限は記述しない。\n"
     if site:
-        auth += (
-            f"# plugins:\n#   {plugin_id}:\n"
-            "#     bindings:\n#       personal:\n#         origins: [https://example.test]\n"
-            "#         credentials: {access_token: ACCESS_TOKEN}\n"
-            "#         credential_access: allow\n#         login: ask\n"
-            "#     connections:\n#       authentication: {verify_on_start: false}\n"
-            "#       endpoints: {}\n"
-            "# 選択: selection.host_groups -> ${selection.host_groups.<name>}\n"
-            "# 接続: connections.host_groups -> ${connections.host_groups.<name>}\n"
-            "# 認証: auth_host_groups -> ${auth_host_groups.<name>}\n"
-            "# bindingsは共通・プロファイルだけ。サイト配下はconnectionsとexecutionのみ。\n"
+        private += (
+            "# credentials:\n#   personal: {access_token: ACCESS_TOKEN}\n"
+            "# auth:\n#   bindings:\n#     main:\n#       origins: [https://example.test]\n"
+            "#       credentials: personal\n"
+            "#       access: {credential_access: allow, login: ask, auth_use: allow}\n"
+            "# connections:\n#   endpoints: {}\n"
         )
-    else:
-        auth += "# プロセッサーに認証bindingを付与しない。通信・認証はサイト側の要求段階へ。\n"
+        auth += "# targets:\n#   gallery: {origins: [https://example.test]}\n"
     return {
         "plugin/plugin.yaml": author,
         "conf/app.yaml": app,

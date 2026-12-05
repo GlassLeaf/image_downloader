@@ -262,7 +262,8 @@ def _file_reference_locations(model: type[StrictModel], raw: Mapping[str, Any]) 
     """Locate rejected file expressions without inspecting arbitrary plugin config."""
     from .file_origins import HostPurpose
 
-    entries: list[tuple[tuple[str, ...], object, HostPurpose]] = []
+    locate = getattr(model, "file_reference_locations", None)
+    entries: list[tuple[tuple[str, ...], object, HostPurpose]] = locate(raw) if callable(locate) else []
     if model is PluginDocument and isinstance(raw.get("selection"), Mapping):
         entries.append((("selection", "origins"), raw["selection"].get("origins", ()), "selection"))
     elif model is FileBindingDocument:
@@ -310,6 +311,8 @@ def validate_app_document(
     require_selection_review: bool = True,
 ) -> dict[str, Any]:
     data = dict(raw)
+    if "config_format" in data:
+        raise document_error("config_format", "use load_runtime_configuration() for auth-targets configuration")
     if main:
         version = data.pop("config_version", None)
         if type(version) is not int or version != 2:

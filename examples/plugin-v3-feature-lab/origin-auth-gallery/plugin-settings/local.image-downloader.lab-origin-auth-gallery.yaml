@@ -1,3 +1,28 @@
+selection:
+  origins: [https://example.com, https://example.co.jp]
 config:
   origin: https://example.com
   asset_origin: https://viewer.example.com
+connections:
+  host_groups:
+    default:
+    - example.com
+    - example.co.jp
+  endpoints:
+    assets:
+      origin: https://viewer.${connections.host_groups.default}
+      auth: session
+credentials:
+  shared:
+    api_token: LAB_TOKEN
+auth:
+  bindings:
+    shared:
+      origins:
+      - https://${auth_host_groups.default}
+      - https://*.${auth_host_groups.default}
+      access:
+        credential_access: allow
+        login: deny
+        auth_use: allow
+      credentials: shared
