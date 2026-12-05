@@ -29,6 +29,15 @@ APIの`workflow_progress_log`が上書きする。falseでも周回ごとの実�
 未知・廃止キー、誤配置、同一マッピング内の明示キーの重複はエラーです。
 任意のプラグイン固有`config`キー、アンカーと通常の`<<`マージは利用できます。
 
+ユーザーファイルには`plugin-settings/<id>.yaml`の`selection.origins/host_groups`もあります。
+選択は`${selection.host_groups.<name>}`、endpointは`${connections.host_groups.<name>}`、
+認証bindingは`${auth_host_groups.<name>}`を参照します。三用途は独立し、別用途から補完しません。
+`auth.yaml`の認証用一覧は`plugins.<id>.auth_host_groups`です。
+[完全な設定例・管理コマンド](../how-to/plugin-configuration.md)と
+[手動移行](../how-to/plugin-configuration-migration.md)を参照してください。
+以下の`plugin_settings`・`auth_access`等の表は公開Pythonモデルの形式です。
+Python APIと作者YAMLでは従来の`${host_groups.*}`を維持し、ファイル用の新名称を直接渡しません。
+
 <a id="config-discovery"></a>
 
 `DEFAULT_CONFIG` は全 field にこの文書の default を持つ immutable `AppConfig` である。`ConfigurationLayer(role: str, path: Path | None, status: LayerStatus)` は一つの採用/未採用 layer、`ResolvedApplicationConfig(config, main_config_path, config_root, source, selected_profile, layers, origins)` は解決結果である。`source` は `defaults|user|explicit`、`origins` は effective dotted key から source label への read-only mapping である。
@@ -579,12 +588,12 @@ plugins:
 
 サイト別の提供・ログイン許可はユーザー専用の `plugin_settings.<id>.auth_access` で指定する。匿名モードは空のセッションで開始し、認証を許可すれば通常どおりCookieを利用するが、終了時に認証状態を保存しない。[サイト選択・既定値・承認・実行時上書きの仕様](../how-to/auth-access-and-ephemeral-sessions.md)。
 
-`auth_access.sites.<site>.origins`は文字列・配列・`${host_groups.<name>}`とHTTPSの左端1階層ワイルドカードを受理します。本体originは別指定し、異なるsite間の重複範囲を拒否します。新形式では認証用`host_groups`とendpoint用`connections.host_groups`を独立させ、暗黙の相互参照を認めません。プラグイン固有configへは展開しません。[変数・共有単位・展開後の表示](../how-to/auth-access-and-ephemeral-sessions.md#ユーザー管理のホスト変数とワイルドカード)を参照してください。
+Python APIの`auth_access.sites.<site>.origins`は文字列・配列・`${host_groups.<name>}`とHTTPSの左端1階層ワイルドカードを受理します。本体originは別指定し、異なるsite間の重複範囲を拒否します。ユーザーファイルでは`auth_host_groups`と`${auth_host_groups.<name>}`を使い、接続用・選択用から補完しません。固有configへは展開しません。[変数・共有単位・展開後の表示](../how-to/auth-access-and-ephemeral-sessions.md#ユーザー管理のホスト変数とワイルドカード)を参照してください。
 
 
 ## 明示的なサイトプラグイン選択
 
 メインapp.yamlに`site_plugins.order`を必ず記載します。`SitePlugins.order`は重複のない外部サイトIDの配列で、空配列を許可します。
 `PluginSettings.selection`の`PluginSelection.origins`はユーザーが許可する入力originです。共通・profile・siteで合成し、配列は置換します。
-登録IDのorigin未設定、未定義・空の接続用host_groupsはエラーです。作者設定や操作単位のconfig上書きから選択範囲を変更しません。操作時のアプリ上書きでも`site_plugins`・`selection`や、選択originが参照する接続用`host_groups`は変更できません。
+登録IDのorigin未設定、未定義・参照された空の選択用グループはエラーです。ユーザーファイルの選択用変数はレイヤー合成後に展開し、`PluginSelection.origins`へ確定originを渡します。作者設定や操作単位のconfig上書きから選択範囲を変更しません。操作時のアプリ上書きでも`site_plugins`・`selection`は変更できません。Python APIで直接構築した既存の選択式が接続用`host_groups`を参照する場合は、その一覧も操作時に変更できません。
 origin比較と、番号を据え置いた構造変更は[手動移行ガイド](../how-to/plugin-security-migration.md)を参照してください。

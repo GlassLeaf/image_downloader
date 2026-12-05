@@ -245,6 +245,9 @@ def configuration_files(spec: dict[str, Any]) -> dict[str, str]:
             "#         credential_access: allow\n#         login: ask\n"
             "#     connections:\n#       authentication: {verify_on_start: false}\n"
             "#       endpoints: {}\n"
+            "# 選択: selection.host_groups -> ${selection.host_groups.<name>}\n"
+            "# 接続: connections.host_groups -> ${connections.host_groups.<name>}\n"
+            "# 認証: auth_host_groups -> ${auth_host_groups.<name>}\n"
             "# bindingsは共通・プロファイルだけ。サイト配下はconnectionsとexecutionのみ。\n"
         )
     else:

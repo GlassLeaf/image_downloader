@@ -620,7 +620,12 @@ class AppConfig(StrictModel):
         for plugin_id in self.site_plugins.order:
             setting = self.plugin_settings.get(plugin_id)
             if setting is None or not setting.selection.origins:
-                raise ValueError(f"selection.origins is required for {plugin_id}")
+                raise classified(
+                    ValueError(f"selection.origins is required for {plugin_id}"),
+                    "configuration_selection_origin_required",
+                    {"plugin_id": plugin_id},
+                    field="selection.origins",
+                )
             expand_origins(setting.selection.origins, {}, None, host_groups=setting.host_groups)
         return self
 

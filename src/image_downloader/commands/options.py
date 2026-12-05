@@ -10,6 +10,16 @@ from pathlib import Path
 from .option_help import OPTION_HELP
 
 
+class _HostAction(argparse.Action):
+    """Keep existing host operands scalar; collect DNS groups for config hosts."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "command_handler", None) == "config" and getattr(namespace, "action", None) == "hosts":
+            namespace.host_values = (*getattr(namespace, "host_values", ()), values)
+        else:
+            setattr(namespace, self.dest, values)
+
+
 @dataclass(frozen=True)
 class OptionDefinition:
     name: str
@@ -39,7 +49,7 @@ class OptionDefinition:
         parser.add_argument(
             "--" + self.name,
             dest=self.attribute,
-            action="append" if self.repeat else "store",
+            action="append" if self.repeat else _HostAction if self.name == "host" else "store",
             type=self.converter or str,
             choices=self.choices,
             metavar=self.metavar,
@@ -55,8 +65,23 @@ _PLUGIN = _PLUGIN_MUTATIONS | {"plugin list"}
 _TARGETS = frozenset("state workflow " + action for action in ("targets", "set", "reset"))
 _TARGET_MUTATIONS = frozenset({"state workflow set", "state workflow reset"})
 _STATE = frozenset("state workflow " + action for action in ("list", "show", "run", "history", "prune")) | _TARGETS
-_CONFIG = frozenset(
-    {"config path", "config explain", "config init", "config profile init", "config validate", "config migrate"}
+_CONFIG_EDITS = frozenset(
+    {
+        *("config routing " + action for action in ("add", "remove", "move", "clear")),
+        *("config plugin " + member + " " + action for member in ("origins", "enabled") for action in ("set", "unset")),
+        "config hosts set",
+        "config hosts unset",
+        "config auth binding set",
+        "config auth binding remove",
+    }
+)
+_CONFIG_READS = frozenset({"config routing list", "config auth binding show"})
+_CONFIG = (
+    _CONFIG_EDITS
+    | _CONFIG_READS
+    | frozenset(
+        {"config path", "config explain", "config init", "config profile init", "config validate", "config migrate"}
+    )
 )
 _CREDENTIAL = frozenset(
     f"credential {kind} {action}" for kind in ("plugin", "smtp") for action in ("set", "list", "delete")
@@ -78,10 +103,38 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         | _STATE
         | _VERIFY_WORKFLOW
         | {"config explain", "config profile init", "config validate", "config migrate"}
+        | _CONFIG_EDITS
+        | _CONFIG_READS
         | _MANAGED,
         Path,
     ),
-    OptionDefinition("profile", _RUNTIME | _STATE | _VERIFY_WORKFLOW | {"config explain"} | _CREDENTIAL),
+    OptionDefinition(
+        "profile",
+        _RUNTIME | _STATE | _VERIFY_WORKFLOW | {"config explain"} | _CREDENTIAL | _CONFIG_EDITS | _CONFIG_READS,
+    ),
+    OptionDefinition("scope", _CONFIG_EDITS, choices=("common", "profile", "site")),
+    OptionDefinition("site", _CONFIG_EDITS, metavar="GLOBAL_OR_HOST"),
+    OptionDefinition(
+        "purpose", frozenset({"config hosts set", "config hosts unset"}), choices=("selection", "connection", "auth")
+    ),
+    OptionDefinition(
+        "origin", frozenset({"config plugin origins set", "config auth binding set"}), repeat=True, dest="origin_values"
+    ),
+    OptionDefinition("before", frozenset({"config routing add", "config routing move"}), metavar="ID"),
+    OptionDefinition("after", frozenset({"config routing add", "config routing move"}), metavar="ID"),
+    OptionDefinition(
+        "credential",
+        frozenset({"config auth binding set"}),
+        repeat=True,
+        dest="credential_values",
+        metavar="NAME=REFERENCE",
+    ),
+    OptionDefinition("credential-access", frozenset({"config auth binding set"}), choices=("allow", "deny")),
+    OptionDefinition("login", frozenset({"config auth binding set"}), choices=("allow", "ask", "deny")),
+    OptionDefinition(
+        "session-persistence", frozenset({"config auth binding set"}), choices=("persistent", "ephemeral")
+    ),
+    OptionDefinition("url", frozenset({"config explain"}), dest="explain_url", metavar="URL"),
     OptionDefinition("plugin-root", _RUNTIME | _TARGETS | {"config explain", "config init"} | _MANAGED, Path),
     OptionDefinition(
         "data-root", _RUNTIME | _STATE | _VERIFY_WORKFLOW | {"config explain", "config init"} | _MANAGED, Path
@@ -158,7 +211,11 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition("allow-unsigned", frozenset({"plugin install"}), default=False, flag=True),
     OptionDefinition("content-digest", frozenset({"plugin trust"}), metavar="SHA256"),
     OptionDefinition("forget-trust", frozenset({"plugin uninstall"}), default=False, flag=True),
-    OptionDefinition("host", frozenset({"doctor", "config explain"}), help="bare host or absolute HTTP(S) URL"),
+    OptionDefinition(
+        "host",
+        frozenset({"doctor", "config explain", "config hosts set", "config routing list"}),
+        help="bare host or absolute HTTP(S) URL",
+    ),
     OptionDefinition(
         "chrome-user-data-dir",
         frozenset({"cookie"}),
@@ -169,7 +226,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition("limit", frozenset({"state workflow history"}), int, help="history limit (default: 20)"),
     OptionDefinition(
         "dry-run",
-        frozenset({"workflow", "state workflow prune"}) | _TARGET_MUTATIONS,
+        frozenset({"workflow", "state workflow prune"}) | _TARGET_MUTATIONS | _CONFIG_EDITS,
         default=False,
         flag=True,
         help="preview workflow URL selection, state changes or history pruning",
@@ -234,4 +291,6 @@ CONFLICT_GROUPS = (
     ("plugin", "force-plugin"),
     ("inspect-only", "refresh-update-snapshot"),
     ("filter-workflow-url", "query-targets-from-workflow-url"),
+    ("before", "after"),
+    ("url", "host"),
 )

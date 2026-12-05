@@ -96,9 +96,12 @@ enabledだけでは実行されません。
 ```
 
 波括弧は配置可能なファイルの一覧で、実際のファイル名ではありません。IDはmanifestと一致させます。
-サイト配下のauth.yamlはplugins.<id>.connectionsとexecutionだけです。bindings/defaults/認証host_groupsは
+サイト配下のauth.yamlはplugins.<id>.connectionsとexecutionだけです。bindings/defaults/auth_host_groupsは
 共通またはプロファイルへ置きます。endpoint宣言を増やしても利用者の認証許可は増えません。
-認証用host_groupsとconnections.host_groupsは別です。
+選択はplugin-settingsのselection.host_groupsを${selection.host_groups.<name>}で参照します。
+接続はauth.yamlのconnections.host_groupsを${connections.host_groups.<name>}で参照します。
+認証はauth.yamlのauth_host_groupsを${auth_host_groups.<name>}で参照します。同名でも独立し、相互補完しません。
+作者YAMLとPython APIの${host_groups.<name>}は従来どおりです。
 
 固有設定のmappingは再帰マージ、リスト等は置換です。同名の認証bindingはプロファイルで全置換されるため、
 loginだけの断片を置かず、必要なorigins/credential_access/loginを揃えます。

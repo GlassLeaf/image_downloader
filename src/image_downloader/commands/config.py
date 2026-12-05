@@ -9,14 +9,18 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .._diagnostic import classified
+from ..configuration.file_view import configuration_view
 from ..configuration.hosts import normalize_host
 from ..configuration.inventory import validate_tree
 from ..configuration.layers import resolve_application_config
 from ..configuration.migration import apply_migration, plan_migration
 from ..configuration.paths import default_data_root, default_plugin_root, default_user_config_path
 from ..exceptions import ConfigurationError
+from ..immutable import thaw_json
+from ..plugins.selection import plan_selection
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
 from . import setup as cli_setup
+from .argument_rules import is_http_url
 from .constants import EXIT_SUCCESS
 from .context import execution_context
 from .outcome import CommandOutcome
@@ -78,7 +82,10 @@ def _explain_site(value: str | None) -> str | None:
 
 
 def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
-    site = _explain_site(args.host)
+    if args.explain_url is not None and not is_http_url(args.explain_url):
+        raise ConfigurationError("config explain --url requires an absolute HTTP(S) URL")
+    target = args.explain_url or args.host
+    site = _explain_site(target)
     resolved = _resolved_config_for(args, site)
     runtime_overrides: dict[str, object] = {
         **_bootstrap_override(args),
@@ -100,11 +107,12 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
         "layers": layers,
         "effective": _doctor_redact(resolved.config, origins=resolved.origins),
         "origins": origins,
+        "file_configuration": thaw_json(configuration_view(resolved)),
         "runtime_overrides": _doctor_redact(runtime_overrides),
         "authentication_selection": _authentication_selection(
             resolved.config,
-            args.host
-            if args.host and "://" in args.host
+            target
+            if target and "://" in target
             else (f"https://[{site}]/" if site and ":" in site else f"https://{site}/")
             if site
             else None,
@@ -116,6 +124,19 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
             "reason": "Plugin author declarations are composed by doctor and execution.",
         },
     }
+    if args.explain_url is not None:
+        decision = plan_selection(
+            resolved.config, args.explain_url, fallback_enabled=True
+        )
+        fallback_enabled = resolved.config.fallback.generic_html.enabled
+        fallback_used = decision.plugin_id == "core.generic-html"
+        payload["selection"] = {
+            "plugin_id": decision.plugin_id if not fallback_used or fallback_enabled else None,
+            "reason": decision.reason if not fallback_used or fallback_enabled else "fallback-disabled",
+            "candidates": list(decision.candidates),
+            "matches_executed": False,
+            "fallback": {"enabled": fallback_enabled, "used": fallback_used and fallback_enabled},
+        }
 
     def render() -> None:
         print(f"source: {payload['source']}")
@@ -128,6 +149,11 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
             print(f"  {layer['status']:14} {layer['role']:16} {layer['path'] or '-'}")
         print("effective configuration:")
         print(json.dumps(payload["effective"], ensure_ascii=False, indent=2))
+        if "selection" in payload:
+            print("static site plugin selection (matches not executed):")
+            print(json.dumps(payload["selection"], ensure_ascii=False, indent=2))
+        print("file namespaces and expressions:")
+        print(json.dumps(payload["file_configuration"], ensure_ascii=False, indent=2))
         if payload["authentication_selection"]:
             print("authentication selection and inheritance:")
             print(json.dumps(payload["authentication_selection"], ensure_ascii=False, indent=2))
@@ -262,6 +288,10 @@ def _config_command(command: PreparedCommand, outcome: CommandOutcome) -> int:
     args = command.arguments
     assert isinstance(args, ConfigArguments)
     words = list(args.command_args)
+    if words and words[0] in {"routing", "plugin", "hosts", "auth"}:
+        from .config_edit import configuration_management
+
+        return configuration_management(args, words, outcome)
     if words == ["path"]:
         return _config_path(args, outcome)
     if words == ["explain"]:

@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from .._diagnostic import classified
 from ..application.composer import RuntimeComposer
+from ..configuration.file_view import diagnosed_view, unused_variables
 from ..configuration.hosts import normalize_host
 from ..configuration.paths import resolve_paths
 from ..exceptions import ConfigurationError, PluginError
@@ -91,6 +92,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
             fallback_enabled = config.fallback.generic_html.enabled if fallback_override is None else fallback_override
             registry.plan_selection(selection_url, fallback_enabled=fallback_enabled)
         connections = _doctor_host_connections(registry, overrides)
+        file_view = diagnosed_view(resolved, connections)
         diagnostics = registry.diagnostics
         healthy = not any(not item.loaded and not item.warning for item in diagnostics)
         library_root = Path(__file__).resolve().parents[1]
@@ -123,7 +125,9 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
                 "authentication_selection": _authentication_selection(config, selection_url),
                 "completeness": {"user_layers": True, "author_defaults": healthy},
                 "effective": _doctor_redact(config, origins=resolved.origins, connections=connections),
+                "file_configuration": file_view,
                 "warnings": _unused_host_group_warnings(config, connections),
+                "file_warnings": unused_variables(file_view),
                 "runtime": {
                     "application_overrides": _doctor_redact(_app_override(args)),
                     "plugin_overrides": _doctor_redact(overrides),

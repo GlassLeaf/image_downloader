@@ -14,6 +14,8 @@
 | Pythonから組み込む | [ライブラリのチュートリアル](tutorials/embedded-download.md) |
 | よくある運用・実装判断を確認する | [CLI・ライブラリ・プラグインのFAQ](how-to/faq.md) |
 | 設定・プロファイルを運用する | [設定の操作手順](how-to/configure-profiles.md) |
+| 選択・接続・認証のホスト一覧と管理コマンドを使う | [プラグイン設定ガイド](how-to/plugin-configuration.md) |
+| 既存のホスト変数を用途別の参照式へ変更する | [手動移行ガイド](how-to/plugin-configuration-migration.md) |
 | Cookie・秘密情報・プラグインを管理する | [安全な運用の手順](how-to/operate-securely.md) |
 | 資格情報を登録し、バックアップ・鍵更新を行う | [資格情報保管庫](reference/credential-vault.md) |
 | 認証・ページ分割・短命URLを実装する | [動的URLの実装手順](how-to/dynamic-urls-and-auth.md) |

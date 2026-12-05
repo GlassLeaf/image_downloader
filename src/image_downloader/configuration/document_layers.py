@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -12,6 +13,7 @@ from ..diagnostics import configuration_source, diagnostic_for
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
 from .documents import (
+    LegacyPluginDocument,
     PluginDocument,
     auth_runtime,
     document_error,
@@ -20,6 +22,7 @@ from .documents import (
     validate_auth_document,
     validate_document,
 )
+from .file_origins import compile_selections
 from .merging import deep_merge
 from .models import DEFAULT_CONFIG, _valid_plugin_id
 from .provenance import _flatten, _merge_layer
@@ -66,7 +69,12 @@ def _source_error(error: ConfigurationError, path: Path, role: str, field: str |
     if diagnostic is not None:
         details = dict(diagnostic.details)
         details["source"] = configuration_source(path, role)
-        marked_field = field or details.get("field")
+        actual: tuple[str, ...] = error._core_configuration_path
+        marked_field = field or (".".join(str(part) for part in actual) if actual else details.get("field"))
+        if path.parent.name == "plugin-settings" and _valid_plugin_id(path.stem):
+            details["plugin_id"] = path.stem
+        elif len(actual) > 1 and actual[0] == "plugins" and _valid_plugin_id(actual[1]):
+            details["plugin_id"] = actual[1]
         if isinstance(marked_field, str) and path.exists():
             details.update(_field_mark(path.read_bytes(), marked_field))
         error._core_diagnostic = Diagnostic(diagnostic.message, MappingProxyType(details))
@@ -94,6 +102,8 @@ def _external_field(field: str, path: Path) -> str:
         suffix = suffix.removeprefix(".")
         if suffix == "mode":
             suffix = "defaults.session.persistence"
+        elif suffix == "host_groups" or suffix.startswith("host_groups."):
+            suffix = "auth_host_groups" + suffix[len("host_groups") :]
         elif suffix.startswith("sites."):
             suffix = "bindings." + suffix.removeprefix("sites.")
             suffix = re.sub(r"\.secrets(?=\.|$)", ".credentials", suffix)
@@ -149,7 +159,7 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
                 role=role,
                 # The existing legacy converter validates its old-v2 intermediate
                 # documents in memory. Physical user files always require review.
-                require_selection_review=documents is None,
+                require_selection_review=not state["legacy_intermediate"],
             )
         except ConfigurationError as error:
             _source_error(error, app, role)
@@ -170,7 +180,9 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
             raw_plugin = _read(path, root, role + "_plugin", layers, required=True, documents=documents)
             assert raw_plugin is not None
             try:
-                value = validate_document(PluginDocument, raw_plugin)
+                value = validate_document(
+                    LegacyPluginDocument if state["legacy_intermediate"] else PluginDocument, raw_plugin
+                )
             except ConfigurationError as error:
                 _source_error(error, path, role)
                 raise
@@ -180,7 +192,9 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
     if raw_auth is None:
         return
     try:
-        incoming_auth = validate_auth_document(raw_auth, site=role == "site")
+        incoming_auth = validate_auth_document(
+            raw_auth, site=role == "site", legacy_intermediate=state["legacy_intermediate"]
+        )
         if role == "app" and any(
             binding is None
             for plugin in incoming_auth.get("plugins", {}).values()
@@ -190,7 +204,9 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
     except ConfigurationError as error:
         _source_error(error, auth_path, role)
         raise
-    tracking_base = deep_merge(state["data"], auth_runtime(state["auth"], partial=True))
+    tracking_base = deep_merge(
+        state["data"], auth_runtime(state["auth"], partial=True, legacy_intermediate=state["legacy_intermediate"])
+    )
     for plugin_id, plugin in incoming_auth.get("plugins", {}).items():
         for name in plugin.get("bindings", {}):
             prefix = f"plugin_settings.{plugin_id}.auth_access.sites.{name}"
@@ -201,7 +217,12 @@ def _read_scope(directory: Path, app: Path, role: str, state: dict[str, Any], *,
             tracking_base.get("plugin_settings", {}).get(plugin_id, {}).get("auth_access", {}).get("sites", {}).pop(
                 name, None
             )
-    _merge_layer(tracking_base, origins, auth_runtime(incoming_auth, partial=True), str(auth_path))
+    _merge_layer(
+        tracking_base,
+        origins,
+        auth_runtime(incoming_auth, partial=True, legacy_intermediate=state["legacy_intermediate"]),
+        str(auth_path),
+    )
     state["auth"] = merge_auth(state["auth"], incoming_auth)
 
 
@@ -214,6 +235,7 @@ def resolve_documents(
     runtime_override: Mapping[str, Any] | None,
     source: Literal["defaults", "user", "explicit"] | None,
     documents: Mapping[Path, dict[str, Any]] | None = None,
+    legacy_intermediate: bool = False,
 ) -> ResolvedApplicationConfig:
     from .resolution import (
         ConfigurationLayer,
@@ -225,6 +247,8 @@ def resolve_documents(
         validate_config,
     )
 
+    if legacy_intermediate and documents is None:
+        raise document_error("configuration", "legacy intermediate data must be supplied in memory")
     if runtime_override is not None:
         _reject_profile_override(runtime_override, "runtime_override")
         _validate_layer_values(runtime_override, Path("<runtime override>"), "runtime")
@@ -252,6 +276,7 @@ def resolve_documents(
         "auth": {},
         "origins": origins,
         "documents": documents,
+        "legacy_intermediate": legacy_intermediate,
     }
     if main_path is not None and main_path != bundled.resolve():
         _reject_old_sites(root)
@@ -273,7 +298,16 @@ def resolve_documents(
     )
     for directory in site_directories(root, selected, site):
         _read_scope(directory, directory / "app.yaml", "site", state)
-    data = deep_merge(state["data"], auth_runtime(state["auth"]))
+    selections = {
+        key: deepcopy(value.get("selection", {})) for key, value in state["data"].get("plugin_settings", {}).items()
+    }
+    data = deep_merge(state["data"], auth_runtime(state["auth"], legacy_intermediate=legacy_intermediate))
+    if not legacy_intermediate:
+        try:
+            compile_selections(data)
+        except ConfigurationError as error:
+            _effective_error(error, origins, layers)
+            raise
     # Explicit empty authentication namespaces prevent general host variables
     # from silently granting permissions for file-based configurations.
     for setting in data.get("plugin_settings", {}).values():
@@ -292,7 +326,7 @@ def resolve_documents(
     except ConfigurationError as error:
         _effective_error(error, origins, layers)
         raise
-    return ResolvedApplicationConfig(
+    resolved = ResolvedApplicationConfig(
         config=config,
         main_config_path=main_path,
         config_root=root,
@@ -301,3 +335,8 @@ def resolve_documents(
         layers=tuple(layers),
         origins=MappingProxyType(dict(sorted(origins.items()))),
     )
+    if not legacy_intermediate:
+        from .file_view import build_view
+
+        object.__setattr__(resolved, "_file_configuration", build_view(selections, state["auth"], config, origins))
+    return resolved

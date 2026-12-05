@@ -326,6 +326,7 @@ def plan_migration(source: Path, destination: Path) -> MigrationPlan:
                 runtime_override=None,
                 source="explicit",
                 documents=documents,
+                legacy_intermediate=True,
             )
             if _signature(previous.config) != _signature(migrated.config):
                 raise classified(
@@ -397,6 +398,7 @@ def apply_migration(plan: MigrationPlan) -> None:
                 runtime_override=None,
                 source="explicit",
                 documents=written,
+                legacy_intermediate=True,
             )
     _verify_sources(plan)
     marker.unlink()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from urllib.parse import urlsplit
 
+from ..configuration.hosts import normalize_host
 from ..diagnostics import argument_error
 from .options import CONFLICT_GROUPS
 
@@ -20,6 +21,14 @@ def is_http_url(value: str) -> bool:
         )
     except ValueError:
         return False
+
+
+def configuration_host(value: str | None) -> str | None:
+    """Resolve a validated config --host/--url target without importing a command handler."""
+    if value is None:
+        return None
+    parsed = urlsplit(value)
+    return parsed.hostname if parsed.scheme else normalize_host(value)[0]
 
 
 def _check_conflicts(args: argparse.Namespace, explicit: set[str], *, syntax_only: bool = False) -> None:

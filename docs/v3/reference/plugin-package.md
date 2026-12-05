@@ -10,6 +10,9 @@
 manifestの`config_file`が指す作者YAMLです。YAMLのファイル名は固定ではありません。
 作者YAMLは必須の`config`と、任意の`authentication`・`endpoints`をルートに持ち、各値はmappingです。
 作者設定から選択originや順序は取得しません。
+利用者の選択・接続・認証の設定と管理コマンドは[設定ガイド](../how-to/plugin-configuration.md)、
+既存ホスト変数の変更は[手動移行ガイド](../how-to/plugin-configuration-migration.md)を参照してください。
+この設定移行ではパッケージ・署名・catalogを変更しません。
 
 旧環境の移行は[手動移行ガイド](../how-to/plugin-security-migration.md)に従ってください。
 設定・catalog・manifestの番号は維持しますが、新旧形式は構造上区別します。起動時変換はありません。

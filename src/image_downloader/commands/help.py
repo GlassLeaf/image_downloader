@@ -42,7 +42,13 @@ def visible_options(path: str, definitions: Sequence[OptionDefinition]) -> tuple
 
 def _description(option: OptionDefinition, path: str) -> str:
     description = option.help or "Additional option for this operation."
-    if option.name == "plugin" and path.startswith("state"):
+    if option.name == "host" and path == "config hosts set":
+        description = "Set a DNS hostname without scheme, port, IP, or wildcard; repeat for the complete group."
+    elif option.name == "dry-run" and path.startswith("config "):
+        description = "Validate all profiles and sites, then show the change without writing files or creating a lock."
+    elif option.name == "origin" and path == "config auth binding set":
+        description = "Set an authentication sharing origin or ${auth_host_groups.NAME} expression; repeat for a list."
+    elif option.name == "plugin" and path.startswith("state"):
         description = "Filter saved registrations by plugin ID."
         if path in {"state", "state workflow", "state workflow targets", "state workflow set", "state workflow reset"}:
             description += " With a live query, select the update-check plugin."
@@ -107,6 +113,8 @@ def _entry(option: OptionDefinition, path: str, *, inactive: bool = False) -> He
             omitted += "; automatic selection for a live query"
     elif option.name == "json" and path in {"inspect", "download --inspect-only"}:
         omitted = "formatted inspection JSON"
+    elif option.name == "host" and path == "config hosts set":
+        omitted = "at least one --host is required"
     return HelpEntry(
         _label(option),
         option_details(

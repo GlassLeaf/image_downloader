@@ -5,7 +5,7 @@ import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import Any, NoReturn, cast
 
 from .._cli_context import output_context
 from .._cli_help import walk_parsers
@@ -261,6 +261,12 @@ def _compatibility_command_args(args: argparse.Namespace) -> list[str]:
     command = getattr(args, "command", None)
     action = getattr(args, "action", None)
     if command == "config":
+        if getattr(args, "configuration_words", None):
+            result = list(args.configuration_words)
+            for member in ("configuration_plugin_id", "configuration_name", "configuration_value"):
+                if getattr(args, member, None) is not None:
+                    result.append(getattr(args, member))
+            return result
         result = [action] if action else []
         if action == "profile":
             result.extend([args.profile_action, args.profile_name])
@@ -299,6 +305,31 @@ def _management_grammar(command: argparse.ArgumentParser, name: str) -> None:
             operation = actions.add_parser(action)
             if action in {"backup", "restore"}:
                 operation.add_argument("vault_target", type=Path)
+
+
+def _configuration_grammar(actions: Any) -> None:
+    groups = {
+        "routing": (("list", "add", "remove", "move", "clear"), ()),
+        "hosts": (("set", "unset"), ()),
+        "plugin": (("set", "unset"), ("origins", "enabled")),
+        "auth": (("show", "set", "remove"), ("binding",)),
+    }
+    for group, (verbs, members) in groups.items():
+        parent = actions.add_parser(group)
+        member_parsers = parent.add_subparsers(required=True) if members else None
+        for member in members or (None,):
+            target = member_parsers.add_parser(member) if member_parsers is not None else parent
+            operations = target.add_subparsers(required=True)
+            for verb in verbs:
+                leaf = operations.add_parser(verb)
+                words = (group, member, verb) if member is not None else (group, verb)
+                leaf.set_defaults(configuration_words=words)
+                if group != "routing" or verb not in {"list", "clear"}:
+                    leaf.add_argument("configuration_plugin_id", metavar="ID")
+                if group in {"hosts", "auth"}:
+                    leaf.add_argument("configuration_name", metavar="NAME")
+                if group == "plugin" and member == "enabled" and verb == "set":
+                    leaf.add_argument("configuration_value", choices=("true", "false"))
 
 
 def _workflow_target_argument(operation: argparse.ArgumentParser, action: str) -> None:
@@ -366,6 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
             actions.add_parser("init").add_argument("destination", nargs="?")
             profiles = actions.add_parser("profile").add_subparsers(dest="profile_action", required=True, metavar=None)
             profiles.add_parser("init").add_argument("profile_name")
+            _configuration_grammar(actions)
         elif name == "plugin":
             actions = command.add_subparsers(dest="action", required=True, metavar=None)
             actions.add_parser("list")

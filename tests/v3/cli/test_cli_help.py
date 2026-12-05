@@ -120,6 +120,17 @@ def test_conditional_options_and_readonly_meanings(capsys, no_execution):
     assert "--chrome-user-data-dir" not in option_headers(show(["help", "cookie", "export"], capsys))
 
 
+def config_operands(path):
+    if path[1] == "routing":
+        return ["com.example.gallery"] if path[-1] in {"add", "remove", "move"} else []
+    words = ["com.example.gallery"]
+    if path[1] in {"hosts", "auth"}:
+        words.append("account")
+    elif path[2:] == ("enabled", "set"):
+        words.append("true")
+    return words
+
+
 def base_arguments(path: tuple[str, ...], name: str, root: Path) -> list[str]:
     words = list(path)
     command = " ".join(path)
@@ -127,6 +138,8 @@ def base_arguments(path: tuple[str, ...], name: str, root: Path) -> list[str]:
         words.append(URL)
     elif command == "config profile init":
         words.append("work")
+    elif path[0] == "config" and path[1] in {"routing", "plugin", "hosts", "auth"}:
+        words.extend(config_operands(path))
     elif path[0] == "plugin" and path[1] != "list":
         words.append(str(root) if path[1] in {"install", "trust"} else "com.example.gallery")
     elif path[0] == "cookie":
@@ -166,6 +179,17 @@ def values(tmp_path):
     patch_file = tmp_path / "patch.json"
     patch_file.write_text(json.dumps({"plugin_id": "com.example.gallery", "patch": {}}), encoding="utf-8")
     result = {
+        "scope": "common",
+        "site": "global",
+        "purpose": "selection",
+        "origin": "https://example.test",
+        "before": "com.example.other",
+        "after": "com.example.other",
+        "url": URL,
+        "credential": "password=PRIVATE_REF",
+        "credential-access": "deny",
+        "login": "deny",
+        "session-persistence": "persistent",
         "destination": str(tmp_path / "new"),
         "auth-binding-replace": "com.example.gallery={}",
         "auth-binding-replace-file": str(replace_file),

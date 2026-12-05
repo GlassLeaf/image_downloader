@@ -4,6 +4,8 @@
 # download_policy: {request_concurrency: 2}
 # download_policy also accepts chapter_concurrency, image_concurrency_per_chapter
 # (null or positive integer) and preserve_image_start_order (boolean, default false).
-{}
-# selection:
-#   origins: [https://example.com]  # user-owned site routing; required for IDs in site_plugins.order
+selection:
+  origins: []  # Set before adding this ID to app.yaml site_plugins.order.
+  # host_groups:
+  #   input: [example.com]
+  # origins: ["https://${selection.host_groups.input}"]

@@ -4,6 +4,10 @@
 通常実行はメイン設定の整数`config_version: 2`を要求します。番号を追加するだけでは移行できません。
 未知・廃止キーや誤配置はエラーになり、`rewrite_user_layers=True`を指定しても既存ファイルを書き換えません。
 
+ユーザーのホスト変数は用途別の名前空間に整理しました。[通常の設定例と管理コマンド](plugin-configuration.md)、
+[ホスト変数の手動移行](plugin-configuration-migration.md)も参照してください。
+既存の`config migrate`の出力は旧v2の中間形式で、現在のファイル形式へは別途手動で見直します。
+
 ## 配置と適用範囲
 
 ```text
@@ -27,8 +31,8 @@ conf/
 | ファイル | 内容と範囲 |
 | --- | --- |
 | `app.yaml` | 通信、User-Agent、出力、ログ、通知等。`profile/storage/plugins`はメインのみ、`security`は共通・プロファイルのみ |
-| `plugin-settings/<id>.yaml` | `enabled/config/download_policy`だけ。共通・プロファイル・サイトで使用可能 |
-| `auth.yaml`の`plugins.<id>.bindings/defaults/host_groups` | 資格情報参照、認証範囲、許可、保存方針。共通・プロファイルのみ |
+| `plugin-settings/<id>.yaml` | `enabled/config/download_policy/selection`。共通・プロファイル・サイトで使用可能 |
+| `auth.yaml`の`plugins.<id>.bindings/defaults/auth_host_groups` | 資格情報参照、認証範囲、許可、保存方針。共通・プロファイルのみ |
 | `auth.yaml`の`plugins.<id>.connections` | 作者のendpoint・認証確認方針への部分上書き。サイトでも使用可能 |
 | `auth.yaml`の`smtp.credential_reference` | SMTP資格情報の選択。共通・プロファイルのみ |
 | `auth.yaml`の`execution.auth_refresh_attempts` | 追加の認証更新回数、厳密な整数`>=0`、既定1。サイトでも使用可能 |
@@ -49,6 +53,8 @@ SMTPのホスト、ポート、TLS、送信元、宛先は`app.yaml`に残りま
 ```yaml
 # conf/app.yaml
 config_version: 2
+site_plugins:
+  order: [com.example.gallery]
 profile:
   default: default
 network:
@@ -68,6 +74,8 @@ notification:
 ```yaml
 # conf/plugin-settings/com.example.gallery.yaml
 enabled: true
+selection:
+  origins: [https://example.com]
 config:
   language: ja
 download_policy:
@@ -85,11 +93,11 @@ plugins:
     defaults:
       session:
         persistence: persistent
-    host_groups:
+    auth_host_groups:
       identity: [example.com]
     bindings:
       personal:
-        origins: ["https://${host_groups.identity}", "https://*.${host_groups.identity}"]
+        origins: ["https://${auth_host_groups.identity}", "https://*.${auth_host_groups.identity}"]
         credentials:
           username: GALLERY_USER
           password: GALLERY_PASSWORD
@@ -102,7 +110,7 @@ plugins:
         verify_interval_seconds: 300
       endpoints:
         api:
-          origin: "https://api.${host_groups.services}"
+          origin: "https://api.${connections.host_groups.services}"
 ```
 
 `origins`、`credential_access`、`login`は各bindingで必須です。`credentials`は省略時`{}`です。
@@ -110,8 +118,9 @@ plugins:
 現在のデータルート・プロファイルの資格情報保管庫へ登録します。SMTPは`credential smtp set MAIL_ACCOUNT`です。
 プロファイルを変えると資格情報の取得先も変わるため、必要な資格情報を各プロファイルへ登録してください。
 
-認証用`host_groups`は同じプラグインの`bindings.origins`だけが参照します。
-`connections.host_groups`はendpoint用で、認証範囲へ暗黙に流用しません。
+認証用`auth_host_groups`は同じプラグインのbindingから`${auth_host_groups.<name>}`で参照します。
+`connections.host_groups`はendpointから`${connections.host_groups.<name>}`で参照し、認証範囲へ流用しません。
+選択はplugin-settingsの`selection.host_groups`を`${selection.host_groups.<name>}`で参照します。
 認証範囲から一般の`config`変数は参照できません。endpointでは従来の`config`・操作URL変数を使用できます。
 HTTPSワイルドカードは左端の1階層だけを表し、本体originは別指定します。
 異なるbindingの重複範囲は拒否します。endpointの変更によってアプリ管理の認証範囲は広がりません。

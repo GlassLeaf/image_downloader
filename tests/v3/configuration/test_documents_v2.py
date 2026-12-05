@@ -75,7 +75,7 @@ def test_three_families_interleave_host_layers_and_preserve_partial_author_polic
     [
         {"bindings": {"x": binding()}},
         {"defaults": {"session": {"persistence": "ephemeral"}}},
-        {"host_groups": {"sso": ["example.com"]}},
+        {"auth_host_groups": {"sso": ["example.com"]}},
     ],
 )
 def test_site_auth_rejects_permission_fields(tmp_path, value):
@@ -107,8 +107,8 @@ def test_namespaces_are_independent_and_legacy_api_still_shares_groups(tmp_path)
     auth(
         tmp_path,
         {
-            "host_groups": {"sso": ["example.com"]},
-            "bindings": {"x": binding("${host_groups.sso}")},
+            "auth_host_groups": {"sso": ["example.com"]},
+            "bindings": {"x": binding("${auth_host_groups.sso}")},
             "connections": {"host_groups": {"sso": ["api.other.com"]}},
         },
     )
@@ -120,7 +120,10 @@ def test_namespaces_are_independent_and_legacy_api_still_shares_groups(tmp_path)
     )
     auth(
         tmp_path,
-        {"bindings": {"x": binding("${host_groups.sso}")}, "connections": {"host_groups": {"sso": ["api.other.com"]}}},
+        {
+            "bindings": {"x": binding("${auth_host_groups.sso}")},
+            "connections": {"host_groups": {"sso": ["api.other.com"]}},
+        },
     )
     with pytest.raises(ConfigurationError, match="not defined"):
         resolve_application_config(path)
@@ -259,6 +262,12 @@ def test_migrate_dry_run_and_apply_preserve_explicit_values_templates_and_source
     assert {p: p.read_bytes() for p in source.parent.rglob("*.yaml")} == original
     assert not (destination / INCOMPLETE_MARKER).exists()
     assert yaml.safe_load((destination / "app.yaml").read_text())["network"]["request_concurrency"] == 8
+    # Manual review of this old converter output, independent of production migration code.
+    policy = yaml.safe_load((destination / "auth.yaml").read_text())
+    entry = policy["plugins"][PLUGIN]
+    entry["auth_host_groups"] = entry.pop("host_groups")
+    entry["bindings"]["x"]["origins"] = ["https://${auth_host_groups.sso}"]
+    write(destination / "auth.yaml", policy)
     converted = resolve_application_config(destination / "app.yaml", site="example.com").config
     assert converted.network.headers["User-Agent"] == "special"
     assert converted.network.auth_refresh_attempts == 2
@@ -567,8 +576,8 @@ def test_smtp_only_and_empty_auth_maps_do_not_erase_other_value_sources(tmp_path
         tmp_path,
         {
             "defaults": {"session": {"persistence": "ephemeral"}},
-            "host_groups": {"identity": ["example.com"]},
-            "bindings": {"x": binding("${host_groups.identity}")},
+            "auth_host_groups": {"identity": ["example.com"]},
+            "bindings": {"x": binding("${auth_host_groups.identity}")},
             "connections": {"host_groups": {"services": ["api.example.com"]}},
         },
     )
@@ -576,7 +585,9 @@ def test_smtp_only_and_empty_auth_maps_do_not_erase_other_value_sources(tmp_path
         tmp_path / "profiles/default/auth.yaml",
         {
             "smtp": {"credential_reference": None},
-            "plugins": {PLUGIN: {"defaults": {"session": {}}, "host_groups": {}, "connections": {"host_groups": {}}}},
+            "plugins": {
+                PLUGIN: {"defaults": {"session": {}}, "auth_host_groups": {}, "connections": {"host_groups": {}}}
+            },
         },
     )
     resolved = resolve_application_config(path)

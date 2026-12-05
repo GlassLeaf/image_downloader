@@ -87,6 +87,19 @@ class ConfigArguments(ConfigurationArguments):
     existing_file: Literal["overwrite", "skip", "rename", "error"] | None = None
     image_format: ImageFormat | None = None
     no_console_log: bool = False
+    scope: str | None = None
+    site: str | None = None
+    purpose: str | None = None
+    before: str | None = None
+    after: str | None = None
+    dry_run: bool = False
+    origin_values: tuple[str, ...] = ()
+    host_values: tuple[str, ...] = ()
+    credential_values: tuple[str, ...] = ()
+    credential_access: str | None = None
+    login: str | None = None
+    session_persistence: str | None = None
+    explain_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -186,6 +199,9 @@ def command_arguments(name: str, namespace: argparse.Namespace) -> CommandArgume
     }
     if "command_args" in values:
         values["command_args"] = tuple(values["command_args"])
+    for member in ("origin_values", "host_values", "credential_values"):
+        if member in values:
+            values[member] = tuple(values[member])
     return cast(CommandArguments, argument_type(**values))
 
 

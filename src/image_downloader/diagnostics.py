@@ -137,6 +137,25 @@ def _model_owned_field(model: type[BaseModel], location: object) -> str:
     return ".".join(names) or "configuration"
 
 
+def _allowed_keys(model: type[BaseModel], location: object) -> list[str]:
+    annotation: object = model
+    for part in location[:-1] if isinstance(location, (tuple, list)) else ():
+        annotation = _unwrapped_annotation(annotation)
+        if get_origin(annotation) in {dict, Mapping}:
+            annotation = get_args(annotation)[1]
+        elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            member = next(
+                (info for name, info in annotation.model_fields.items() if part == (info.alias or name)), None
+            )
+            annotation = member.annotation if member is not None else None
+        else:
+            return []
+    annotation = _unwrapped_annotation(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return sorted(info.alias or name for name, info in annotation.model_fields.items())
+    return []
+
+
 def validation_diagnostic(
     issue: Mapping[str, object], *, source: str | None = None, model: type[BaseModel] | None = None
 ) -> ConfigurationError:
@@ -231,6 +250,8 @@ def validation_diagnostic(
             "extra_forbidden": "contains an unsupported field",
         }.get(kind, "does not satisfy the configuration constraints")
     details: dict[str, object] = {"field": field}
+    if kind == "extra_forbidden":
+        details["allowed_keys"] = _allowed_keys(model, issue.get("loc", ()))
     if source is not None:
         details["source"] = source
     return configuration_error(f"{field} {expected}", "configuration_value", **details)

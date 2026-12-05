@@ -18,7 +18,7 @@ from ..exceptions import ConfigurationError
 from ..plugins.plugin_manifest import PluginConfigOverrides, PluginDownloadPolicyOverrides
 from ..storage.path_safety import canonical_path, existing_directory
 from .argument_rules import _check_conflicts, is_http_url
-from .options import _TARGETS, OPTIONS
+from .options import _CONFIG_EDITS, _CONFIG_READS, _TARGETS, OPTIONS
 from .prepared import PreparedCommand, command_arguments
 
 _OPTION_DEFAULTS: Mapping[str, object] = {
@@ -43,6 +43,11 @@ def _command_path(args: argparse.Namespace) -> str:
     if command == "verify":
         return "verify " + str(args.verify_resource)
     if command in {"config", "plugin"}:
+        if command == "config":
+            for path in sorted(_CONFIG_EDITS | _CONFIG_READS, key=len, reverse=True):
+                parts = path.split()[1:]
+                if list(words[: len(parts)]) == parts:
+                    return path
         return " ".join([command, *words[: 2 if words and words[0] == "profile" else 1]])
     if command == "state":
         return "state workflow " + (words[1] if len(words) > 1 else "list")

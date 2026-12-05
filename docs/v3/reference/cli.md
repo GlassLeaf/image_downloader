@@ -2,6 +2,18 @@
 
 # CLI参照
 
+選択順・origin・用途別ホスト一覧・bindingの永続編集は
+[管理コマンドと設定例](../how-to/plugin-configuration.md#管理コマンド)を参照してください。
+`config routing list/add/remove/move/clear`、`config plugin origins|enabled set/unset`、
+`config hosts set/unset --purpose selection|connection|auth`、`config auth binding show/set/remove`を提供します。
+書込みは`--scope common|profile|site`を必須とし、`--dry-run`は検証と変更案表示だけを行います。
+`config explain --url URL`は静的な選択理由を追加表示し、既存の`--host`とJSONキーを維持します。
+書込み先は`--profile`・`--site global|HOST`で指定します。host編集は`--host`を繰り返し、
+origin編集は`--origin`を繰り返します。順序指定は`--before ID`／`--after ID`で、同時指定は拒否します。
+binding setは`--origin`・`--credential-access allow|deny`・`--login allow|ask|deny`が必須です。
+`--credential NAME=VAULT_REFERENCE`は繰り返し指定でき、秘密値は既存のcredentialコマンドで登録します。
+`--session-persistence persistent|ephemeral`を省略すると既定の保存方針を継承します。
+
 <a id="cli-forms"></a>
 
 workflowは各周回の取得前にprofileの`logs/workflow`へ全取得予定を必須保存する。

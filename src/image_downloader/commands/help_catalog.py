@@ -104,7 +104,7 @@ COMMANDS = {
     "config explain": command(
         "Show effective configuration, configuration layers, and where each value originated.",
         "config explain",
-        variant="--host example.test",
+        variant="--url https://example.test/gallery",
         related=("doctor",),
     ),
     "config init": command(
@@ -264,6 +264,81 @@ for _kind in ("plugin", "smtp"):
             _arguments,
             variant="--yes" if _action == "delete" else "--json",
         )
+
+COMMANDS.update(
+    {
+        "config routing": command("Manage explicit automatic-selection order.", "config routing list"),
+        "config routing list": command(
+            "Show effective routing order, origins, and inheritance.", "config routing list"
+        ),
+        "config hosts": command(
+            "Manage purpose-specific host groups.",
+            f"config hosts set {PLUGIN} input --purpose selection --host example.test --scope common",
+        ),
+        "config plugin": command(
+            "Manage user-owned plugin origins and enabled state.",
+            f"config plugin origins set {PLUGIN} --origin https://example.test --scope common",
+        ),
+        "config plugin origins": command(
+            "Set origins or inherit them from a parent layer.",
+            f"config plugin origins set {PLUGIN} --origin https://example.test --scope common",
+        ),
+        "config plugin enabled": command(
+            "Set enabled state or inherit it from a parent layer.",
+            f"config plugin enabled set {PLUGIN} true --scope common",
+        ),
+        "config auth": command(
+            "Manage authentication bindings without accessing secret values.",
+            f"config auth binding show {PLUGIN} personal",
+        ),
+        "config auth binding": command(
+            "Show, replace, or remove whole authentication bindings.", f"config auth binding show {PLUGIN} personal"
+        ),
+    }
+)
+_CONFIG_PLUGIN_ARGUMENT = (("ID", "External reverse-DNS plugin ID, identical to its manifest ID."),)
+for _verb in ("add", "remove", "move", "clear"):
+    _operand = "" if _verb == "clear" else f" {PLUGIN}"
+    _position = " --before com.example.other" if _verb == "move" else ""
+    COMMANDS[f"config routing {_verb}"] = command(
+        f"{_verb.capitalize()} automatic-selection routing in one layer.",
+        f"config routing {_verb}{_operand}{_position} --scope common",
+        _CONFIG_PLUGIN_ARGUMENT if _verb != "clear" else (),
+        notes=(
+            "Origins must be configured before add. Arrays replace inherited arrays; "
+            "move requires --before or --after.",
+        ),
+        variant="--dry-run",
+    )
+for _member in ("origins", "enabled"):
+    for _verb in ("set", "unset"):
+        _value = (" --origin https://example.test" if _member == "origins" else " true") if _verb == "set" else ""
+        COMMANDS[f"config plugin {_member} {_verb}"] = command(
+            f"{_verb.capitalize()} plugin {_member} in one layer; unset reveals inherited values.",
+            f"config plugin {_member} {_verb} {PLUGIN}{_value} --scope common",
+            _CONFIG_PLUGIN_ARGUMENT + (("VALUE", "true enables the plugin; false disables it."),)
+            if _member == "enabled" and _verb == "set"
+            else _CONFIG_PLUGIN_ARGUMENT,
+            variant="--dry-run",
+        )
+for _verb in ("set", "unset"):
+    COMMANDS[f"config hosts {_verb}"] = command(
+        f"{_verb.capitalize()} one purpose-specific host group; other namespaces remain independent.",
+        f"config hosts {_verb} {PLUGIN} input --purpose selection"
+        + (" --host example.test" if _verb == "set" else "")
+        + " --scope common",
+        _CONFIG_PLUGIN_ARGUMENT + (("NAME", "Host group name, using lowercase letters, digits, and underscores."),),
+        variant="--dry-run",
+    )
+for _verb in ("show", "set", "remove"):
+    _values = " --origin https://example.test --credential-access deny --login deny" if _verb == "set" else ""
+    _scope = "" if _verb == "show" else " --scope common"
+    COMMANDS[f"config auth binding {_verb}"] = command(
+        f"{_verb.capitalize()} a whole authentication binding; credential values are never displayed.",
+        f"config auth binding {_verb} {PLUGIN} personal{_values}{_scope}",
+        _CONFIG_PLUGIN_ARGUMENT + (("NAME", "Authentication binding name within this plugin."),),
+        variant="--json" if _verb == "show" else "--dry-run",
+    )
 
 for _action, _summary in (
     ("init", "Initialize the credential vault and its master key."),

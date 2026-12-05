@@ -188,6 +188,7 @@ def _host_group_references(settings: PluginSettings, connections: PluginConnecti
     entries: list[tuple[str, str | tuple[str, ...]]] = [
         (f"auth_access.sites.{name}.origins", site.origins) for name, site in settings.auth_access.sites.items()
     ]
+    entries.append(("selection.origins", settings.selection.origins))
     if connections is not None:
         entries.extend((f"endpoints.{name}.origin", item.origin) for name, item in connections.endpoints.items())
     else:
@@ -224,7 +225,7 @@ def _unused_host_group_warnings(
         references = _host_group_references(settings, connections[plugin_id])
         if settings.auth_access.host_groups is not None:
             references = {
-                name: {field for field in fields if field.startswith("endpoints.")}
+                name: {field for field in fields if field.startswith(("endpoints.", "selection."))}
                 for name, fields in references.items()
             }
         warnings.extend(

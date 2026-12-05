@@ -4,17 +4,19 @@
 #   com.example.gallery:
 #     defaults:
 #       session: {persistence: persistent}
-#     host_groups:
+#     auth_host_groups:
 #       identity: [example.com]
 #     bindings:
 #       personal:
-#         origins: ["https://${host_groups.identity}"]
+#         origins: ["https://${auth_host_groups.identity}"]
 #         credentials: {password: GALLERY_PASSWORD}
 #         credential_access: allow
 #         login: ask
 #     connections:
+#       host_groups:
+#         services: [api.example.com]
 #       endpoints:
-#         api: {origin: https://api.example.com, auth: session}
+#         api: {origin: "https://${connections.host_groups.services}", auth: session}
 #       authentication:
 #         verify_on_start: false
 #         verify_before_request: false

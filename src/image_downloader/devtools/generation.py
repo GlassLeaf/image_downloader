@@ -299,11 +299,12 @@ def test_generated_contract():
         + f"`image-downloader-dev simulate . {spec['sample_url']} --mode replay --fixture fixtures/replay.yaml`\n\n"
         + "`image-downloader-dev check .`\n\n"
         + "未実装箇所は `image-downloader-dev check .` で確認できます。\n\n"
-        + "認証許可はユーザー設定の `plugin_settings.<id>.auth_access` で明示します。\n"
+        + "認証許可はauth.yamlの `plugins.<id>.bindings` で明示します（Python APIは `auth_access`）。\n"
         + "開発用のsecret_referencesやfixtureから許可を生成しません。認証付きsimulateには\n"
         + "`--app-config`でユーザー設定を渡すか、plugin-dev.yamlのapplicationへ明示してください。\n"
         + "認証機能のreplayテストは、この明示設定がある場合に生成します。\n"
-        + "ユーザー専用の `host_groups` は認証originとendpointから `${host_groups.default}` で参照できます。\n"
+        + "選択はselection.host_groups、接続はconnections.host_groups、認証はauth_host_groupsで独立します。\n"
+        + "ユーザーファイルの参照式も各用途で修飾します。作者YAML・Python APIのhost_groups参照は従来どおりです。\n"
         + "一つのsiteが認証共有単位です。HTTPSのワイルドカードは左端1階層だけで、本体originは別に登録します。\n"
         + "開発実行でも明示したユーザーの許可・拒否は保持し、作者のホスト一覧から許可を補完しません。\n",
     }

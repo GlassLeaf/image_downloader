@@ -68,19 +68,14 @@ scheme、正規化host、実効portを比較します。`https://example.com`と
 `*.example.com`は`a.example.com`だけに一致し、`example.com`や`a.b.example.com`には一致しません。
 複数候補が一致しても具体性では順位を付けず、orderの先頭を選びます。登録IDにoriginがなければ設定エラーです。
 
-ユーザー定義の接続用host groupを参照する場合は、`auth.yaml`の`connections.host_groups`に定義します。
-
-```yaml
-plugins:
-  com.example.gallery:
-    connections:
-      host_groups:
-        input: [example.com, example.net]
-```
+選択用host groupは`plugin-settings/<id>.yaml`の`selection.host_groups`へ定義します。
+以前の接続用グループを参照する設定からは[用途別ホスト変数の手動移行](plugin-configuration-migration.md)が必要です。
 
 ```yaml
 selection:
-  origins: ['https://${host_groups.input}']
+  host_groups:
+    input: [example.com, example.net]
+  origins: ['https://${selection.host_groups.input}']
 ```
 
 認証binding用host groupとは別の名前空間です。未定義・空のgroupは拒否します。

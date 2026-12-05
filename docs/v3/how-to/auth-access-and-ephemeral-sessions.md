@@ -4,6 +4,9 @@
 
 この文書の`mode/sites/secrets`を使う例は、互換性を維持するPython APIの形式です。旧CLI上書きは廃止しました。
 設定ファイルでは[形式v2の配置と認証設定](configuration-v2-migration.md)を使います。
+[三用途の完全なファイル例と管理コマンド](plugin-configuration.md)、[手動移行](plugin-configuration-migration.md)も参照してください。
+ファイルでは選択用`selection.host_groups`、接続用`connections.host_groups`、認証用`auth_host_groups`を
+同じ用途名で修飾した参照式から使います。以下のAPI例の共有`${host_groups.*}`と区別してください。
 `sites`は`bindings`、`secrets`は`credentials`、`mode`は`session.persistence`へ対応し、
 新形式のbindingは`credential_access/login`が必須で、同名bindingは全置換します。
 資格情報・許可・保存方針は共通・プロファイルだけに置き、認証用と接続先用のホスト変数は独立します。
@@ -54,7 +57,7 @@ CLIのpolicy patchは選択されたbindingの実効方針へ適用します。P
 
 ## ユーザー管理のホスト変数とワイルドカード
 
-ユーザー設定の同じプラグインに、用途別のホスト一覧を定義できます。
+以下はPython API入力の互換形式です。共有変数を使うAPI入力と作者YAMLの関係を示します。
 
 ```yaml
 plugin_settings:
@@ -101,7 +104,7 @@ https://*.example.comはhttps://viewer.example.com:443に一致し、本体のex
 
 設定レイヤーはグループ名ごとにマージし、同名グループの配列を上位レイヤーで置換します。空のマッピングは下位のグループを削除しません。マージ後に展開し、未定義・参照された空配列は通信・保管庫読取り前に拒否します。未使用でも不正なホスト名は拒否します。部分的な認証設定の上書きも、必須項目とsite間の重複を最終設定で検証します。
 
-APIの`plugin_auth_access_overrides`とCLIの`--auth-binding-replace`でもoriginテンプレートを使用できます。CLIで認証用のホスト変数を追加・変更する場合は設定ファイルを使います。展開元は選択済みユーザー設定で、追加の認証用`host_groups`を明示すれば、接続先用の一覧から独立させられます。汎用のアプリケーション設定上書きAPIでは変更可能です。
+APIの`plugin_auth_access_overrides`と実行時CLIの`--auth-binding-replace`は既存のorigin表現を維持します。永続ファイルを編集する管理CLIでは`config hosts set/unset --purpose auth`と`config auth binding set`を使い、`${auth_host_groups.*}`を指定します。Pythonモデルの`PluginAuthAccess.host_groups`を明示すれば、接続先用の一覧から独立させられます。汎用のアプリケーション設定上書きAPIでは変更可能です。
 
 config explainとdoctorでは原文のorigins、展開済みのresolved_origins、auth_access.variables.host_groups内の各グループの値・出典・referenced_byを確認できます。doctorは作者とユーザーの有効endpointも表示し、未使用グループを警告します。警告だけでは失敗になりません。作者宣言の読込みに失敗した場合は未使用と断定せず、usage_completeをfalseにします。config explainでは作者側の参照を把握できないため未使用警告を出しません。保管庫参照は秘匿します。
 
@@ -109,7 +112,7 @@ config explainとdoctorでは原文のorigins、展開済みのresolved_origins�
 
 ### 旧記法からの移行と誤記の検出
 
-旧`allowed_hosts`と`${allowed_hosts}`は廃止しました。配列を`host_groups.default`へ移し、参照を`${host_groups.default}`へ変更してください。自動変換やユーザーファイルの自動書換えは行いません。
+旧`allowed_hosts`と`${allowed_hosts}`は廃止しました。Python APIは`host_groups.default`と`${host_groups.default}`を使います。ユーザーファイルは[用途別の手動移行](plugin-configuration-migration.md)に従って転記します。自動変換やユーザーファイルの自動書換えは行いません。
 
 ユーザー設定と開発ツールが読み込むYAMLは、同じマッピング内の明示キー重複をエラーにします。アンカー、通常のマージ、別レイヤーの同名項目による上書きは利用できます。plugin_settingsの共通設定キー、auth_access、各siteの未知キーは自動削除せず拒否します。プラグイン独自configの任意キーと、新形式ではその他の未知・廃止キーもエラーになり、自動整理しません。
 

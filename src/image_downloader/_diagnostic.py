@@ -15,7 +15,13 @@ from threading import RLock
 from typing import TypeVar, cast
 from urllib.parse import urlsplit
 
-from ._diagnostic_catalog import CONFIGURATION_CONDITIONS, DEFINITIONS, PUBLIC_ERROR_CODES, PUBLIC_EXCEPTION_NAMES
+from ._diagnostic_catalog import (
+    CONFIGURATION_CONDITIONS,
+    CONFIGURATION_KEYS,
+    DEFINITIONS,
+    PUBLIC_ERROR_CODES,
+    PUBLIC_EXCEPTION_NAMES,
+)
 from .commands import options as option_definitions
 
 OPTIONS = option_definitions.OPTIONS
@@ -58,6 +64,12 @@ _HOOKS = frozenset(
 
 
 def _public(value: object, policy: str) -> Scalar:
+    if policy == "configuration_keys" and isinstance(value, (tuple, list)):
+        return (
+            tuple(value)
+            if len(value) <= 100 and all(isinstance(item, str) and item in CONFIGURATION_KEYS for item in value)
+            else None
+        )
     if policy == "number":
         if type(value) is int:
             return value if value.bit_length() <= 128 else None
@@ -540,6 +552,7 @@ def snapshot(kind: str, values: Mapping[str, object] | None = None, **context: o
         "argument": "argument",
         "options": "options",
         "choices": "choices",
+        "allowed_keys": "configuration_keys",
         "_kind": "kind",
         "command": "command",
         "group": "host_group",

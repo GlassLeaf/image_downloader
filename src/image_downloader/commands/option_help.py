@@ -18,6 +18,45 @@ GROUPS = (
 
 # name: (purpose group, meaning, behavior when omitted).
 OPTION_HELP = {
+    "scope": ("Configuration and profile", "Edit only the common, profile, or site layer.", "required for writes"),
+    "site": (
+        "Configuration and profile",
+        "Edit the global site layer or a normalized host layer.",
+        "required for site scope",
+    ),
+    "purpose": (
+        "Configuration and profile",
+        "Select the independent selection, connection, or auth namespace.",
+        "required",
+    ),
+    "origin": (
+        "Configuration and profile",
+        "Set an input origin or purpose-qualified expression; repeat for a list.",
+        "required for set",
+    ),
+    "before": ("Configuration and profile", "Place the routing ID before this registered ID.", "append on add"),
+    "after": ("Configuration and profile", "Place the routing ID after this registered ID.", "append on add"),
+    "url": (
+        "Configuration and profile",
+        "Explain static selection for this absolute HTTP(S) URL; matches is not executed.",
+        "no URL selection",
+    ),
+    "credential": (
+        "Authentication",
+        "Bind NAME=VAULT_REFERENCE; repeat for multiple names. Never pass secret values.",
+        "no credentials",
+    ),
+    "credential-access": (
+        "Authentication",
+        "Explicitly allow or deny access to bound credentials.",
+        "required for binding set",
+    ),
+    "login": ("Authentication", "Explicitly allow, ask, or deny login for this binding.", "required for binding set"),
+    "session-persistence": (
+        "Authentication",
+        "Set persistent or ephemeral sessions for the entire binding.",
+        "inherit defaults",
+    ),
     "destination": (
         "Configuration and profile",
         "Write migration output to a new, separate absolute directory.",
