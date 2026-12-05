@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Mapping
 from contextlib import nullcontext
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
@@ -64,8 +64,8 @@ class ConfigurationSnapshot:
         return len(profiles) * (len(hosts) + 1)
 
     def verify(self) -> None:
-        files, _, _ = inventory(self.main)
-        if set(files) != set(self.sources):
+        files, profiles, hosts = inventory(self.main)
+        if set(files) != set(self.sources) or profiles != self.profiles or hosts != self.hosts:
             edit_error("configuration file inventory changed during editing")
         for path, source in self.sources.items():
             existing_regular_file(path, "configuration file", required=True)
@@ -133,11 +133,11 @@ def edit_configuration(
         }
         snapshot.verify()
         if changed and not dry_run:
-            _publish(target, content, snapshot)
+            _publish(target, content, snapshot, host)
         return payload
 
 
-def _publish(target: Path, content: bytes, snapshot: ConfigurationSnapshot) -> None:
+def _publish(target: Path, content: bytes, snapshot: ConfigurationSnapshot, host: str | None) -> None:
     existing_directory(target.parent, "configuration edit directory")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary: Path | None = None
@@ -148,7 +148,10 @@ def _publish(target: Path, content: bytes, snapshot: ConfigurationSnapshot) -> N
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        snapshot.verify()
+        # This command may have created its already-validated host directory.
+        # Other new profiles/hosts, including empty ones, remain conflicts.
+        expected = replace(snapshot, hosts=tuple(sorted(set(snapshot.hosts) | {host}))) if host else snapshot
+        expected.verify()
         existing_regular_file(target, "configuration edit target", required=False)
         os.replace(temporary, target)
     finally:

@@ -325,6 +325,22 @@ def test_added_file_is_detected_before_publishing(tmp_path, monkeypatch):
     assert not (tmp_path / "plugin-settings").exists()
 
 
+def test_added_empty_profile_is_a_placement_conflict_even_without_new_files(tmp_path, monkeypatch):
+    import image_downloader.configuration.editor as editor
+
+    path = init(tmp_path)
+    verify = editor.ConfigurationSnapshot.verify
+
+    def add(snapshot):
+        (tmp_path / "profiles/concurrent").mkdir(parents=True, exist_ok=True)
+        verify(snapshot)
+
+    monkeypatch.setattr(editor.ConfigurationSnapshot, "verify", add)
+    with pytest.raises(ConfigurationError, match="inventory changed"):
+        edit_configuration(path, ConfigurationEdit("enabled", "set", PLUGIN, value=False), scope="common")
+    assert not (tmp_path / "plugin-settings").exists()
+
+
 def test_profile_is_validated_with_every_existing_site_before_writing(tmp_path):
     path = init(tmp_path)
     profile = tmp_path / "profiles/new"
