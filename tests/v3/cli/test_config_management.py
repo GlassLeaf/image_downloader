@@ -70,6 +70,42 @@ def test_two_step_registration_is_single_file_and_does_not_execute_plugins(tmp_p
     assert not resolve_application_config(path).config.plugin_settings[PLUGIN].enabled
 
 
+def test_binding_management_accepts_ask_without_prompting_or_reading_secrets(tmp_path, capsys, monkeypatch):
+    from image_downloader.credentials.permissions import CommandPermissions
+    from image_downloader.credentials.profile_store import ProfileCredentialStore
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("static configuration operation attempted authentication")
+
+    monkeypatch.setattr(CommandPermissions, "approve", forbidden)
+    monkeypatch.setattr(ProfileCredentialStore, "get_plugin", forbidden)
+    path = init(tmp_path)
+    run(
+        path,
+        capsys,
+        "plugin",
+        "auth",
+        "binding",
+        "set",
+        PLUGIN,
+        "main",
+        "--scope",
+        "common",
+        "--origin",
+        "https://example.com",
+        "--credential-access",
+        "ask",
+        "--login",
+        "ask",
+        "--auth-use",
+        "ask",
+    )
+    configured = resolve_application_config(path)
+    assert set(configured.bindings[PLUGIN]["main"].permissions.model_dump().values()) == {"ask"}
+    shown = run(path, capsys, "explain", "--url", "https://example.com")
+    assert "not_evaluated" in json.dumps(shown)
+
+
 def test_dry_run_does_not_create_files_and_reports_replacement_scope(tmp_path, capsys):
     path = init(tmp_path)
     original = path.read_bytes()

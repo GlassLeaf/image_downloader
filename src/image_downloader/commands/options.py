@@ -157,7 +157,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition(
         "credential-access",
         frozenset({"config auth binding set", "config plugin auth binding set"}),
-        choices=("allow", "deny"),
+        choices=("allow", "ask", "deny"),
     ),
     OptionDefinition(
         "login",
@@ -169,7 +169,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         frozenset({"config auth binding set", "config plugin auth binding set"}),
         choices=("persistent", "ephemeral"),
     ),
-    OptionDefinition("auth-use", frozenset({"config plugin auth binding set"}), choices=("allow", "deny")),
+    OptionDefinition("auth-use", frozenset({"config plugin auth binding set"}), choices=("allow", "ask", "deny")),
     OptionDefinition("target", frozenset({"config plugin auth binding set"})),
     OptionDefinition("credentials", frozenset({"config plugin auth binding set"})),
     OptionDefinition("file", frozenset({"config plugin apply"}), Path, dest="input_file"),

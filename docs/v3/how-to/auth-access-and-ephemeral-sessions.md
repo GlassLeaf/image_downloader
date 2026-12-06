@@ -12,6 +12,8 @@
 資格情報・許可・保存方針は共通・プロファイルだけに置き、認証用と接続先用のホスト変数は独立します。
 以下のAPI形式のYAML表現を`app.yaml`としてそのまま保存することはできません。
 
+新形式ファイルでは三権限とも`allow|ask|deny`を指定できます。以下の旧Pythonモデルの`credential_access`は従来の`allow|deny`を維持します。新形式のaskは、[確認タイミングと非対話時の動作](plugin-configuration.md#askの承認)に従います。
+
 ## Python APIでのサイト設定
 
 ```yaml

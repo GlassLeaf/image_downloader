@@ -174,6 +174,33 @@ def test_unbound_policy_patch_cannot_create_a_permission_grant(tmp_path):
         configured.binding_for(PLUGIN, "https://other.test")
 
 
+def test_ask_survives_loading_patches_and_static_diagnostics(tmp_path):
+    from image_downloader.commands.reporting import _authentication_selection, _doctor_redact
+
+    main = files(tmp_path, {"auth": {"bindings": {"main": binding()}}})
+    configured = load_runtime_configuration(main)
+    original = configured.binding_for(PLUGIN, "https://gallery.test")
+    patched = apply_runtime_overrides(
+        configured, auth_patches={PLUGIN: {"credential_access": "ask", "login": "ask", "auth_use": "ask"}}
+    )
+    selected = patched.binding_for(PLUGIN, "https://gallery.test")
+    assert set(selected.permissions.model_dump().values()) == {"ask"}
+    assert selected.site.credential_access == selected.auth_use == "deny"
+    assert selected.session_id("default", PLUGIN) == original.session_id("default", PLUGIN)
+    report = _authentication_selection(patched, "https://gallery.test")[PLUGIN]
+    assert report["credential_access"] == report["login"] == report["auth_use"] == "ask"
+    assert set(report["approval_state"].values()) == {"not_evaluated"}
+    replacement = binding(access={"credential_access": "ask", "login": "ask", "auth_use": "ask"})
+    files(tmp_path, {"auth": {"bindings": {"main": replacement}}})
+    loaded = load_runtime_configuration(main)
+    assert set(loaded.bindings[PLUGIN]["main"].permissions.model_dump().values()) == {"ask"}
+    assert loaded.file_configuration[PLUGIN]["authentication"]["main"]["credential_access"] == "ask"
+    effective = _doctor_redact(loaded)["plugin_settings"][PLUGIN]["auth_access"]["sites"]["main"]
+    assert effective["credential_access"] == effective["auth_use"] == "ask"
+    replaced = apply_runtime_overrides(configured, auth_replacements={PLUGIN: {"main": replacement}})
+    assert set(replaced.binding_for(PLUGIN, "https://gallery.test").permissions.model_dump().values()) == {"ask"}
+
+
 @pytest.mark.parametrize("guide", ["plugin-configuration.md", "plugin-configuration-migration.md"])
 def test_complete_documented_file_examples_are_valid(tmp_path, repository_root, guide):
     import re

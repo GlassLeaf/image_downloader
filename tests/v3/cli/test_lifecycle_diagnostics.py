@@ -239,6 +239,7 @@ def test_site_close_failure_preserves_original_and_related_error():
     async def scenario():
         factory = object.__new__(SiteOperationFactory)
         factory.logger = None
+        factory.runtime_configuration = None
         factory.select = AsyncMock(return_value=(SimpleNamespace(id="com.example.sample"), object()))
         factory.registry = SimpleNamespace(release=lambda record: None, verified_record=lambda record: record)
 

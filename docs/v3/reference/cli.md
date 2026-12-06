@@ -13,7 +13,9 @@ bindingは`config plugin auth binding show/set/unset/remove ID NAME`、まとめ
 認証target・認証変数・資格情報セット・bindingのsite編集は拒否します。
 `config explain --url URL`は静的な選択理由を追加表示し、既存の`--host`とJSONキーを維持します。
 `--origin`・`--host`は繰り返せます。順序は`--before ID`か`--after ID`で指定します。
-binding setは`--target NAME`か繰り返す`--origin`、三権限の`--credential-access allow|deny`・`--login allow|ask|deny`・`--auth-use allow|deny`が必須です。
+binding setは`--target NAME`か繰り返す`--origin`、三権限の`--credential-access allow|ask|deny`・`--login allow|ask|deny`・`--auth-use allow|ask|deny`が必須です。
+
+askは権限ごとに独立して確認し、標準CLIで対話できなければ承認未取得エラーで停止します。--yesで代用せず、無人実行ではallow・denyを明示します。管理操作や静的doctor・explainは確認を行いません。[確認時点とCookie参照の境界](../how-to/plugin-configuration.md#askの承認)を参照してください。
 `--credentials NAME`は資格情報セットを選択し、省略時は資格情報なしです。資格情報セットのsetは`--credential 論理名=保管庫参照名`を繰り返します。
 秘密値は既存credentialコマンドで登録します。`--session-persistence persistent|ephemeral`省略時はbinding→auth.defaults→persistentを継承します。
 新形式のcookie export/import/browser-importは`--plugin ID --binding NAME`が必須で、永続bindingだけを対象にします。

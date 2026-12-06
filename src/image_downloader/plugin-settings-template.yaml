@@ -28,5 +28,7 @@ selection:
 #       target: gallery  # Or origins: [https://gallery.example.com], never both.
 #       credentials: personal
 #       access: {credential_access: allow, login: ask, auth_use: allow}
+#       # All three permissions accept allow/ask/deny independently.
+#       # ask requires interaction; auth_use denial hides jar access, not response Set-Cookie.
 # credentials/auth are common/profile only; connections/selection also allow sites.
 # Per-endpoint verification: {before_request: false, interval_seconds: null}

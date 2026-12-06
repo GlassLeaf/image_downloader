@@ -604,3 +604,9 @@ Python APIの`auth_access.sites.<site>.origins`は文字列・配列・`${host_g
 `PluginSettings.selection`の`PluginSelection.origins`はユーザーが許可する入力originです。共通・profile・siteで合成し、配列は置換します。
 登録IDのorigin未設定、未定義・参照された空の選択用グループはエラーです。ユーザーファイルの選択用変数はレイヤー合成後に展開し、`PluginSelection.origins`へ確定originを渡します。作者設定や操作単位のconfig上書きから選択範囲を変更しません。操作時のアプリ上書きでも`site_plugins`・`selection`は変更できません。Python APIで直接構築した既存の選択式が接続用`host_groups`を参照する場合は、その一覧も操作時に変更できません。
 origin比較と、番号を据え置いた構造変更は[手動移行ガイド](../how-to/plugin-security-migration.md)を参照してください。
+
+## 新形式のaskとCookie参照
+
+`config_format: auth-targets`の`auth.bindings.<name>.access`では、credential_access・login・auth_useの全項目を`allow|ask|deny`で明示します。askは権限ごとに独立し、標準CLIで対話できなければ承認未取得エラーです。旧Pythonモデルの受理値は変更しません。
+
+設定されたaskは診断でも保持し、承認未評価をdenyへ読み替えて表示しません。auth_useのdenyまたはask拒否はコアのCookie送信・認証付与・jar参照を制御し、受信Set-Cookieの公開は維持します。[完全な動作説明](../how-to/plugin-configuration.md#askの承認)を参照してください。

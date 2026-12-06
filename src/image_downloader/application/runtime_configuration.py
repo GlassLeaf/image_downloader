@@ -8,6 +8,7 @@ from typing import Any
 
 from ..configuration.runtime_configuration import RuntimeConfiguration
 from ..credentials.access import LoginApprover
+from ..credentials.permissions import CommandPermissions
 from ..plugins.plugin_manifest import PluginVerificationOverride
 from ..storage.auth_sessions import AuthSessionStore
 from .composer import RuntimeComposer
@@ -18,6 +19,12 @@ from .service import DownloadService
 
 
 class ConfiguredRuntimeComposer(RuntimeComposer):
+    def _configure_service(self, service: DownloadService) -> None:
+        approver = self.infrastructure.permission_approver() if self.infrastructure is not None else None
+        service._operations.permissions = CommandPermissions(
+            self.configuration.selected_profile, self.login_approver, approver, logger=service.logger
+        )
+
     def __init__(self, configuration: RuntimeConfiguration, **kwargs: Any) -> None:
         self.configuration = configuration
         config_root = kwargs.pop("config_root", configuration.config_root)

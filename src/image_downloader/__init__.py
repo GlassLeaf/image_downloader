@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     )
     from .configuration.models import PluginAuthAccess, SiteAuthAccess
     from .credentials.access import LoginApprovalRequest, LoginApprover
+    from .credentials.permissions import PermissionApprovalRequest, PermissionApprover
     from .exceptions import (
         ArgumentError,
         AuthenticationError,
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
         LoginApprovalRequiredError,
         LoginDeniedError,
         OutputAllocationError,
+        PermissionApprovalRequiredError,
         PluginError,
         RedirectPolicyError,
         RequestError,
@@ -164,6 +166,9 @@ __all__ = [
     "compose_runtime",
     "LoginApprovalRequest",
     "LoginApprover",
+    "PermissionApprovalRequest",
+    "PermissionApprover",
+    "PermissionApprovalRequiredError",
     "PluginAuthAccess",
     "SiteAuthAccess",
     "CredentialAccessDeniedError",
@@ -373,6 +378,9 @@ _EXPORTS = {
     "InspectRequest": (".application.requests", "InspectRequest"),
     "InterProcessLockError": (".exceptions", "InterProcessLockError"),
     "LoginApprovalRequest": (".credentials.access", "LoginApprovalRequest"),
+    "PermissionApprovalRequest": (".credentials.permissions", "PermissionApprovalRequest"),
+    "PermissionApprover": (".credentials.permissions", "PermissionApprover"),
+    "PermissionApprovalRequiredError": (".exceptions", "PermissionApprovalRequiredError"),
     "LoginApprovalRequiredError": (".exceptions", "LoginApprovalRequiredError"),
     "LoginApprover": (".credentials.access", "LoginApprover"),
     "LoginDeniedError": (".exceptions", "LoginDeniedError"),

@@ -45,9 +45,9 @@ class AuthTargetDocument(RuntimeFileDocument):
 
 
 class AuthPermissions(StrictModel):
-    credential_access: Literal["allow", "deny"]
+    credential_access: Literal["allow", "ask", "deny"]
     login: Literal["allow", "ask", "deny"]
-    auth_use: Literal["allow", "deny"]
+    auth_use: Literal["allow", "ask", "deny"]
 
 
 class RuntimeBindingDocument(RuntimeFileDocument):
@@ -173,9 +173,9 @@ class RuntimeSharedAuthDocument(RuntimeFileDocument):
 
 
 class RuntimeAccessPatch(StrictModel):
-    credential_access: Literal["allow", "deny"] | None = None
+    credential_access: Literal["allow", "ask", "deny"] | None = None
     login: Literal["allow", "ask", "deny"] | None = None
-    auth_use: Literal["allow", "deny"] | None = None
+    auth_use: Literal["allow", "ask", "deny"] | None = None
     session: SessionDocument | None = None
 
     @field_validator("credential_access", "login", "auth_use", "session", mode="before")

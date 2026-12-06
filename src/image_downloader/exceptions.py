@@ -115,6 +115,11 @@ class LoginApprovalRequiredError(AuthenticationError):
     reason = "login requires approval; configure auth_access for unattended use"
 
 
+class PermissionApprovalRequiredError(AuthenticationError):
+    code = "permission_approval_required"
+    reason = "authentication permission requires approval; configure allow or deny for unattended use"
+
+
 class SecretNotFoundError(AuthenticationError):
     code = "secret_not_found"
     reason = "required secret was not found"
@@ -409,6 +414,7 @@ ERROR_CATALOG: Final[tuple[ErrorCatalogEntry, ...]] = (
     ErrorCatalogEntry(CredentialAccessDeniedError),
     ErrorCatalogEntry(LoginDeniedError),
     ErrorCatalogEntry(LoginApprovalRequiredError),
+    ErrorCatalogEntry(PermissionApprovalRequiredError),
     ErrorCatalogEntry(SecretNotFoundError),
     ErrorCatalogEntry(VaultError),
     ErrorCatalogEntry(RequestError),

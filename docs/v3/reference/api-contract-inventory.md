@@ -15,6 +15,9 @@ apply_runtime_overrides
 compose_runtime
 LoginApprovalRequest
 LoginApprover
+PermissionApprovalRequest
+PermissionApprover
+PermissionApprovalRequiredError
 PluginAuthAccess
 SiteAuthAccess
 CredentialAccessDeniedError

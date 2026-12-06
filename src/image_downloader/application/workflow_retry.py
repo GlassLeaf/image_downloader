@@ -28,6 +28,7 @@ def retryable(code: str, http_status: int | None = None) -> bool:
         "credential_access_denied",
         "login_denied",
         "login_approval_required",
+        "permission_approval_required",
     }:
         return False
     if code == "http_status_error":

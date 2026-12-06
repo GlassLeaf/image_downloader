@@ -82,8 +82,12 @@ class RuntimeComposer:
             guard.async_callback("http", dependencies.gateway.close)
             guard.callback("image", dependencies.image_processor.close)
             service = DownloadService(self.config, registry, dependencies, login_approver=self.login_approver)
+            self._configure_service(service)
             guard.release()
             return service
+
+    def _configure_service(self, service: DownloadService) -> None:
+        """Internal extension point protected by construction resource ownership."""
 
     def _build_dependencies(self, *, inspection: bool = False, planning: bool = False) -> _RuntimeDependencies:
         with _ConstructionGuard() as guard:
