@@ -4,7 +4,7 @@ import json
 
 import pytest
 import yaml
-from support.configuration import write_config
+from support.configuration import write_runtime_config as write_config
 
 from image_downloader import AppConfig
 from image_downloader.commands import dispatch
@@ -59,7 +59,8 @@ def test_config_explain_preserves_user_template_and_reports_actual_layer_source(
     assert dispatch.main(["--config", str(path), "--json", "config", "explain"]) == 0
     result = json.loads(capsys.readouterr().out)
     access = result["execution"]["result"]["effective"]["plugin_settings"]["com.example.gallery"]["auth_access"]
-    assert access["variables"]["host_groups"]["default"]["source"] == str(path.with_name("auth.yaml"))
+    file_view = result["execution"]["result"]["file_configuration"]["com.example.gallery"]
+    assert file_view["auth"]["variables"]["default"]["source"] == str(path.with_name("auth.yaml"))
     assert access["sites"]["shared"]["resolved_origins"] == ["https://example.com:443", "https://*.example.com:443"]
     assert "PRIVATE_REFERENCE_CANARY" not in json.dumps(result)
 

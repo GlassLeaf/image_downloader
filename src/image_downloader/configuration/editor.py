@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Mapping
 from contextlib import nullcontext
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
@@ -17,12 +17,13 @@ from ruamel.yaml import YAML
 from ..immutable import thaw_json
 from ..storage.interprocess_lock import InterProcessFileLock
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
-from .document_layers import resolve_documents
 from .edits import ConfigurationEdit, apply_edit, edit_error, scope_directory
 from .file_view import configuration_view
 from .inventory import inventory
 from .normalization import _YamlLineBreak
 from .resolution import ResolvedApplicationConfig, _read_yaml_document
+from .runtime_configuration import RuntimeConfiguration
+from .runtime_layers import resolve_runtime_documents
 from .yaml_input import safe_load_unique
 
 
@@ -33,6 +34,7 @@ class ConfigurationSnapshot:
     sources: Mapping[Path, bytes]
     profiles: tuple[str, ...]
     hosts: tuple[str, ...]
+    inputs: Mapping[Path, bytes] = field(default_factory=dict)
 
     @classmethod
     def read(cls, main: Path) -> ConfigurationSnapshot:
@@ -45,8 +47,8 @@ class ConfigurationSnapshot:
 
     def resolve(
         self, documents: Mapping[Path, dict[str, Any]], profile: str | None = None, host: str | None = None
-    ) -> ResolvedApplicationConfig:
-        return resolve_documents(
+    ) -> RuntimeConfiguration:
+        return resolve_runtime_documents(
             self.main, profile, host, require_config=True, runtime_override=None, source="explicit", documents=documents
         )
 
@@ -67,7 +69,7 @@ class ConfigurationSnapshot:
         files, profiles, hosts = inventory(self.main)
         if set(files) != set(self.sources) or profiles != self.profiles or hosts != self.hosts:
             edit_error("configuration file inventory changed during editing")
-        for path, source in self.sources.items():
+        for path, source in (*self.sources.items(), *self.inputs.items()):
             existing_regular_file(path, "configuration file", required=True)
             if path.read_bytes() != source:
                 edit_error("configuration changed during editing; reload and retry")
@@ -86,7 +88,9 @@ def edit_configuration(
     existing_regular_file(main, "main configuration", required=True)
     request.validate()
     directory, host = scope_directory(main.parent, scope, profile, site)
-    if scope == "site" and (request.family == "binding" or request.purpose == "auth"):
+    if scope == "site" and (
+        request.family in {"binding", "credentials", "target", "auth_hosts"} or request.purpose == "auth"
+    ):
         edit_error("authentication bindings and auth host groups cannot be edited in site scope")
     target = canonical_path(
         main if request.family == "routing" and scope == "common" else directory / request.filename(),
@@ -95,6 +99,9 @@ def edit_configuration(
     lock = nullcontext() if dry_run else InterProcessFileLock(main.parent / ".config-edit.lock")
     with lock:
         snapshot = ConfigurationSnapshot.read(main)
+        if request.input_source is not None:
+            input_path, input_bytes = request.input_source
+            snapshot = replace(snapshot, inputs={input_path: input_bytes})
         previous = snapshot.resolve(snapshot.documents, profile, host)
         source = snapshot.sources.get(target)
         document_yaml = YAML()
@@ -127,6 +134,7 @@ def edit_configuration(
             "plugin_code_executed": False,
             "before": _summary(previous, request.plugin_id),
             "after": _summary(following, request.plugin_id),
+            "shared_impacts": _shared_impacts(snapshot, candidate, request),
             "warnings": ["scope arrays replace inherited arrays; later parent additions are not inherited"]
             if changed and scope != "common" and request.family in {"routing", "origins", "hosts"}
             else [],
@@ -135,6 +143,25 @@ def edit_configuration(
         if changed and not dry_run:
             _publish(target, content, snapshot, host)
         return payload
+
+
+def _shared_impacts(
+    snapshot: ConfigurationSnapshot, candidate: Mapping[Path, dict[str, Any]], request: ConfigurationEdit
+) -> list[dict[str, Any]]:
+    if request.family not in {"target", "auth_hosts"}:
+        return []
+    from .runtime_view import shared_authentication_view
+
+    default = snapshot.resolve(snapshot.documents)
+    profiles = sorted(set(snapshot.profiles) | {default.selected_profile})
+    return [
+        {
+            "profile": profile,
+            "before": shared_authentication_view(snapshot.resolve(snapshot.documents, profile)),
+            "after": shared_authentication_view(snapshot.resolve(candidate, profile)),
+        }
+        for profile in profiles
+    ]
 
 
 def _publish(target: Path, content: bytes, snapshot: ConfigurationSnapshot, host: str | None) -> None:
@@ -159,8 +186,8 @@ def _publish(target: Path, content: bytes, snapshot: ConfigurationSnapshot, host
             temporary.unlink(missing_ok=True)
 
 
-def _summary(resolved: ResolvedApplicationConfig, plugin_id: str | None) -> dict[str, Any]:
-    ids = (plugin_id,) if plugin_id is not None else resolved.config.site_plugins.order
+def _summary(resolved: ResolvedApplicationConfig | RuntimeConfiguration, plugin_id: str | None) -> dict[str, Any]:
+    ids = (plugin_id,) if plugin_id is not None else tuple(resolved.config.plugin_settings)
     plugins = {}
     for name in ids:
         setting = resolved.config.plugin_settings.get(name)
@@ -183,7 +210,12 @@ def _summary(resolved: ResolvedApplicationConfig, plugin_id: str | None) -> dict
                 key: value for key, value in resolved.origins.items() if key.startswith("plugin_settings." + name + ".")
             },
         }
+    from .runtime_view import shared_authentication_view
+
     return {
+        "shared_authentication": shared_authentication_view(resolved)
+        if isinstance(resolved, RuntimeConfiguration)
+        else {},
         "order": list(resolved.config.site_plugins.order),
         "plugins": plugins,
         "order_source": resolved.origins.get("site_plugins.order", "schema default"),

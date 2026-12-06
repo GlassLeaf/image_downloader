@@ -14,9 +14,9 @@ import httpx
 
 from ..application.infrastructure import RuntimeInfrastructure
 from ..commands.context import CommandExecutionContext
-from ..configuration.layers import ResolvedApplicationConfig
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
+from ..configuration.runtime_configuration import RuntimeConfiguration
 from ..credentials.vault import CredentialVault
 from ..observability.log_sinks import LogSink
 from ..observability.logging import DownloadLogger
@@ -94,7 +94,7 @@ class RunInfrastructure(RuntimeInfrastructure):
             error=error,
         )
 
-    def configure(self, resolved: ResolvedApplicationConfig) -> ResolvedApplicationConfig:
+    def configure(self, resolved: RuntimeConfiguration) -> RuntimeConfiguration:
         payload = resolved.config.model_dump(by_alias=True, warnings=False)
         origins = dict(resolved.origins)
         for section, key, path in (

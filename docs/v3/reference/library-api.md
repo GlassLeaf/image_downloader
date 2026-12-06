@@ -2,6 +2,12 @@
 
 # ライブラリAPI参照
 
+新しいユーザー設定ファイルは`load_runtime_configuration()`で読み、`RuntimeConfiguration`全体を`compose_runtime()`へ渡します。
+`apply_runtime_overrides()`で認証ポリシーを保持して上書きできます。[新旧APIの違いと実例](../how-to/plugin-configuration.md#python-apiとの違い)を参照してください。
+既存AppConfig・RuntimeComposer・読込関数・Requestのシグネチャと直接構築時の挙動は互換経路として維持します。
+新形式を旧読込関数へ渡すと明示エラーです。以下のAppConfigを使う例はこの旧Python API経路です。
+
+
 <a id="application-request-api"></a>
 
 ## アプリケーションのリクエストAPI

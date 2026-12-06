@@ -42,7 +42,11 @@ _JOURNAL = Path("security/rotation.enc")
 _METADATA_LIMIT = 64 * 1024
 _BACKUP_WIRE_LIMIT = (BACKUP_LIMIT + 2) // 3 * 4 + 4096
 _BACKUP_SCOPE = {"format": 1, "kind": "image-downloader-vault-backup", "kdf": "scrypt-17-8-1"}
-_LOCATIONS = {"credentials": Path("credentials/credentials.enc"), "cookies": Path("cookie/cookies.v2.enc")}
+_LOCATIONS = {
+    "credentials": Path("credentials/credentials.enc"),
+    "cookies": Path("cookie/cookies.v2.enc"),
+    "auth_sessions": Path("cookie/auth-sessions.enc"),
+}
 
 
 def identifier(value: object) -> str:
@@ -277,6 +281,11 @@ class CredentialVault:
         self._put(profile, purpose, data, meta, key)
 
     def _validated(self, profile: str, purpose: str, data: bytes) -> None:
+        if purpose == "auth_sessions":
+            from ..storage.auth_sessions import validate_sessions
+
+            validate_sessions(data)
+            return
         if purpose == "cookies":
             from ..storage.cookies import _deserialize
 

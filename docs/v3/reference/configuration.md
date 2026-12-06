@@ -19,10 +19,10 @@ APIの`workflow_progress_log`が上書きする。falseでも周回ごとの実�
 
 `AppConfig` / `validate_config` への直接入力では unknown field を拒否する。
 この文書は設定値と実行時モデルの正本です。ユーザー設定は形式v2へ分離しました。
-メインに整数`config_version: 2`が必須で、通常実行は旧形式を受理しません。
+メインに整数`config_version: 2`と`config_format: auth-targets`が必須で、通常実行は旧形式を受理しません。
 [配置・認証設定・移行手順](../how-to/configuration-v2-migration.md)を参照してください。
 一般設定は`app.yaml`、`enabled/config/download_policy`は`plugin-settings/<id>.yaml`、
-利用者の認証方針は`auth.yaml`へ記述します。作者の認証実装・既定方針・endpoint宣言は従来どおりです。
+接続・資格情報セット・三権限・認証bindingも`plugin-settings/<id>.yaml`へ、共有target・認証変数だけを`auth.yaml`へ記述します。作者の認証実装・既定方針・endpoint宣言は従来どおりです。
 コメント付き雛形は[config-template.yaml](../../../src/image_downloader/config-template.yaml)、
 [auth-template.yaml](../../../src/image_downloader/auth-template.yaml)、
 [plugin-settings-template.yaml](../../../src/image_downloader/plugin-settings-template.yaml)です。
@@ -32,7 +32,7 @@ APIの`workflow_progress_log`が上書きする。falseでも周回ごとの実�
 ユーザーファイルには`plugin-settings/<id>.yaml`の`selection.origins/host_groups`もあります。
 選択は`${selection.host_groups.<name>}`、endpointは`${connections.host_groups.<name>}`、
 認証bindingは`${auth_host_groups.<name>}`を参照します。三用途は独立し、別用途から補完しません。
-`auth.yaml`の認証用一覧は`plugins.<id>.auth_host_groups`です。
+`auth.yaml`の認証用一覧はトップレベルの`auth_host_groups`です。
 [完全な設定例・管理コマンド](../how-to/plugin-configuration.md)と
 [手動移行](../how-to/plugin-configuration-migration.md)を参照してください。
 以下の`plugin_settings`・`auth_access`等の表は公開Pythonモデルの形式です。
@@ -43,6 +43,15 @@ Python APIと作者YAMLでは従来の`${host_groups.*}`を維持し、ファイ
 `DEFAULT_CONFIG` は全 field にこの文書の default を持つ immutable `AppConfig` である。`ConfigurationLayer(role: str, path: Path | None, status: LayerStatus)` は一つの採用/未採用 layer、`ResolvedApplicationConfig(config, main_config_path, config_root, source, selected_profile, layers, origins)` は解決結果である。`source` は `defaults|user|explicit`、`origins` は effective dotted key から source label への read-only mapping である。
 
 <a id="layers-origins-and-mutation"></a>
+
+## 新しい構成API
+
+`load_runtime_configuration()`は不変のRuntimeConfigurationを返します。AppConfigの実効値に加えて認証権限・配置・出典を所有し、
+`apply_runtime_overrides()`が共通設定と新形式の認証上書きを分離し、`compose_runtime()`が構成全体を受け取ります。
+通常CLIはこちらを使います。旧load_application_config/resolve_application_config・RuntimeComposer(AppConfig)は旧Python経路だけに維持し、
+新形式を旧読込APIへ渡すと新APIの案内付きエラーです。既存Requestの旧認証上書きも新経路では拒否します。
+新形式の詳細な受理キー・レイヤー制約・三権限・状態分離は[現行ファイル形式](../how-to/plugin-configuration.md)を参照してください。
+以下のモデル表のauth_access/mode/sites/secretsは旧Python API用で、ファイルへそのまま書きません。
 
 ## 設定レイヤー・由来・書き換え
 
@@ -401,7 +410,7 @@ workflow_history:
 
 `authentication` は選択したサイトプラグインの認証確認・期限更新の共通方針、`endpoints` は接続先originごとの認証利用と確認方針を宣言する。ログイン方法、確認用URL、Bearer tokenの付与方法は設定から自動生成せず、プラグインの `AuthFlow` が実装する。ここでいう確認は `AuthFlow.verify()` の呼出しであり、HTTPの疎通確認や画像検査ではない。
 
-作者はmanifestの`config_file`が指すYAMLに`config`と並べて記述する。利用者は共通・プロファイル・サイトの`auth.yaml`で、`plugins.<id>.connections.authentication/endpoints`を部分的に上書きする。Python APIの`plugin_settings.<id>.authentication/endpoints`は維持する。作者設定に利用者設定をdeep mergeしてから、接続先と方針の整合性を検証する。省略項目は作者設定を維持する。`--plugin-config` / `--plugin-config-file`とプラグインの`validate_config()`は固有の`config`だけを扱う。
+作者はmanifestの`config_file`が指すYAMLに`config`と並べて記述する。利用者は共通・プロファイル・サイトの`plugin-settings/<id>.yaml`で、`connections.authentication/endpoints`を部分的に上書きする。Python APIの`plugin_settings.<id>.authentication/endpoints`は維持する。作者設定に利用者設定をdeep mergeしてから、接続先と方針の整合性を検証する。省略項目は作者設定を維持する。`--plugin-config` / `--plugin-config-file`とプラグインの`validate_config()`は固有の`config`だけを扱う。
 
 <a id="config-authentication-defaults"></a>
 
@@ -571,22 +580,20 @@ galleryは共通の300秒間隔、apiは毎要求確認を使う。loginとimage
 利用者がapiの毎要求・間隔確認を無効にし、共通の間隔を600秒へ変える場合は、利用者YAMLへ次を指定する。作者のorigin・auth・他の接続先は維持する。
 
 ```yaml
-# auth.yaml (or sites/<input-host>/auth.yaml)
-plugins:
-  com.example.gallery:
-    connections:
-      authentication:
-        verify_interval_seconds: 600
-      endpoints:
-        api:
-          verification:
-            before_request: false
-            interval_seconds: null
+# plugin-settings/com.example.gallery.yaml (or sites/<input-host>/plugin-settings/com.example.gallery.yaml)
+connections:
+  authentication:
+    verify_interval_seconds: 600
+  endpoints:
+    api:
+      verification:
+        before_request: false
+        interval_seconds: null
 ```
 
 要求構築の例は[接続先から画像要求を作る](../how-to/dynamic-urls-and-auth.md#endpoint-image-requests)、Cookie共有と実装の移行は[認証APIの移行手順](../how-to/authentication-migration.md)を参照する。
 
-サイト別の提供・ログイン許可はユーザー専用の `plugin_settings.<id>.auth_access` で指定する。匿名モードは空のセッションで開始し、認証を許可すれば通常どおりCookieを利用するが、終了時に認証状態を保存しない。[サイト選択・既定値・承認・実行時上書きの仕様](../how-to/auth-access-and-ephemeral-sessions.md)。
+旧Python APIではサイト別の提供・ログイン許可を `plugin_settings.<id>.auth_access` で指定する。通常CLIのファイルでは `auth.bindings` と三権限を使い、上記の現行設定ガイドに従う。匿名モードは空のセッションで開始し、認証を許可すれば通常どおりCookieを利用するが、終了時に認証状態を保存しない。[サイト選択・既定値・承認・実行時上書きの仕様](../how-to/auth-access-and-ephemeral-sessions.md)。
 
 Python APIの`auth_access.sites.<site>.origins`は文字列・配列・`${host_groups.<name>}`とHTTPSの左端1階層ワイルドカードを受理します。本体originは別指定し、異なるsite間の重複範囲を拒否します。ユーザーファイルでは`auth_host_groups`と`${auth_host_groups.<name>}`を使い、接続用・選択用から補完しません。固有configへは展開しません。[変数・共有単位・展開後の表示](../how-to/auth-access-and-ephemeral-sessions.md#ユーザー管理のホスト変数とワイルドカード)を参照してください。
 

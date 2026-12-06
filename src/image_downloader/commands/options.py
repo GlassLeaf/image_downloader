@@ -14,7 +14,9 @@ class _HostAction(argparse.Action):
     """Keep existing host operands scalar; collect DNS groups for config hosts."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        if getattr(namespace, "command_handler", None) == "config" and getattr(namespace, "action", None) == "hosts":
+        if getattr(namespace, "command_handler", None) == "config" and "hosts" in getattr(
+            namespace, "configuration_words", ()
+        ):
             namespace.host_values = (*getattr(namespace, "host_values", ()), values)
         else:
             setattr(namespace, self.dest, values)
@@ -72,10 +74,23 @@ _CONFIG_EDITS = frozenset(
         "config hosts set",
         "config hosts unset",
         "config auth binding set",
+        *("config auth target " + action for action in ("set", "unset", "remove")),
+        *("config auth hosts " + action for action in ("set", "unset")),
+        *("config plugin credentials " + action for action in ("set", "unset", "remove")),
+        *("config plugin auth binding " + action for action in ("set", "unset", "remove")),
+        "config plugin apply",
         "config auth binding remove",
     }
 )
-_CONFIG_READS = frozenset({"config routing list", "config auth binding show"})
+_CONFIG_READS = frozenset(
+    {
+        "config routing list",
+        "config auth binding show",
+        "config auth target show",
+        "config plugin credentials show",
+        "config plugin auth binding show",
+    }
+)
 _CONFIG = (
     _CONFIG_EDITS
     | _CONFIG_READS
@@ -118,22 +133,47 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         "purpose", frozenset({"config hosts set", "config hosts unset"}), choices=("selection", "connection", "auth")
     ),
     OptionDefinition(
-        "origin", frozenset({"config plugin origins set", "config auth binding set"}), repeat=True, dest="origin_values"
+        "origin",
+        frozenset(
+            {
+                "config plugin origins set",
+                "config auth binding set",
+                "config auth target set",
+                "config plugin auth binding set",
+            }
+        ),
+        repeat=True,
+        dest="origin_values",
     ),
     OptionDefinition("before", frozenset({"config routing add", "config routing move"}), metavar="ID"),
     OptionDefinition("after", frozenset({"config routing add", "config routing move"}), metavar="ID"),
     OptionDefinition(
         "credential",
-        frozenset({"config auth binding set"}),
+        frozenset({"config auth binding set", "config plugin credentials set"}),
         repeat=True,
         dest="credential_values",
         metavar="NAME=REFERENCE",
     ),
-    OptionDefinition("credential-access", frozenset({"config auth binding set"}), choices=("allow", "deny")),
-    OptionDefinition("login", frozenset({"config auth binding set"}), choices=("allow", "ask", "deny")),
     OptionDefinition(
-        "session-persistence", frozenset({"config auth binding set"}), choices=("persistent", "ephemeral")
+        "credential-access",
+        frozenset({"config auth binding set", "config plugin auth binding set"}),
+        choices=("allow", "deny"),
     ),
+    OptionDefinition(
+        "login",
+        frozenset({"config auth binding set", "config plugin auth binding set"}),
+        choices=("allow", "ask", "deny"),
+    ),
+    OptionDefinition(
+        "session-persistence",
+        frozenset({"config auth binding set", "config plugin auth binding set"}),
+        choices=("persistent", "ephemeral"),
+    ),
+    OptionDefinition("auth-use", frozenset({"config plugin auth binding set"}), choices=("allow", "deny")),
+    OptionDefinition("target", frozenset({"config plugin auth binding set"})),
+    OptionDefinition("credentials", frozenset({"config plugin auth binding set"})),
+    OptionDefinition("file", frozenset({"config plugin apply"}), Path, dest="input_file"),
+    OptionDefinition("binding", frozenset({"cookie"})),
     OptionDefinition("url", frozenset({"config explain"}), dest="explain_url", metavar="URL"),
     OptionDefinition("plugin-root", _RUNTIME | _TARGETS | {"config explain", "config init"} | _MANAGED, Path),
     OptionDefinition(
@@ -193,7 +233,11 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     ),
     OptionDefinition(
         "plugin",
-        _DOWNLOAD | _INSPECT | {"state workflow list", "state workflow show", "state workflow history"} | _TARGETS,
+        _DOWNLOAD
+        | _INSPECT
+        | {"state workflow list", "state workflow show", "state workflow history"}
+        | _TARGETS
+        | {"cookie"},
         dest="plugin_id",
         metavar="ID",
     ),
@@ -213,7 +257,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition("forget-trust", frozenset({"plugin uninstall"}), default=False, flag=True),
     OptionDefinition(
         "host",
-        frozenset({"doctor", "config explain", "config hosts set", "config routing list"}),
+        frozenset({"doctor", "config explain", "config hosts set", "config auth hosts set", "config routing list"}),
         help="bare host or absolute HTTP(S) URL",
     ),
     OptionDefinition(

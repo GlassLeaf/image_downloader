@@ -1,4 +1,5 @@
 # Main v2 configuration for the offline sample. See adjacent auth.yaml.
 config_version: 2
+config_format: auth-targets
 site_plugins:
   order: [local.image-downloader.auth-snapshot-gallery]

@@ -6,9 +6,9 @@ import pytest
 import yaml
 
 from image_downloader.commands.dispatch import main
+from image_downloader.config import load_runtime_configuration as resolve_application_config
 from image_downloader.configuration.editor import edit_configuration
 from image_downloader.configuration.edits import ConfigurationEdit
-from image_downloader.configuration.layers import resolve_application_config
 from image_downloader.exceptions import ConfigurationError
 
 PLUGIN = "com.example.gallery"
@@ -17,7 +17,9 @@ OTHER = "com.example.other"
 
 def init(tmp_path):
     path = tmp_path / "app.yaml"
-    path.write_bytes(b"# keep this comment\r\nconfig_version: 2\r\nsite_plugins:\r\n  order: []\r\n")
+    path.write_bytes(
+        b"# keep this comment\r\nconfig_version: 2\r\nconfig_format: auth-targets\r\nsite_plugins:\r\n  order: []\r\n"
+    )
     with path.open("ab") as stream:
         stream.write(
             yaml.safe_dump(
@@ -149,23 +151,24 @@ def test_scoped_group_editing_collects_all_hosts_and_expands_selection(tmp_path,
 
 def test_binding_set_is_complete_and_profile_remove_tombstones_without_reading_credentials(tmp_path, capsys):
     path = init(tmp_path)
+    run(path, capsys, "auth", "hosts", "set", "account", "--host", "example.com", "--scope", "common")
     run(
         path,
         capsys,
-        "hosts",
+        "plugin",
+        "credentials",
         "set",
         PLUGIN,
-        "account",
-        "--purpose",
-        "auth",
-        "--host",
-        "example.com",
+        "personal",
+        "--credential",
+        "password=PRIVATE_REF",
         "--scope",
         "common",
     )
     run(
         path,
         capsys,
+        "plugin",
         "auth",
         "binding",
         "set",
@@ -177,21 +180,36 @@ def test_binding_set_is_complete_and_profile_remove_tombstones_without_reading_c
         "allow",
         "--login",
         "ask",
-        "--credential",
-        "password=PRIVATE_REF",
+        "--auth-use",
+        "allow",
+        "--credentials",
+        "personal",
         "--scope",
         "common",
     )
-    shown = run(path, capsys, "auth", "binding", "show", PLUGIN, "personal")
-    assert shown["origins"] == ["https://${auth_host_groups.account}"]
-    assert shown["resolved_origins"] == ["https://example.com:443"]
+    shown = run(path, capsys, "plugin", "auth", "binding", "show", PLUGIN, "personal")
+    assert shown["origins"] == ["https://example.com:443"]
+    assert shown["credential_set"] == "personal"
     assert "PRIVATE_REF" not in json.dumps(shown)
     profile = tmp_path / "profiles/work"
     profile.mkdir(parents=True)
     (profile / "app.yaml").write_text("{}\n", encoding="utf-8")
-    run(path, capsys, "auth", "binding", "remove", PLUGIN, "personal", "--scope", "profile", "--profile", "work")
-    value = yaml.safe_load((profile / "auth.yaml").read_text())
-    assert value["plugins"][PLUGIN]["bindings"]["personal"] is None
+    run(
+        path,
+        capsys,
+        "plugin",
+        "auth",
+        "binding",
+        "remove",
+        PLUGIN,
+        "personal",
+        "--scope",
+        "profile",
+        "--profile",
+        "work",
+    )
+    value = yaml.safe_load((profile / "plugin-settings" / (PLUGIN + ".yaml")).read_text())
+    assert value["auth"]["bindings"]["personal"] is None
     assert not resolve_application_config(path, profile="work").config.plugin_settings[PLUGIN].auth_access.sites
     assert resolve_application_config(path).config.plugin_settings[PLUGIN].auth_access.sites
 
@@ -388,15 +406,15 @@ def test_concurrent_management_commands_are_serialized(tmp_path):
 
 def test_editing_shared_yaml_anchor_does_not_change_other_purpose(tmp_path, capsys):
     path = init(tmp_path)
-    (tmp_path / "auth.yaml").write_text(
-        f"plugins:\n  {PLUGIN}:\n"
-        "    auth_host_groups: &shared\n      account: [identity.example.com]\n"
-        "    bindings:\n      personal:\n"
-        "        origins: ['https://${auth_host_groups.account}']\n"
-        "        credential_access: deny\n        login: deny\n"
-        "    connections:\n      host_groups: *shared\n",
+    private = tmp_path / "plugin-settings" / (PLUGIN + ".yaml")
+    private.parent.mkdir()
+    private.write_text(
+        "selection:\n  host_groups: &shared\n    account: [identity.example.com]\n"
+        "  origins: ['https://${selection.host_groups.account}']\n"
+        "connections:\n  host_groups: *shared\n",
         encoding="utf-8",
     )
+
     result = run(
         path,
         capsys,
@@ -412,9 +430,9 @@ def test_editing_shared_yaml_anchor_does_not_change_other_purpose(tmp_path, caps
         "common",
     )
     setting = resolve_application_config(path).config.plugin_settings[PLUGIN]
-    assert setting.auth_access.host_groups["account"] == ("identity.example.com",)
+    assert setting.selection.origins == ("https://identity.example.com:443",)
     assert setting.host_groups["account"] == ("api.example.net",)
-    assert result["after"]["plugins"][PLUGIN]["namespaces"]["auth"]["variables"]["account"]["values"] == [
+    assert result["after"]["plugins"][PLUGIN]["namespaces"]["selection"]["variables"]["account"]["values"] == [
         "identity.example.com"
     ]
 
@@ -457,3 +475,98 @@ def test_unset_nested_yaml_merge_value_does_not_promote_or_reintroduce_it(tmp_pa
     error = run(path, capsys, "plugin", "origins", "unset", PLUGIN, "--scope", "common", code=2)
     assert "edit the merge manually" in error["message"]
     assert private.read_bytes() == original
+
+
+def test_targets_credentials_and_apply_are_single_file_edits(tmp_path, capsys, monkeypatch):
+    from image_downloader.credentials.vault import CredentialVault
+
+    monkeypatch.setattr(CredentialVault, "read_locked", lambda *a, **k: pytest.fail("configuration edit read vault"))
+    main = init(tmp_path)
+    run(main, capsys, "auth", "target", "set", "gallery", "--origin", "https://example.com", "--scope", "common")
+    shared = tmp_path / "auth.yaml"
+    before = shared.read_bytes()
+    incoming = tmp_path / "edit.yaml"
+    incoming.write_text(
+        yaml.safe_dump(
+            {
+                "selection": {"origins": ["https://example.com"]},
+                "credentials": {"personal": {"password": "PRIVATE_REFERENCE"}},
+                "auth": {
+                    "bindings": {
+                        "main": {
+                            "target": "gallery",
+                            "credentials": "personal",
+                            "access": {"credential_access": "allow", "login": "ask", "auth_use": "deny"},
+                        }
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload = run(main, capsys, "plugin", "apply", PLUGIN, "--file", str(incoming), "--scope", "common")
+    assert payload["writes_applied"] and shared.read_bytes() == before
+    assert "PRIVATE_REFERENCE" not in json.dumps(payload)
+    shown = run(main, capsys, "auth", "target", "show", "gallery")
+    assert shown["users"] == [{"plugin_id": PLUGIN, "binding": "main"}]
+    run(main, capsys, "auth", "target", "remove", "gallery", "--scope", "common", code=2)
+    assert shared.read_bytes() == before
+    run(
+        main,
+        capsys,
+        "auth",
+        "target",
+        "set",
+        "gallery",
+        "--origin",
+        "https://changed.com",
+        "--scope",
+        "common",
+        "--dry-run",
+    )
+    assert shared.read_bytes() == before
+    run(
+        main,
+        capsys,
+        "plugin",
+        "apply",
+        PLUGIN,
+        "--file",
+        str(incoming),
+        "--scope",
+        "site",
+        "--site",
+        "example.com",
+        code=2,
+    )
+    assert not (tmp_path / "sites").exists()
+
+
+def test_apply_detects_changed_input_before_writing(tmp_path, monkeypatch):
+    import image_downloader.configuration.editor as editor
+
+    main = init(tmp_path)
+    incoming = tmp_path / "edit.yaml"
+    source = b"enabled: false\n"
+    incoming.write_bytes(source)
+    verify = editor.ConfigurationSnapshot.verify
+
+    def changed(snapshot):
+        incoming.write_bytes(b"enabled: true\n")
+        verify(snapshot)
+
+    monkeypatch.setattr(editor.ConfigurationSnapshot, "verify", changed)
+    with pytest.raises(ConfigurationError, match="changed"):
+        edit_configuration(
+            main,
+            ConfigurationEdit("apply", "set", PLUGIN, value={"enabled": False}, input_source=(incoming, source)),
+            scope="common",
+        )
+    assert not (tmp_path / "plugin-settings").exists()
+
+
+def test_normal_cli_refuses_old_format_with_manual_guide(tmp_path, capsys):
+    main = init(tmp_path)
+    main.write_bytes(main.read_bytes().replace(b"config_format: auth-targets\r\n", b""))
+    error = run(main, capsys, "validate", code=2)
+    assert "plugin-configuration-migration.md" in error["message"]

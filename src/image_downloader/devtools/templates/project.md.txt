@@ -22,9 +22,9 @@ image-downloader-dev check . --static-only
 | ファイル | 責務 |
 | --- | --- |
 | plugin/plugin.yaml | 作者が配布する既定値。固有設定はconfig、サイトの接続宣言はauthentication/endpoints |
-| conf/app.yaml | メイン設定。一般設定とimage_processors.chain等。config_version: 2はここだけ |
-| conf/plugin-settings/@PLUGIN_ID@.yaml | 利用者のenabled/config。サイトだけdownload_policyも利用 |
-| conf/auth.yaml | 利用者の認証許可・参照名・接続方針。秘密値は書かない |
+| conf/app.yaml | メイン設定。一般設定とimage_processors.chain等。config_version: 2とconfig_format: auth-targetsはここだけ |
+| conf/plugin-settings/@PLUGIN_ID@.yaml | 選択・接続・資格情報セット・認証権限。サイトだけdownload_policyも利用 |
+| conf/auth.yaml | 共有target・認証用変数・smtp/execution。プラグインIDは書かない |
 | plugin-dev.yaml | app_config、sample_url、scenarios等の開発実行情報 |
 
 作者設定のうち利用者が変える値だけを上書きしてください。同じ値を両方に重複して置く必要はありません。
@@ -66,7 +66,8 @@ processor IDとsite IDの組合せを明示します。単体試験の人工cont
 
 ## プロファイル・保存先
 
---profileはプロファイル設定を選ぶと同時に、既存資格情報を必要時に読み、Cookieをコピーします。
+--profileはプロファイル設定を選ぶと同時に、既存資格情報を必要時に読みます。旧Python API構成ではCookieもコピーします。
+新auth-targets構成は旧profile共通Cookieを読まず、自動割当てしません。bindingごとに再ログインしてください。
 読取元は--profile-data-rootのデータルート全体、未指定ならOS標準です。既存領域へ書き戻しません。
 設定から既定プロファイルを選んだだけでは、この既存データの読取りを開始しません。
 別プロファイルはprofiles/<name>/app.yamlも用意してください。対話sessionのサイト設定は開始時のsample_url基準です。

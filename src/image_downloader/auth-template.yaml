@@ -1,28 +1,10 @@
-# Copy to conf/auth.yaml or profiles/<profile>/auth.yaml and edit explicitly.
-# Site auth files allow only plugins.<id>.connections and execution.
-# plugins:
-#   com.example.gallery:
-#     defaults:
-#       session: {persistence: persistent}
-#     auth_host_groups:
-#       identity: [example.com]
-#     bindings:
-#       personal:
-#         origins: ["https://${auth_host_groups.identity}"]
-#         credentials: {password: GALLERY_PASSWORD}
-#         credential_access: allow
-#         login: ask
-#     connections:
-#       host_groups:
-#         services: [api.example.com]
-#       endpoints:
-#         api: {origin: "https://${connections.host_groups.services}", auth: session}
-#       authentication:
-#         verify_on_start: false
-#         verify_before_request: false
-#         verify_interval_seconds: null
-#         refresh_skew_seconds: 0
-#       # Per-endpoint verification: {before_request: false, interval_seconds: null}
+# Shared authentication targets only; no plugin IDs, credentials or permissions.
+# Common/profile only. Site auth files allow execution settings only.
+# auth_host_groups:
+#   gallery: [gallery.example.com, login.example.com]
+# targets:
+#   gallery:
+#     origins: ["https://${auth_host_groups.gallery}"]
 # smtp: {credential_reference: MAIL_ACCOUNT}
 # execution: {auth_refresh_attempts: 1}
 {}

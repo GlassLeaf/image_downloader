@@ -462,6 +462,10 @@ def test_embedded_tutorial_snippets_execute_in_an_isolated_facade(
     package.RuntimeComposer = FakeComposer
     package.DownloadService = FakeDownloadService
     package.load_application_config = lambda path, **kwargs: SimpleNamespace()
+    package.load_runtime_configuration = lambda path, **kwargs: SimpleNamespace()
+    package.compose_runtime = lambda configuration: FakeComposer(
+        configuration, config_root=tmp_path / "config", plugin_root=tmp_path / "platform/plugins"
+    ).compose()
     package.AuthenticationError = FakeImageDownloaderError
     package.ImageDownloaderError = FakeImageDownloaderError
     package.PluginError = FakeImageDownloaderError

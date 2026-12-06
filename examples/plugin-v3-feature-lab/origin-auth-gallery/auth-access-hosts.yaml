@@ -1,2 +1,5 @@
 # Main v2 example. See auth.yaml and plugin-settings/. Register LAB_TOKEN separately.
 config_version: 2
+config_format: auth-targets
+site_plugins:
+  order: [local.image-downloader.lab-origin-auth-gallery]

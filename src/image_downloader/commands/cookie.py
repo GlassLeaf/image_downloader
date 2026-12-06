@@ -7,17 +7,16 @@ import getpass
 import sys
 from pathlib import Path
 
-from ..configuration.paths import resolve_paths
+from ..configuration.documents import document_error
 from ..credentials.vault import CredentialVault
-from ..storage import FileSystem
-from ..storage.cookies import CookieStore
+from ..storage.auth_sessions import BindingCookieStore
 from .constants import EXIT_SUCCESS
 from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import CookieArguments, PreparedCommand
 from .setup import (
-    _config_for,
     _persist_initial_user_config,
+    _resolved_config_for,
 )
 
 
@@ -26,12 +25,22 @@ class CookieCommandHandler:
         args = command.arguments
         assert isinstance(args, CookieArguments)
         action, value = args.cookie_action, args.cookie_value
-        config, _, _, source = _config_for(args, None, rewrite_user_layers=True)
+        if args.plugin_id is None or args.binding is None:
+            raise document_error("cookie", "cookie operations require --plugin ID and --binding NAME")
+        resolved = _resolved_config_for(args, None, rewrite_user_layers=True)
+        config, source = resolved.config, resolved.source
+        binding = resolved.bindings.get(args.plugin_id, {}).get(args.binding)
+        if binding is None:
+            raise document_error("binding", "cookie operation requires a defined authentication binding")
+        if binding.site.mode != "standard":
+            raise document_error("binding", "cookie import/export requires a persistent authentication binding")
         _persist_initial_user_config(source)
         infrastructure = execution_context().infrastructure
         vault = infrastructure.vault(config) if infrastructure is not None else CredentialVault.from_config(config)
         credentials = vault.profile(config.profile.default)
-        cookie_store = CookieStore(FileSystem(resolve_paths(config)["cookie"]), store=credentials)
+        cookie_store = BindingCookieStore(
+            credentials, binding.session_id(resolved.selected_profile, args.plugin_id), binding.site.origins
+        )
         if action == "export":
             await asyncio.to_thread(cookie_store.export_file, Path(value), getpass.getpass("Passphrase: "))
         elif action == "import":

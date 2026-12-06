@@ -4,6 +4,7 @@
 # defaults continue to apply until you explicitly choose an override. Inspect
 # active values and their source with: image-downloader config explain --json
 config_version: 2
+config_format: auth-targets
 site_plugins:
   order: []                       # explicitly list automatic site plugin IDs in preferred order
 #

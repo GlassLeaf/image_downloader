@@ -77,7 +77,8 @@ def project(tmp_path):
     (project / "conf").mkdir(parents=True)
     (project / "plugin-dev.yaml").write_text(yaml.safe_dump({"target": str(source), "app_config": "conf/app.yaml"}))
     (project / "conf/app.yaml").write_text(
-        "config_version: 2\nsite_plugins:\n  order: [com.example.gallery]\n"
+        "config_version: 2\nconfig_format: auth-targets\n"
+        "site_plugins:\n  order: [com.example.gallery]\n"
         "network:\n  global_request_interval_seconds: 0\n"
     )
     routing_config(project / "conf/app.yaml", preserve=True)
@@ -103,7 +104,10 @@ def project(tmp_path):
 def routing_config(path, preserve=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     if not preserve:
-        path.write_text("config_version: 2\nsite_plugins:\n  order: [com.example.gallery]\n")
+        path.write_text(
+            "config_version: 2\nconfig_format: auth-targets\n"
+        "site_plugins:\n  order: [com.example.gallery]\n"
+        )
     settings = path.parent / "plugin-settings"
     settings.mkdir(exist_ok=True)
     (settings / "com.example.gallery.yaml").write_text(
@@ -135,7 +139,7 @@ def test_missing_sources_warns_without_changing_normal_outcome(tmp_path, capfd, 
     if layout == "configured":
         (directory / "plugin-dev.yaml").write_text(yaml.safe_dump({"target": target}))
     config = directory / "app.yaml"
-    config.write_text("config_version: 2\nsite_plugins:\n  order: []\n")
+    config.write_text("config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\n")
     args = [
         "doctor",
         "--host",
@@ -405,6 +409,7 @@ def test_management_does_not_import_source_and_honors_explicit_paths(tmp_path, c
         yaml.safe_dump(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(custom_data)},
                 "plugins": {"root": str(custom_plugins)},

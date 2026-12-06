@@ -80,6 +80,8 @@ class DownloadService:
             login_approver,
         )
         self._downloads = DownloadExecutor(config, registry, dependencies, self._operations)
+        self._operations.runtime_configuration = dependencies.runtime_configuration
+        self._operations.auth_sessions = dependencies.auth_sessions
         self._inspection = InspectionExecutor(config, self.cookie_store, self.gateway, self._operations)
         self._updates = UpdateExecutor(self.state, self.events, self.logger, self._operations)
         workflow_runtime = WorkflowRuntime(
@@ -230,6 +232,9 @@ class DownloadService:
     async def _persist_cookies(self) -> None:
         # Persistence can hold the cookie lock; closing the client must wait for it.
         await self.gateway._finish_operations()
+        if self._operations.runtime_configuration is not None:
+            await finish_transaction(self._operations.persist_sessions)
+            return
         if not self.gateway.cookies_loaded:
             return
         await finish_transaction(

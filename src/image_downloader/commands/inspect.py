@@ -8,8 +8,9 @@ from contextlib import redirect_stdout
 from urllib.parse import urlparse
 
 from .._diagnostic import classified
-from ..application.composer import RuntimeComposer
 from ..application.requests import InspectRequest
+from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
+from ..configuration.runtime_configuration import apply_runtime_overrides
 from ..diagnostic_rendering import concrete
 from ..immutable import thaw_json
 from ..models import (
@@ -23,7 +24,7 @@ from .constants import EXIT_PARTIAL, EXIT_SUCCESS
 from .context import execution_context
 from .outcome import CommandOutcome
 from .prepared import DownloadArguments, InspectArguments, PreparedCommand
-from .setup import _config_for, _fallback, _plugin_root
+from .setup import _fallback, _plugin_root, _resolved_config_for
 
 
 class InspectCommandHandler:
@@ -40,16 +41,19 @@ async def inspect_command(command: PreparedCommand, outcome: CommandOutcome) -> 
     overrides = command.plugin_config
     plugin_id = args.plugin_id or args.force_plugin_id
     force_plugin = args.force_plugin_id is not None
-    config, config_root, _, _ = _config_for(
+    resolved = _resolved_config_for(
         args,
         hostname,
         rewrite_user_layers=False,
     )
+    config, config_root = resolved.config, resolved.config_root
     # Registry discovery/import can execute plugin module top-level code. Keep a
     # plugin's accidental stdout from corrupting the one result object as well.
     with redirect_stdout(sys.stderr):
         service = RuntimeComposer(
-            config,
+            apply_runtime_overrides(
+                resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
+            ),
             config_root=config_root,
             plugin_root=_plugin_root(args, config),
             plugin_verification_override=args.plugin_verification_override,
@@ -62,8 +66,6 @@ async def inspect_command(command: PreparedCommand, outcome: CommandOutcome) -> 
                 InspectRequest(
                     url=args.url,
                     plugin_overrides=overrides,
-                    plugin_auth_access_replacements=command.auth_replacements,
-                    plugin_auth_access_patches=command.auth_patches,
                     fallback_override=_fallback(args),
                     plugin_id=plugin_id,
                     force_plugin=force_plugin,

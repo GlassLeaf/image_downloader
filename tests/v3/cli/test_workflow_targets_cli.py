@@ -9,17 +9,18 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from support.configuration import runtime_configuration_mock
 from support.synchronization import managed_task, wait_until_started
 from support.workflow import FEED, A, B, Gallery, snapshot
 
 from image_downloader import (
     AppConfig,
     PluginError,
-    RuntimeComposer,
     UpdateCandidate,
     WorkflowStateService,
     WorkflowTargetSelector,
 )
+from image_downloader.application.runtime_configuration import ConfiguredRuntimeComposer
 from image_downloader.cli import main
 from image_downloader.commands import workflow_targets as command
 from image_downloader.commands.dispatch import _execute
@@ -34,7 +35,8 @@ C = UpdateCandidate("https://example.test/c", "c", "1")
 def setup_cli(tmp_path, *candidates):
     config_path = tmp_path / "app.yaml"
     config_path.write_text(
-        f"config_version: 2\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
+        f"config_version: 2\n"
+        f"config_format: auth-targets\nsite_plugins:\n  order: []\nstorage:\n  data_root: '{tmp_path / 'data'}'\n",
         encoding="utf-8",
     )
     config = AppConfig.model_validate({"storage": {"data_root": str(tmp_path / "data")}})
@@ -175,7 +177,7 @@ def test_query_cli_without_image_downloads_and_only_approved_writes(tmp_path, mo
     gallery = Gallery()
 
     def composer(config, **kwargs):
-        service = RuntimeComposer(config, **kwargs)._compose_for_workflow_plan()
+        service = ConfiguredRuntimeComposer(config, **kwargs)._compose_for_workflow_plan()
         record = service.registry.records["core.generic-html"]
         service.registry.acquire_site = AsyncMock(side_effect=lambda *args, **kw: (record, gallery))
 
@@ -281,7 +283,7 @@ def no_target_execution(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("invalid arguments and help must not resolve config, load plugins or prompt")
 
-    monkeypatch.setattr(command, "_config_for", forbidden)
+    monkeypatch.setattr(command, "_resolved_config_for", runtime_configuration_mock(forbidden))
     monkeypatch.setattr(command, "RuntimeComposer", forbidden)
     monkeypatch.setattr("builtins.input", forbidden)
 

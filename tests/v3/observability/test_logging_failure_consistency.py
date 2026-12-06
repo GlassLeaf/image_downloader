@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from PIL import Image
+from support.configuration import runtime_configuration_mock
 
 import image_downloader.cli as cli
 import image_downloader.commands.download as cli_download
@@ -188,8 +189,10 @@ def test_cli_success_exit_code_survives_post_save_log_failure(
         monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
         monkeypatch.setattr(
             cli_download,
-            "_config_for",
-            lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+            "_resolved_config_for",
+            runtime_configuration_mock(
+                lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")
+            ),
         )
         args = cli.build_parser().parse_args(["download", "https://example.test/gallery"])
         assert await cli.run(args) == cli.EXIT_SUCCESS

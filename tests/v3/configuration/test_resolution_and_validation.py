@@ -231,7 +231,8 @@ def test_config_explain_includes_layers_effective_values_and_origins(
 ) -> None:
     main = tmp_path / "app.yaml"
     original = (
-        "config_version: 2\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 3}\n"
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 3}\n"
         "output: {image_format: PNG}\n"
     )
     main.write_text(original, encoding="utf-8")
@@ -289,7 +290,10 @@ def test_config_path_is_read_only_and_reports_the_fixed_location(
 
 def test_state_changing_command_does_not_rewrite_user_layer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nnetwork: {max_attempts: 4}\n", encoding="utf-8")
+    main.write_text(
+        "config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\nnetwork: {max_attempts: 4}\n",
+        encoding="utf-8",
+    )
     composed = False
 
     class Service:
@@ -333,7 +337,10 @@ def test_unknown_field_stops_state_changing_command_before_service_composition(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     main = tmp_path / "app.yaml"
-    main.write_text("config_version: 2\nsite_plugins:\n  order: []\nunknown: remove\n", encoding="utf-8")
+    main.write_text(
+        "config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\nunknown: remove\n",
+        encoding="utf-8",
+    )
     composed = False
 
     class Composer:

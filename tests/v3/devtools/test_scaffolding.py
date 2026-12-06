@@ -316,7 +316,10 @@ def test_project_path_explicit_replacement_profile_and_site_layers(tmp_path, mon
     config = development_config({"profile": "work"}, settings, target, [record], tmp_path / "run")
     assert config.profile.default == "work"
     assert config.plugin_settings[plugin_id].config["value"] == "site"
-    alternate = write(tmp_path / "other/app.yaml", {"config_version": 2, "site_plugins": {"order": []}})
+    alternate = write(
+        tmp_path / "other/app.yaml",
+        {"config_version": 2, "config_format": "auth-targets", "site_plugins": {"order": []}},
+    )
     write(alternate.parent / f"plugin-settings/{plugin_id}.yaml", {"config": {"alternate": True}})
     config = development_config({"app_config": str(alternate)}, settings, target, [record], tmp_path / "run")
     assert dict(config.plugin_settings[plugin_id].config) == {"alternate": True}
@@ -328,7 +331,7 @@ def test_missing_and_misplaced_configuration_are_not_ignored(tmp_path):
     with pytest.raises(Exception, match="missing|exist|configuration"):
         inspect(target, app_config=str(tmp_path / "missing/app.yaml"))
     write(target / "conf/sites/example.test/auth.yaml", {"plugins": {"com.example.gallery": {"bindings": {}}}})
-    with pytest.raises(Exception, match="connection policy"):
+    with pytest.raises(Exception, match="plugin-settings"):
         inspect(target)
 
 
@@ -349,7 +352,10 @@ def test_user_selected_app_config_survives_extension(tmp_path):
     spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     spec["app_config"] = "custom/app.yaml"
     write(spec_path, spec)
-    write(target / "custom/app.yaml", {"config_version": 2, "site_plugins": {"order": []}})
+    write(
+        target / "custom/app.yaml",
+        {"config_version": 2, "config_format": "auth-targets", "site_plugins": {"order": []}},
+    )
     assert inspect(target)["configuration"]["valid"]
     # The specification is user-owned after editing; regeneration cannot replace it.
     assert not extend_project(target, {})["diff"]
@@ -357,7 +363,7 @@ def test_user_selected_app_config_survives_extension(tmp_path):
 
 def test_explicit_processor_auth_remains_rejected(tmp_path):
     target = project(tmp_path / "processor", "image_processor_plugin", implemented=True)
-    write(target / "conf/auth.yaml", {"plugins": {"com.example.processor": {"bindings": {}}}})
+    write(target / "conf/plugin-settings/com.example.processor.yaml", {"auth": {"bindings": {}}})
 
     async def scenario():
         session = DevelopmentSession({"target": str(target)}, RawOutput(tmp_path / "run", stream=io.StringIO()))
@@ -475,6 +481,7 @@ def test_chain_order_and_transport_metadata_access(tmp_path, allowed):
             site / "conf/app.yaml",
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "image_processors": {"transport_metadata_access": {"com.example.first": ["com.example.gallery"]}},
             },

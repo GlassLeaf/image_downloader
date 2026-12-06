@@ -47,6 +47,8 @@ class RuntimeComposer:
         login_approver: LoginApprover | None = None,
         infrastructure: RuntimeInfrastructure | None = None,
     ) -> None:
+        if not isinstance(config, AppConfig):
+            raise TypeError("RuntimeComposer requires AppConfig; use compose_runtime() for RuntimeConfiguration")
         config_root = existing_directory(config_root, "configuration root", required=True)
         plugin_root = existing_directory(plugin_root, "plugin root")
         output_root = existing_directory(output_root, "output_root") if output_root is not None else None

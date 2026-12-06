@@ -13,11 +13,13 @@ from typing import Any
 from ruamel.yaml import YAML
 
 from ..diagnostics import configuration_error
-from .documents import FileBindingDocument, validate_document
+from .documents import validate_document
 from .host_groups import HOST_GROUP_NAME, normalize_host_groups
 from .hosts import normalize_host, site_file_name
 from .models import _valid_plugin_id
 from .resolution import ResolvedApplicationConfig
+from .runtime_configuration import RuntimeConfiguration
+from .runtime_documents import AuthTargetDocument, RuntimeBindingDocument, RuntimePluginDocument
 
 
 def edit_error(message: str) -> None:
@@ -34,15 +36,20 @@ class ConfigurationEdit:
     purpose: str | None = None
     before: str | None = None
     after: str | None = None
+    input_source: tuple[Path, bytes] | None = None
 
     def validate(self) -> None:
+        from .runtime_documents import named_entries
+
+        if self.name is not None:
+            named_entries({self.name: None})
         if self.plugin_id is not None and (
             not _valid_plugin_id(self.plugin_id) or self.plugin_id == "core.generic-html"
         ):
             edit_error("configuration editing requires an external reverse-DNS plugin ID")
         if self.before is not None and self.after is not None:
             edit_error("choose only one of --before and --after")
-        if self.family == "hosts":
+        if self.family in {"hosts", "auth_hosts"}:
             if self.purpose not in {"selection", "connection", "auth"}:
                 edit_error("--purpose selection|connection|auth is required")
             if not self.name or not HOST_GROUP_NAME.fullmatch(self.name):
@@ -55,7 +62,7 @@ class ConfigurationEdit:
     def filename(self) -> str:
         if self.family == "routing":
             return "app.yaml"
-        if self.family in {"origins", "enabled"} or self.family == "hosts" and self.purpose == "selection":
+        if self.family in {"origins", "enabled", "binding", "credentials", "apply", "hosts"}:
             return f"plugin-settings/{self.plugin_id}.yaml"
         return "auth.yaml"
 
@@ -140,25 +147,39 @@ def _unset(parent: MutableMapping[str, Any], name: str) -> None:
 
 
 def apply_edit(
-    document: MutableMapping[str, Any], request: ConfigurationEdit, previous: ResolvedApplicationConfig, *, scope: str
+    document: MutableMapping[str, Any],
+    request: ConfigurationEdit,
+    previous: ResolvedApplicationConfig | RuntimeConfiguration,
+    *,
+    scope: str,
 ) -> None:
     value: Any
+    path: tuple[str, ...]
     if request.family == "routing":
         _routing(document, request, previous)
         return
-    if request.family == "hosts":
+    if request.family == "apply":
+        value = validate_document(RuntimePluginDocument, request.value)
+        for key, item in value.items():
+            document[key] = deepcopy(item)
+        return
+    if request.family in {"target", "credentials", "binding"}:
+        _named_edit(document, request, scope)
+        return
+    if request.family == "auth_hosts":
+        path = ("auth_host_groups", str(request.name))
+        value = (
+            list(normalize_host_groups({str(request.name): request.value})[str(request.name)])
+            if request.action == "set"
+            else None
+        )
+    elif request.family == "hosts":
         path = _group_path(request)
         value = (
             list(normalize_host_groups({str(request.name): request.value})[str(request.name)])
             if request.action == "set"
             else None
         )
-    elif request.family == "binding":
-        path = ("plugins", str(request.plugin_id), "bindings", str(request.name))
-        if request.action == "remove":
-            _remove_binding(document, request, previous, scope=scope)
-            return
-        value = validate_document(FileBindingDocument, request.value)
     else:
         path = ("selection", "origins") if request.family == "origins" else ("enabled",)
         value = list(request.value) if request.family == "origins" else request.value
@@ -173,14 +194,33 @@ def apply_edit(
 def _group_path(request: ConfigurationEdit) -> tuple[str, ...]:
     if request.purpose == "selection":
         return ("selection", "host_groups", str(request.name))
-    base = ("plugins", str(request.plugin_id))
     if request.purpose == "auth":
-        return (*base, "auth_host_groups", str(request.name))
-    return (*base, "connections", "host_groups", str(request.name))
+        edit_error("use config auth hosts set/unset NAME for authentication host groups")
+    return ("connections", "host_groups", str(request.name))
+
+
+def _named_edit(document: MutableMapping[str, Any], request: ConfigurationEdit, scope: str) -> None:
+    paths = {"target": ("targets",), "credentials": ("credentials",), "binding": ("auth", "bindings")}
+    parent = _parent(document, paths[request.family], create=request.action != "unset")
+    if parent is None:
+        return
+    name = str(request.name)
+    if request.action == "unset" or request.action == "remove" and scope == "common":
+        _unset(parent, name)
+    elif request.action == "remove":
+        parent[name] = None
+    elif request.family == "credentials":
+        value = validate_document(RuntimePluginDocument, {"credentials": {name: request.value}})
+        parent[name] = value["credentials"][name]
+    else:
+        model = AuthTargetDocument if request.family == "target" else RuntimeBindingDocument
+        parent[name] = validate_document(model, request.value)
 
 
 def _routing(
-    document: MutableMapping[str, Any], request: ConfigurationEdit, previous: ResolvedApplicationConfig
+    document: MutableMapping[str, Any],
+    request: ConfigurationEdit,
+    previous: ResolvedApplicationConfig | RuntimeConfiguration,
 ) -> None:
     order = list(previous.config.site_plugins.order)
     plugin_id = request.plugin_id
@@ -209,17 +249,3 @@ def _routing(
     parent = _parent(document, ("site_plugins",), create=True)
     assert parent is not None
     parent["order"] = order
-
-
-def _remove_binding(
-    document: MutableMapping[str, Any], request: ConfigurationEdit, previous: ResolvedApplicationConfig, *, scope: str
-) -> None:
-    setting = previous.config.plugin_settings.get(str(request.plugin_id))
-    if setting is None or request.name not in setting.auth_access.sites:
-        edit_error("authentication binding is not defined")
-    parent = _parent(document, ("plugins", str(request.plugin_id), "bindings"), create=True)
-    assert parent is not None
-    if scope == "profile":
-        parent[str(request.name)] = None
-    else:
-        _unset(parent, str(request.name))

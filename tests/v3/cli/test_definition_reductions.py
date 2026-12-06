@@ -206,7 +206,7 @@ def test_removed_or_renamed_configuration_choice_is_specific_and_does_not_rewrit
 ):
     path = tmp_path / "app.yaml"
     content = (
-        f"config_version: 2\nsite_plugins:\n  order: []\nmedia:\n  {field}: {old}\n"
+        f"config_version: 2\nconfig_format: auth-targets\nsite_plugins:\n  order: []\nmedia:\n  {field}: {old}\n"
         "network:\n  headers: {Authorization: private-secret}\n"
     )
     path.write_text(content, encoding="utf-8")
@@ -217,7 +217,7 @@ def test_removed_or_renamed_configuration_choice_is_specific_and_does_not_rewrit
         payload = json.loads(output.out)["execution"]["error"]
         assert payload["code"] == "configuration_error"
         assert payload["details"]["field"] == f"media.{field}"
-        assert payload["details"]["line"] == 5 and payload["details"]["source"] == "app:app.yaml"
+        assert payload["details"]["line"] == 6 and payload["details"]["source"] == "app:app.yaml"
     else:
         assert f"media.{field} must use a supported choice" in output.err
     assert path.read_text(encoding="utf-8") == content

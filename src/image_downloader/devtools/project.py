@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from ..configuration.inventory import validate_tree
-from ..configuration.layers import load_application_config
 from ..configuration.merging import deep_merge
 from ..configuration.models import AppConfig
+from ..configuration.runtime_configuration import RuntimeConfiguration
+from ..configuration.runtime_loading import load_runtime_configuration
 from ..plugins.lifecycle import PluginRecord
 from .loading import resolve_target, workspace_for
 from .output import read_document
@@ -37,15 +39,28 @@ def development_config(
     records: list[PluginRecord],
     run_directory: Path,
 ) -> AppConfig:
+    result = development_configuration(options, settings, workspace, records, run_directory)
+    return result.config if isinstance(result, RuntimeConfiguration) else result
+
+
+def development_configuration(
+    options: dict[str, Any],
+    settings: dict[str, Any],
+    workspace: Path,
+    records: list[PluginRecord],
+    run_directory: Path,
+) -> RuntimeConfiguration | AppConfig:
+    resolved = None
     application = dict(settings.get("application", {}))
     path = application_path(options, settings, workspace)
     if path is not None:
-        loaded = load_application_config(
+        resolved = load_runtime_configuration(
             path,
             profile=options.get("profile"),
             site=urlparse(options.get("url") or settings.get("sample_url", "")).hostname,
             require_config=True,
         )
+        loaded = resolved.config
         incoming = loaded.model_dump(by_alias=True, warnings=False)
         for record in records:
             if record.kind == "image_processor_plugin" and record.id in loaded.plugin_settings:
@@ -57,7 +72,9 @@ def development_config(
                 # Format-v2 adds an empty auth namespace to every settings file.
                 # Preserve explicit auth policy, but do not turn that synthetic
                 # namespace (or model defaults) into processor auth declarations.
-                if private.get("auth_access") == {"host_groups": {}}:
+                if not resolved.plugin_documents.get(record.id, {}).get("auth") and not resolved.plugin_documents.get(
+                    record.id, {}
+                ).get("credentials"):
                     private.pop("auth_access")
                 incoming["plugin_settings"][record.id] = private
         application = deep_merge(application, incoming)
@@ -91,7 +108,8 @@ def development_config(
                 supplied = read_document(Path(options["config"])) or {}
                 configured = deep_merge(configured, supplied.get("config", supplied))
         private["config"] = configured
-    return AppConfig.model_validate(application)
+    config = AppConfig.model_validate(application)
+    return replace(resolved, config=config) if resolved is not None else config
 
 
 def source_report(record: PluginRecord, *, generated: bool = False) -> dict[str, Any]:

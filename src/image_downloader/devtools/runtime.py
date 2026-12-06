@@ -14,6 +14,7 @@ from ..application.requests import DownloadRequest, InspectRequest
 from ..application.service import DownloadService
 from ..configuration.models import AppConfig
 from ..configuration.paths import default_data_root, resolve_paths
+from ..configuration.runtime_configuration import RuntimeConfiguration
 from ..credentials.access import resolve_auth_access
 from ..credentials.keyring import MasterKeyStore
 from ..credentials.profile_store import ProfileCredentialStore
@@ -38,6 +39,7 @@ from ..plugins.builtin import GenericHtmlPlugin
 from ..plugins.plugin_invoker import PluginInvoker
 from ..plugins.runtime import safe_app_settings
 from ..ports import PluginExecutionContext, PluginFormatContext, TransformContext, is_auth_flow
+from ..storage.auth_sessions import AuthSessionStore
 from ..storage.cookies import CookieStore
 from ..storage.filesystem import FileSystem
 from ..storage.state import UpdateState
@@ -52,7 +54,7 @@ from .loading import (
     workspace_for,
 )
 from .output import RawOutput, read_document
-from .project import development_config, source_report
+from .project import development_configuration, source_report
 from .transport import FixtureTransport, TraceTransport
 
 
@@ -206,7 +208,11 @@ class DevelopmentSession:
         return trace
 
     def _config(self) -> AppConfig:
-        return development_config(self.options, self.settings, self.workspace, self.records, self.output.directory)
+        configuration = development_configuration(
+            self.options, self.settings, self.workspace, self.records, self.output.directory
+        )
+        self.runtime_configuration = configuration if isinstance(configuration, RuntimeConfiguration) else None
+        return configuration.config if isinstance(configuration, RuntimeConfiguration) else configuration
 
     async def open(self) -> None:
         self.config = self._config()
@@ -231,7 +237,7 @@ class DevelopmentSession:
             source = CredentialVault(source_root).profile(self.options["profile"])
         self.credentials = DevelopmentCredentials(vault, self.config.profile.default, source)
         cookie_store = CookieStore(FileSystem(paths["cookie"]), store=self.credentials)
-        if source is not None:
+        if source is not None and self.runtime_configuration is None:
             cookie_root = source.vault.filesystem.path(source.vault.relative(source.profile, "cookies")).parent
             self.gateway._cookie_loader = CookieStore(FileSystem(cookie_root), store=source).load
             self.gateway.cookies_loaded = False
@@ -248,6 +254,8 @@ class DevelopmentSession:
             cookie_store=cookie_store,
             credentials=self.credentials,
             cookie_baseline=self.gateway.cookie_baseline,
+            runtime_configuration=self.runtime_configuration,
+            auth_sessions=AuthSessionStore(self.credentials) if self.runtime_configuration is not None else None,
             gateway=self.gateway,
             image_processor=ImageProcessor(),
             transform_executor=TransformExecutor(self.config.media.transform_workers),

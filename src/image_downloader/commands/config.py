@@ -12,9 +12,10 @@ from .._diagnostic import classified
 from ..configuration.file_view import configuration_view
 from ..configuration.hosts import normalize_host
 from ..configuration.inventory import validate_tree
-from ..configuration.layers import resolve_application_config
 from ..configuration.migration import apply_migration, plan_migration
 from ..configuration.paths import default_data_root, default_plugin_root, default_user_config_path
+from ..configuration.runtime_loading import load_runtime_configuration
+from ..configuration.runtime_view import shared_authentication_view
 from ..exceptions import ConfigurationError
 from ..immutable import thaw_json
 from ..plugins.selection import plan_selection
@@ -108,9 +109,10 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
         "effective": _doctor_redact(resolved.config, origins=resolved.origins),
         "origins": origins,
         "file_configuration": thaw_json(configuration_view(resolved)),
+        "shared_authentication": shared_authentication_view(resolved),
         "runtime_overrides": _doctor_redact(runtime_overrides),
         "authentication_selection": _authentication_selection(
-            resolved.config,
+            resolved,
             target
             if target and "://" in target
             else (f"https://[{site}]/" if site and ":" in site else f"https://{site}/")
@@ -118,6 +120,7 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
             else None,
         ),
         "config_version": 2,
+        "config_format": "auth-targets",
         "completeness": {
             "user_layers": True,
             "author_defaults": False,
@@ -125,9 +128,7 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
         },
     }
     if args.explain_url is not None:
-        decision = plan_selection(
-            resolved.config, args.explain_url, fallback_enabled=True
-        )
+        decision = plan_selection(resolved.config, args.explain_url, fallback_enabled=True)
         fallback_enabled = resolved.config.fallback.generic_html.enabled
         fallback_used = decision.plugin_id == "core.generic-html"
         payload["selection"] = {
@@ -240,7 +241,7 @@ def _profile_init(args: ConfigArguments, words: list[str], outcome: CommandOutco
     if created_main_config:
         _write_user_config(main, None, None)
     else:
-        resolve_application_config(main, require_config=True)
+        load_runtime_configuration(main, require_config=True)
     config_root = existing_directory(main.parent, "configuration root", required=True)
     destination = canonical_path(config_root / "profiles" / name / "app.yaml", "profile configuration path")
     if existing_regular_file(destination, "profile configuration file", required=False) is not None:

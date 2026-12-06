@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from support.configuration import runtime_configuration_mock
 
 import image_downloader.cli as cli
 import image_downloader.commands.dispatch as cli_dispatch
@@ -164,8 +165,8 @@ def test_output_options_are_ignored_for_non_saving_download_modes(monkeypatch, t
 
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     updates = parser.parse_args(
@@ -240,8 +241,8 @@ def test_image_format_options_support_original_and_force_is_download_only(monkey
 
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     args = parser.parse_args(
@@ -373,7 +374,7 @@ def test_inspection_cli_selects_request_data_and_aliases_download(monkeypatch, t
         config_calls.append(kwargs)
         return config, tmp_path.resolve(), tmp_path.resolve(), "test"
 
-    monkeypatch.setattr(cli_inspect, "_config_for", config_for)
+    monkeypatch.setattr(cli_inspect, "_resolved_config_for", runtime_configuration_mock(config_for))
     monkeypatch.setattr(cli_inspect, "RuntimeComposer", Composer)
 
     args = build_parser().parse_args(["inspect", "https://example.test/gallery", "--json"])
@@ -581,8 +582,8 @@ def test_download_handler_preserves_result_exit_codes(
     )
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     args = build_parser().parse_args(["download", "https://example.test/item"])
@@ -627,12 +628,12 @@ def test_download_json_keeps_stdout_machine_readable(monkeypatch, tmp_path: Path
 
     class Composer:
         def __init__(self, active_config: AppConfig, **_kwargs: object) -> None:
-            self.active_config = active_config
+            self.active_config = active_config.config
 
         def compose(self) -> Service:
             return Service(self.active_config)
 
-    monkeypatch.setattr(cli_download, "_config_for", configured)
+    monkeypatch.setattr(cli_download, "_resolved_config_for", runtime_configuration_mock(configured))
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     arguments = ["download", "https://example.test/item", "--json"]
     if list_updates:
@@ -683,8 +684,8 @@ def test_download_json_includes_structured_existing_file_conflict(monkeypatch, t
 
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
 
@@ -739,8 +740,8 @@ def test_download_json_makes_custom_output_failure_paths_relative(monkeypatch, t
 
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test"),
+        "_resolved_config_for",
+        runtime_configuration_mock(lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "test")),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
 

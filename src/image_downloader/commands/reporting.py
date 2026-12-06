@@ -14,6 +14,7 @@ from .._diagnostic import from_wire, to_wire
 from ..configuration.auth_origins import OriginMatcher
 from ..configuration.endpoint_origins import expand_origins, referenced_host_groups
 from ..configuration.models import AppConfig, PluginConnections, PluginSettings
+from ..configuration.runtime_configuration import RuntimeConfiguration
 from ..credentials.access import compile_auth_access, resolve_auth_access
 from ..plugins.lifecycle import PluginDiagnostic
 from ..plugins.runtime import PluginRuntime
@@ -143,11 +144,14 @@ def _doctor_redact(
     return safe
 
 
-def _authentication_selection(config: AppConfig, url: str | None) -> dict[str, object]:
+def _authentication_selection(config: AppConfig | RuntimeConfiguration, url: str | None) -> dict[str, object]:
     if url is None:
         return {}
     result: dict[str, object] = {}
-    for plugin_id, settings in config.plugin_settings.items():
+    runtime = config if isinstance(config, RuntimeConfiguration) else None
+    app = runtime.config if runtime is not None else config
+    assert isinstance(app, AppConfig)
+    for plugin_id, settings in app.plugin_settings.items():
         selected = resolve_auth_access(plugin_id, url, settings.auth_access, host_groups=settings.host_groups)
         declared = settings.auth_access.sites.get(selected.site_id)
         result[plugin_id] = {
@@ -161,6 +165,45 @@ def _authentication_selection(config: AppConfig, url: str | None) -> dict[str, o
             if declared is not None and "mode" in declared.model_fields_set
             else "defaults.session.persistence",
         }
+        if runtime is not None:
+            from dataclasses import replace
+
+            changes = set(runtime.auth_replacements) | set(runtime.auth_patches)
+            selected_runtime = (
+                runtime
+                if not changes or plugin_id in changes
+                else replace(runtime, auth_replacements={}, auth_patches={})
+            )
+            binding = selected_runtime.binding_for(plugin_id, url)
+            auth = runtime.plugin_documents.get(plugin_id, {}).get("auth", {})
+            raw = auth.get("bindings", {}).get(binding.name, {})
+            replacement = runtime.auth_replacements.get(plugin_id, {}).get(binding.name)
+            if replacement is not None:
+                raw = replacement
+            inheritance = "persistent (default)"
+            if "persistence" in auth.get("defaults", {}).get("session", {}):
+                inheritance = "auth.defaults.session.persistence"
+            if "persistence" in raw.get("session", {}):
+                inheritance = "binding"
+            if "persistence" in runtime.auth_patches.get(plugin_id, {}).get("session", {}):
+                inheritance = "runtime policy patch"
+            if not binding.bound:
+                inheritance = "unbound"
+            cast(dict[str, Any], result[plugin_id]).update(
+                binding=binding.name if binding.bound else None,
+                reason="matching input origin"
+                if binding.bound
+                else "unregistered input origin; all authentication permissions denied",
+                session_inheritance=inheritance,
+                credential_names=sorted(binding.site.secrets),
+                auth_use=binding.auth_use,
+                target=binding.target,
+                credential_set=binding.credential_set,
+                credential_access=binding.site.credential_access,
+                login=binding.site.login,
+                session={"persistence": "ephemeral" if binding.site.mode == "anonymous" else "persistent"},
+                session_id=binding.session_id(runtime.selected_profile, plugin_id),
+            )
     return result
 
 

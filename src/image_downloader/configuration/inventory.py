@@ -114,18 +114,19 @@ def inventory(main: Path, *, legacy: bool = False) -> tuple[tuple[Path, ...], tu
 
 
 def validate_tree(main: Path) -> dict[str, object]:
-    from .layers import resolve_application_config
+    from .runtime_loading import load_runtime_configuration
 
     files, profiles, hosts = inventory(main)
-    default = resolve_application_config(main, require_config=True)
+    default = load_runtime_configuration(main, require_config=True)
     cases = 0
     for profile in sorted(set(profiles) | {default.selected_profile}):
         for host in (None, *hosts):
-            resolve_application_config(main, profile=profile, site=host, require_config=True)
+            load_runtime_configuration(main, profile=profile, site=host, require_config=True)
             cases += 1
     return {
         "valid": True,
         "config_version": 2,
+        "config_format": "auth-targets",
         "files": [str(path) for path in files],
         "profiles": sorted(set(profiles) | {default.selected_profile}),
         "cases": cases,

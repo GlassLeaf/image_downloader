@@ -146,7 +146,7 @@
 | `UpdateState.apply_snapshot` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot --> | `apply_snapshot(self, plugin_id: 'str', source_url: 'str', snapshot: 'UpdateSnapshot') -> 'tuple[UpdateChange, ...]'` |
 | `UpdateState.apply_snapshot_async` <!-- api-contract: image_downloader.runtime.UpdateState.apply_snapshot_async --> | `async apply_snapshot_async(self, plugin_id: 'str', source_url: 'str', snapshot: 'UpdateSnapshot') -> 'tuple[UpdateChange, ...]'` |
 
-`_RuntimeDependencies`は独自の公開メソッド・プロパティを持たないdataclass DTOです。コンストラクターは`_RuntimeDependencies(outputs, logs, state, events, logger, notifications, cookie_store, credentials, cookie_baseline, gateway, image_processor, transform_executor, output_locks, persist_cookies_on_close=True)`です。
+`_RuntimeDependencies`は独自の公開メソッド・プロパティを持たないdataclass DTOです。コンストラクターは`_RuntimeDependencies(outputs, logs, state, events, logger, notifications, cookie_store, credentials, cookie_baseline, gateway, image_processor, transform_executor, output_locks, persist_cookies_on_close=True, runtime_configuration=None, auth_sessions=None)`です。
 
 <a id="plugin-security-api"></a>
 
@@ -408,3 +408,18 @@
 | `LoginApprovalRequest` | `LoginApprovalRequest(plugin_id: str, site_id: str, origins: tuple[str, ...], provides_credentials: bool, reason: str) -> None` |
 
 `PluginSettings.host_groups: Mapping[str, tuple[str, ...]]`はユーザー専用のグループ名からDNSホスト配列への不変マッピングです。`${host_groups.<name>}`で参照します。旧`allowed_hosts`引数・設定・変数参照は廃止しました。`SiteAuthAccess.origins`は文字列入力を配列へ正規化し、原文のテンプレートを保持します。実行時にユーザー一覧から展開し、同じサイト内の認証共有範囲へ束縛します。`AuthContext.endpoints`・`context.endpoints`には展開後のorigin／パターンが入り、複数・ワイルドカードの選択には`Endpoint.for_origin()`を使用します。API番号3を維持します。
+
+
+## auth-targets構成の公開入口
+
+| 型 | 所有するデータ |
+| --- | --- |
+| `RuntimeConfiguration` | config, main_config_path, config_root, source, selected_profile, layers, origins, bindings, plugin_documents, shared_auth, file_configuration, auth_replacements=<factory: empty mapping>, auth_patches=<factory: empty mapping>。不変の構成全体。 |
+
+```python
+load_runtime_configuration(path, profile=None, site=None, *, require_config=False, runtime_override=None, source=None) -> RuntimeConfiguration
+apply_runtime_overrides(configuration, override=None, *, auth_replacements=None, auth_patches=None) -> RuntimeConfiguration
+compose_runtime(configuration, *, output_root=None, plugin_verification_override=None, login_approver=None, infrastructure=None) -> DownloadService
+```
+
+既存AppConfig・Request型・RuntimeComposerのシグネチャは維持します。新入口と旧入口の使い分けは[設定ガイド](../how-to/plugin-configuration.md#python-apiとの違い)を参照してください。

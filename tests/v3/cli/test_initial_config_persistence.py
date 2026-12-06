@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from support.configuration import runtime_configuration_mock
 
 import image_downloader.cli as cli
 import image_downloader.commands.cookie as cli_cookie
@@ -29,7 +30,7 @@ def _config(tmp_path: Path) -> AppConfig:
 
 
 def _snapshot() -> dict[str, object]:
-    return {"config_version": 2, "site_plugins": {"order": []}}
+    return {"config_version": 2, "config_format": "auth-targets", "site_plugins": {"order": []}}
 
 
 def test_persist_initial_user_config_writes_sparse_v2_template(
@@ -121,8 +122,10 @@ def test_download_persists_before_main_operation_regardless_of_result(
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: user_config)
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults"),
+        "_resolved_config_for",
+        runtime_configuration_mock(
+            lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults")
+        ),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
 
@@ -157,8 +160,10 @@ def test_download_keeps_success_and_json_when_initial_config_write_fails(
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: user_config)
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults"),
+        "_resolved_config_for",
+        runtime_configuration_mock(
+            lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults")
+        ),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
     monkeypatch.setattr(
@@ -203,8 +208,10 @@ def test_download_exception_keeps_initial_user_configuration(tmp_path: Path, mon
     monkeypatch.setattr(cli_setup, "_user_config_path", lambda: user_config)
     monkeypatch.setattr(
         cli_download,
-        "_config_for",
-        lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults"),
+        "_resolved_config_for",
+        runtime_configuration_mock(
+            lambda *_args, **_kwargs: (config, tmp_path.resolve(), tmp_path.resolve(), "defaults")
+        ),
     )
     monkeypatch.setattr(cli_download, "RuntimeComposer", Composer)
 
@@ -224,13 +231,34 @@ def test_cookie_export_creates_initial_user_configuration(tmp_path: Path, monkey
     def export_file(*_args: object) -> None:
         assert user_config.exists()
 
-    monkeypatch.setattr(cli_cookie.CookieStore, "export_file", export_file)
+    monkeypatch.setattr(cli_cookie.BindingCookieStore, "export_file", export_file)
+    from dataclasses import replace
+
+    from support.configuration import runtime_configuration_fixture
+
+    from image_downloader import SiteAuthAccess
+    from image_downloader.configuration.runtime_configuration import RuntimeBinding
+
+    configured = replace(
+        runtime_configuration_fixture(_config(tmp_path), tmp_path),
+        source="defaults",
+        bindings={
+            "com.example.gallery": {
+                "main": RuntimeBinding("main", SiteAuthAccess(origins=("https://example.test",)), "allow")
+            }
+        },
+    )
+    monkeypatch.setattr(cli_cookie, "_resolved_config_for", lambda *a, **k: configured)
 
     args = build_parser().parse_args(
         [
             "cookie",
             "export",
             str(tmp_path / "cookies.export"),
+            "--plugin",
+            "com.example.gallery",
+            "--binding",
+            "main",
             "--data-root",
             str(data_root),
             "--plugin-root",

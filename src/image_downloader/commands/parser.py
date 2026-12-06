@@ -308,28 +308,50 @@ def _management_grammar(command: argparse.ArgumentParser, name: str) -> None:
 
 
 def _configuration_grammar(actions: Any) -> None:
-    groups = {
-        "routing": (("list", "add", "remove", "move", "clear"), ()),
-        "hosts": (("set", "unset"), ()),
-        "plugin": (("set", "unset"), ("origins", "enabled")),
-        "auth": (("show", "set", "remove"), ("binding",)),
-    }
-    for group, (verbs, members) in groups.items():
-        parent = actions.add_parser(group)
-        member_parsers = parent.add_subparsers(required=True) if members else None
-        for member in members or (None,):
-            target = member_parsers.add_parser(member) if member_parsers is not None else parent
-            operations = target.add_subparsers(required=True)
-            for verb in verbs:
-                leaf = operations.add_parser(verb)
-                words = (group, member, verb) if member is not None else (group, verb)
-                leaf.set_defaults(configuration_words=words)
-                if group != "routing" or verb not in {"list", "clear"}:
-                    leaf.add_argument("configuration_plugin_id", metavar="ID")
-                if group in {"hosts", "auth"}:
-                    leaf.add_argument("configuration_name", metavar="NAME")
-                if group == "plugin" and member == "enabled" and verb == "set":
-                    leaf.add_argument("configuration_value", choices=("true", "false"))
+    def leaf(parent, path, verbs, *, plugin=False, name=False, enabled=False):
+        operations = parent.add_subparsers(required=True)
+        for verb in verbs:
+            parser = operations.add_parser(verb)
+            parser.set_defaults(configuration_words=(*path, verb))
+            if plugin:
+                parser.add_argument("configuration_plugin_id", metavar="ID")
+            if name:
+                parser.add_argument("configuration_name", metavar="NAME")
+            if enabled and verb == "set":
+                parser.add_argument("configuration_value", choices=("true", "false"))
+
+    routing = actions.add_parser("routing").add_subparsers(required=True)
+    for verb in ("list", "add", "remove", "move", "clear"):
+        operation = routing.add_parser(verb)
+        operation.set_defaults(configuration_words=("routing", verb))
+        if verb not in {"list", "clear"}:
+            operation.add_argument("configuration_plugin_id", metavar="ID")
+    leaf(actions.add_parser("hosts"), ("hosts",), ("set", "unset"), plugin=True, name=True)
+    plugin = actions.add_parser("plugin").add_subparsers(required=True)
+    for member in ("origins", "enabled"):
+        leaf(plugin.add_parser(member), ("plugin", member), ("set", "unset"), plugin=True, enabled=member == "enabled")
+    leaf(
+        plugin.add_parser("credentials"),
+        ("plugin", "credentials"),
+        ("show", "set", "unset", "remove"),
+        plugin=True,
+        name=True,
+    )
+    apply = plugin.add_parser("apply")
+    apply.set_defaults(configuration_words=("plugin", "apply"))
+    apply.add_argument("configuration_plugin_id", metavar="ID")
+    auth = plugin.add_parser("auth").add_subparsers(required=True)
+    leaf(
+        auth.add_parser("binding"),
+        ("plugin", "auth", "binding"),
+        ("show", "set", "unset", "remove"),
+        plugin=True,
+        name=True,
+    )
+    shared = actions.add_parser("auth").add_subparsers(required=True)
+    leaf(shared.add_parser("target"), ("auth", "target"), ("show", "set", "unset", "remove"), name=True)
+    leaf(shared.add_parser("hosts"), ("auth", "hosts"), ("set", "unset"), name=True)
+    leaf(shared.add_parser("binding"), ("auth", "binding"), ("show", "set", "remove"), plugin=True, name=True)
 
 
 def _workflow_target_argument(operation: argparse.ArgumentParser, action: str) -> None:

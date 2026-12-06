@@ -12,10 +12,11 @@ from typing import Literal
 import yaml
 
 from .._diagnostic import classified, current_notices, notice
-from ..configuration.layers import ResolvedApplicationConfig, resolve_application_config
 from ..configuration.models import AppConfig
 from ..configuration.paths import default_user_config_path, resolve_paths
 from ..configuration.paths import plugin_root as configured_plugin_root
+from ..configuration.runtime_configuration import RuntimeConfiguration
+from ..configuration.runtime_loading import load_runtime_configuration
 from ..diagnostics import argument_error, configuration_error, configuration_source
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
@@ -109,7 +110,7 @@ def _persist_initial_user_config(source: str) -> None:
     try:
         if existing_regular_file(destination, "configuration file", required=False) is not None:
             return
-        snapshot = resolve_application_config(None, source="defaults").config
+        snapshot = load_runtime_configuration(None, source="defaults").config
         if snapshot.storage.data_root is None or snapshot.plugins.root is None:
             raise classified(
                 ConfigurationError("effective configuration has no absolute storage or plugin root"),
@@ -305,7 +306,7 @@ def _resolved_config_for(
     site: str | None,
     *,
     rewrite_user_layers: bool = False,
-) -> ResolvedApplicationConfig:
+) -> RuntimeConfiguration:
     """Choose the single user config location, then resolve without prompting or writing files."""
     source: Literal["defaults", "user", "explicit"]
     if args.config is not None:
@@ -349,18 +350,21 @@ def _resolved_config_for(
         )
     patch = dict(_bootstrap_override(args))
     patch.update(_app_override(args))
-    resolved = resolve_application_config(
+    resolved = load_runtime_configuration(
         raw_config_path,
         args.profile,
         site,
         require_config=raw_config_path is not None,
         runtime_override=patch or None,
         source=source,
-        rewrite_user_layers=rewrite_user_layers,
     )
     context = execution_context()
     if context.configure is not None:
         resolved = context.configure(resolved)
+        if not isinstance(resolved, RuntimeConfiguration):
+            raise ConfigurationError(
+                "configuration hook must retain RuntimeConfiguration and its authentication policy"
+            )
     _bind_configuration_diagnostics(resolved)
     paths = resolve_paths(resolved.config)
     if source == "user":
@@ -373,7 +377,7 @@ def _resolved_config_for(
     return resolved
 
 
-def _bind_configuration_diagnostics(resolved: ResolvedApplicationConfig) -> None:
+def _bind_configuration_diagnostics(resolved: RuntimeConfiguration) -> None:
     """Bind public source roles to this invocation's exact config, without retaining input bytes or paths."""
     collector = current_notices.get()
     if collector is None:

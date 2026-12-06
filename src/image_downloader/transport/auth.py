@@ -78,6 +78,7 @@ class OperationAuthSession:
             invoker.plugin_id, operation_url, user_access, host_groups=user_hosts
         )
         self.consent = consent or CommandAuthAccess()
+        self.auth_use = True
         self._phase: ContextVar[_AuthPhase | None] = ContextVar("auth_phase", default=None)
         self.policy = settings.authentication
         self._verify_on_start_pending = self.policy.verify_on_start
@@ -204,7 +205,11 @@ class OperationAuthSession:
 
     def allows_authenticated_origin(self, origin: str) -> bool:
         item = self.lookup(origin)
-        return item is not None and item.auth == "session" and self.access.matcher.matches(origin)
+        return self.auth_use and item is not None and item.auth == "session" and self.access.matcher.matches(origin)
+
+    @property
+    def send_cookie_origins(self) -> OriginMatcher:
+        return self.cookie_origins if self.auth_use else OriginMatcher.compile(())
 
     def allows_declared_origin(self, origin: str) -> bool:
         return self.lookup(origin) is not None and self.access.matcher.matches(origin)
@@ -227,7 +232,19 @@ class OperationAuthSession:
             raise self.scope_error("user_origin_denied")
         return True
 
+    def use_denied(self) -> AuthScopeError:
+        return classified(
+            AuthScopeError("authentication use is denied by the selected binding"),
+            "auth_binding_use_denied",
+            {},
+            plugin_id=self._invoker.plugin_id,
+            field="auth_use",
+            phase="authentication",
+        )
+
     def require_authenticated_origin(self, origin: str) -> bool:
+        if not self.auth_use:
+            raise self.use_denied()
         item = self.lookup(origin)
         if item is None or item.auth != "session":
             raise self.scope_error("author_origin_undeclared")
@@ -235,6 +252,10 @@ class OperationAuthSession:
 
     def resolve(self, spec: RequestSpec) -> ResolvedEndpoint | None:
         self.guard()
+        if not self.auth_use:
+            if spec.auth is AuthMode.REQUIRED:
+                raise self.use_denied()
+            return None
         if spec.auth is AuthMode.NONE:
             return None
         if self.flow is None:
@@ -423,6 +444,8 @@ class OperationAuthSession:
             _AUTH_HOOKS.reset(token)
 
     def apply(self, spec: RequestSpec) -> tuple[RequestSpec, AuthReceipt]:
+        if not self.auth_use:
+            raise self.use_denied()
         assert self.flow is not None
         if not self._ready:
             return spec, AuthReceipt(self.operation_id, self.generation)

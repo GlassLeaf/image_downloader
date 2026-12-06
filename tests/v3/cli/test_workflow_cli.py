@@ -9,8 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from support.configuration import runtime_configuration_mock
 
 from image_downloader import WorkflowCancelledError, WorkflowExecutionError
+from image_downloader.application.runtime_configuration import ConfiguredRuntimeComposer
 from image_downloader.cli import build_parser, main
 from image_downloader.commands import workflow as command
 from image_downloader.exceptions import ConfigurationError, StorageSafetyError, error_info_for
@@ -62,7 +64,7 @@ def test_dry_run_rejected_by_other_commands(arguments, capsys):
 
 @pytest.mark.parametrize("failure", [None, "check", "cleanup", "cancel"])
 def test_dry_run_cli_is_sinkless_and_emits_one_safe_document(tmp_path, monkeypatch, capsys, failure):
-    from image_downloader import AppConfig, PluginError, RuntimeComposer
+    from image_downloader import AppConfig, PluginError
 
     config = AppConfig.model_validate(
         {"storage": {"data_root": str(tmp_path / "data")}, "plugins": {"root": str(tmp_path / "plugins")}}
@@ -92,7 +94,7 @@ def test_dry_run_cli_is_sinkless_and_emits_one_safe_document(tmp_path, monkeypat
             raise PluginError("private cleanup failure")
 
     def composer(config, **kwargs):
-        real = RuntimeComposer(config, **kwargs)
+        real = ConfiguredRuntimeComposer(config, **kwargs)
         service = real._compose_for_workflow_plan()
         record = service.registry.records["core.generic-html"]
         plugin = SimpleNamespace(check_updates=check, auth_flow=lambda context: None, cleanup_after_use=cleanup)
@@ -102,7 +104,7 @@ def test_dry_run_cli_is_sinkless_and_emits_one_safe_document(tmp_path, monkeypat
         services.append(service)
         return SimpleNamespace(_compose_for_workflow_plan=lambda: service)
 
-    monkeypatch.setattr(command, "_config_for", configure)
+    monkeypatch.setattr(command, "_resolved_config_for", runtime_configuration_mock(configure))
     monkeypatch.setattr(command, "_persist_initial_user_config", forbidden)
     monkeypatch.setattr(command, "RuntimeComposer", composer)
     status = main(["workflow", URL, "--dry-run", "--workflow-retries", "99", "--workflow-retry-delay", "600", "--json"])
@@ -235,6 +237,7 @@ def test_workflow_json_is_single_safe_document_and_keeps_partial_results(tmp_pat
         json.dumps(
             {
                 "config_version": 2,
+                "config_format": "auth-targets",
                 "site_plugins": {"order": []},
                 "storage": {"data_root": str(tmp_path / "data")},
                 "plugins": {"root": str(tmp_path / "plugins")},
@@ -296,9 +299,9 @@ def test_workflow_json_is_single_safe_document_and_keeps_partial_results(tmp_pat
     assert payload["items"][0]["download"]["saved"]
     assert captured["download_scope"] == "updated"
     assert captured["workflow_progress_log"] is False
-    assert captured["config"].output.existing_file == "skip"
+    assert captured["config"].config.output.existing_file == "skip"
     assert captured["image_format"] == "PNG"
-    assert captured["config"].output.directory_format == "%CONTENT_TITLE%"
+    assert captured["config"].config.output.directory_format == "%CONTENT_TITLE%"
     assert captured["composer"]["output_root"] == tmp_path / "out"
     assert closed == [True]
 

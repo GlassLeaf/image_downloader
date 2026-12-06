@@ -10,13 +10,14 @@ from typing import cast
 from urllib.parse import urlparse
 
 from ..application.additional_files import additional_file_payload
-from ..application.composer import RuntimeComposer
 from ..application.requests import WorkflowPlanRequest, WorkflowRequest
+from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
 from ..application.workflow_finalizer import revise_after_close
 from ..application.workflow_reporting import stopped_status, workflow_outcome, workflow_status
 from ..application.workflow_selection import FIRST_RUN_NOTE, workflow_selection
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
+from ..configuration.runtime_configuration import apply_runtime_overrides
 from ..diagnostic_rendering import concrete, error_payload, print_error, print_errors
 from ..exceptions import (
     WorkflowCancelledError,
@@ -41,11 +42,11 @@ from .download_payload import download_errors
 from .outcome import CommandOutcome
 from .prepared import PreparedCommand, WorkflowArguments
 from .setup import (
-    _config_for,
     _fallback,
     _output_root,
     _persist_initial_user_config,
     _plugin_root,
+    _resolved_config_for,
 )
 
 
@@ -200,17 +201,20 @@ class WorkflowCommandHandler:
                 command.auth_replacements,
                 command.auth_patches,
             )
-        config, config_root, _, source = _config_for(
+        resolved = _resolved_config_for(
             args,
             urlparse(args.url).hostname,
             rewrite_user_layers=True,
         )
+        config, config_root, source = resolved.config, resolved.config_root, resolved.source
         _persist_initial_user_config(source)
         output_root = _output_root(args)
         root = output_root or resolve_paths(config)["downloads"]
         log_root = resolve_paths(config)["profile"]
         service = RuntimeComposer(
-            config,
+            apply_runtime_overrides(
+                resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
+            ),
             config_root=config_root,
             plugin_root=_plugin_root(args, config),
             output_root=output_root,
@@ -233,8 +237,6 @@ class WorkflowCommandHandler:
                         if args.workflow_progress_log is None
                         else args.workflow_progress_log == "enabled",
                         plugin_overrides=command.plugin_config,
-                        plugin_auth_access_replacements=command.auth_replacements,
-                        plugin_auth_access_patches=command.auth_patches,
                         fallback_override=_fallback(args),
                         plugin_id=args.plugin_id or args.force_plugin_id,
                         force_plugin=args.force_plugin_id is not None,
@@ -362,10 +364,11 @@ async def _plan_command(
     root = Path.cwd()
     try:
         root = _output_root(args) or root
-        config, config_root, _, _ = _config_for(args, urlparse(args.url).hostname, rewrite_user_layers=False)
+        resolved = _resolved_config_for(args, urlparse(args.url).hostname, rewrite_user_layers=False)
+        config, config_root = resolved.config, resolved.config_root
         root = _output_root(args) or resolve_paths(config)["downloads"]
         service = RuntimeComposer(
-            config,
+            apply_runtime_overrides(resolved, auth_replacements=auth_replacements, auth_patches=auth_patches),
             config_root=config_root,
             plugin_root=_plugin_root(args, config),
             output_root=_output_root(args),
@@ -383,8 +386,6 @@ async def _plan_command(
                     url=args.url,
                     download_scope=args.candidate_scope or "updated",
                     plugin_overrides=overrides,
-                    plugin_auth_access_replacements=auth_replacements,
-                    plugin_auth_access_patches=auth_patches,
                     fallback_override=_fallback(args),
                     plugin_id=args.plugin_id or args.force_plugin_id,
                     force_plugin=args.force_plugin_id is not None,

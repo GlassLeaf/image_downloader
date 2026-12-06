@@ -220,7 +220,9 @@ def test_path_length_advice_preserves_omission_metadata():
 def test_workflow_specific_message_survives_text_and_nested_json(tmp_path, capsys):
     config = tmp_path / "app.yaml"
     config.write_text(
-        "config_version: 2\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 0}\n", encoding="utf-8"
+        "config_version: 2\n"
+        "config_format: auth-targets\nsite_plugins:\n  order: []\nnetwork: {request_concurrency: 0}\n",
+        encoding="utf-8",
     )
     arguments = ["--config", str(config), "workflow", "https://example.test/feed", "--dry-run"]
     assert main(arguments) == 2

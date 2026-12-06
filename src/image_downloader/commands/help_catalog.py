@@ -145,20 +145,23 @@ COMMANDS = {
         (("ID", "Installed plugin identifier."),),
         variant="--yes",
     ),
-    "cookie": command("Export, import, or copy browser cookies for the selected profile.", f"cookie export {FILE}"),
+    "cookie": command(
+        "Export, import, or copy browser cookies for the selected profile.",
+        f"cookie export {FILE} --plugin {PLUGIN} --binding main",
+    ),
     "cookie export": command(
         "Export the selected profile's cookies to an encrypted file; prompts for a passphrase.",
-        f"cookie export {FILE}",
+        f"cookie export {FILE} --plugin {PLUGIN} --binding main",
         (("FILE", "Destination encrypted cookie file."),),
     ),
     "cookie import": command(
         "Import an encrypted cookie file into the selected profile; prompts for a passphrase.",
-        f"cookie import {FILE}",
+        f"cookie import {FILE} --plugin {PLUGIN} --binding main",
         (("FILE", "Encrypted cookie file to read."),),
     ),
     "cookie browser-import": command(
         "Copy cookies for a domain from a local browser into the selected profile.",
-        "cookie browser-import example.test",
+        f"cookie browser-import example.test --plugin {PLUGIN} --binding main",
         (("DOMAIN", "Cookie domain to import."),),
         variant='--chrome-user-data-dir "C:\\Browser Data"',
     ),
@@ -288,11 +291,12 @@ COMMANDS.update(
             f"config plugin enabled set {PLUGIN} true --scope common",
         ),
         "config auth": command(
-            "Manage authentication bindings without accessing secret values.",
+            "Manage shared authentication targets and variables; plugin permissions use config plugin auth.",
             f"config auth binding show {PLUGIN} personal",
         ),
         "config auth binding": command(
-            "Show, replace, or remove whole authentication bindings.", f"config auth binding show {PLUGIN} personal"
+            "Removed spelling; use config plugin auth binding show/set/unset/remove.",
+            f"config auth binding show {PLUGIN} personal",
         ),
     }
 )
@@ -334,7 +338,7 @@ for _verb in ("show", "set", "remove"):
     _values = " --origin https://example.test --credential-access deny --login deny" if _verb == "set" else ""
     _scope = "" if _verb == "show" else " --scope common"
     COMMANDS[f"config auth binding {_verb}"] = command(
-        f"{_verb.capitalize()} a whole authentication binding; credential values are never displayed.",
+        "Removed spelling; use config plugin auth binding show/set/unset/remove.",
         f"config auth binding {_verb} {PLUGIN} personal{_values}{_scope}",
         _CONFIG_PLUGIN_ARGUMENT + (("NAME", "Authentication binding name within this plugin."),),
         variant="--json" if _verb == "show" else "--dry-run",
@@ -353,4 +357,65 @@ for _action, _summary in (
         f"vault {_action}" + (' "C:\\Backups\\vault.enc"' if _has_file else ""),
         (("FILE", "Absolute backup file path."),) if _has_file else (),
         ("This operation covers the entire data root; --profile is not accepted.",),
+    )
+
+
+COMMANDS.update(
+    {
+        "config plugin credentials": command(
+            "Manage named credential references without reading secrets.",
+            f"config plugin credentials show {PLUGIN} personal",
+        ),
+        "config plugin apply": command(
+            "Replace supplied top-level plugin settings in one file.",
+            f'config plugin apply {PLUGIN} --file "C:\\Config\\plugin.yaml" --scope common',
+            variant="--dry-run",
+        ),
+        "config plugin auth": command(
+            "Manage plugin authentication permissions and targets.", f"config plugin auth binding show {PLUGIN} main"
+        ),
+        "config plugin auth binding": command(
+            "Manage complete plugin-local authentication bindings.", f"config plugin auth binding show {PLUGIN} main"
+        ),
+        "config auth target": command(
+            "Manage shared origin sets; targets do not grant permissions.", "config auth target show gallery"
+        ),
+        "config auth hosts": command(
+            "Manage shared authentication-only host variables.",
+            "config auth hosts set gallery --host example.test --scope common",
+            variant="--dry-run",
+        ),
+    }
+)
+for _family in ("credentials", "auth binding"):
+    for _verb in ("show", "set", "unset", "remove"):
+        _values = ""
+        if _verb == "set":
+            _values = (
+                " --credential password=GALLERY_PASSWORD"
+                if _family == "credentials"
+                else " --origin https://example.test --credential-access deny --login deny --auth-use deny"
+            )
+        _scope = "" if _verb == "show" else " --scope common"
+        COMMANDS[f"config plugin {_family} {_verb}"] = command(
+            f"{_verb.capitalize()} a whole plugin {_family}; unset reveals inherited settings.",
+            f"config plugin {_family} {_verb} {PLUGIN} personal{_values}{_scope}",
+            _CONFIG_PLUGIN_ARGUMENT + (("NAME", "Local binding or credential-set name."),),
+            variant="--json" if _verb == "show" else "--dry-run",
+        )
+for _verb in ("show", "set", "unset", "remove"):
+    COMMANDS[f"config auth target {_verb}"] = command(
+        f"{_verb.capitalize()} a shared authentication origin set; references must remain valid.",
+        f"config auth target {_verb} gallery"
+        + (" --origin https://example.test" if _verb == "set" else "")
+        + ("" if _verb == "show" else " --scope common"),
+        (("NAME", "Shared target name."),),
+        variant="--json" if _verb == "show" else "--dry-run",
+    )
+for _verb in ("set", "unset"):
+    COMMANDS[f"config auth hosts {_verb}"] = command(
+        f"{_verb.capitalize()} one shared authentication host variable.",
+        f"config auth hosts {_verb} gallery" + (" --host example.test" if _verb == "set" else "") + " --scope common",
+        (("NAME", "Authentication host-group name."),),
+        variant="--dry-run",
     )

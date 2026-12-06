@@ -5,9 +5,10 @@ from __future__ import annotations
 import sys
 from urllib.parse import urlparse
 
-from ..application.composer import RuntimeComposer
 from ..application.requests import DownloadRequest, UpdateCheckRequest
+from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
 from ..configuration.paths import resolve_paths
+from ..configuration.runtime_configuration import apply_runtime_overrides
 from ..diagnostic_rendering import print_errors
 from ..models import UpdateChangeKind
 from .constants import EXIT_FAILURE, EXIT_PARTIAL, EXIT_SUCCESS
@@ -17,11 +18,11 @@ from .inspect import inspect_command
 from .outcome import CommandOutcome
 from .prepared import DownloadArguments, PreparedCommand
 from .setup import (
-    _config_for,
     _fallback,
     _output_root,
     _persist_initial_user_config,
     _plugin_root,
+    _resolved_config_for,
 )
 
 
@@ -37,16 +38,19 @@ class DownloadCommandHandler:
         download_policy_overrides = command.download_policy
         plugin_id = args.plugin_id or args.force_plugin_id
         force_plugin = args.force_plugin_id is not None
-        config, config_root, _, source = _config_for(
+        resolved = _resolved_config_for(
             args,
             hostname,
             rewrite_user_layers=True,
         )
+        config, config_root, source = resolved.config, resolved.config_root, resolved.source
         _persist_initial_user_config(source)
         custom_output_root = None if args.refresh_update_snapshot else _output_root(args)
         output_root = custom_output_root or resolve_paths(config)["downloads"]
         service = RuntimeComposer(
-            config,
+            apply_runtime_overrides(
+                resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
+            ),
             config_root=config_root,
             plugin_root=_plugin_root(args, config),
             output_root=custom_output_root,
@@ -61,8 +65,6 @@ class DownloadCommandHandler:
                         UpdateCheckRequest(
                             url=args.url,
                             plugin_overrides=overrides,
-                            plugin_auth_access_replacements=command.auth_replacements,
-                            plugin_auth_access_patches=command.auth_patches,
                             fallback_override=_fallback(args),
                             plugin_id=plugin_id,
                             force_plugin=force_plugin,
@@ -88,8 +90,6 @@ class DownloadCommandHandler:
                         DownloadRequest(
                             url=args.url,
                             plugin_overrides=overrides,
-                            plugin_auth_access_replacements=command.auth_replacements,
-                            plugin_auth_access_patches=command.auth_patches,
                             fallback_override=_fallback(args),
                             plugin_id=plugin_id,
                             force_plugin=force_plugin,

@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from support.configuration import cookie_configuration_fixture
 from support.vault import cookie_store
 
 from image_downloader import AppConfig, AuthenticationError
@@ -191,10 +192,22 @@ def test_windows_scoped_cli_keeps_dependency_on_calling_thread(source, tmp_path,
     monkeypatch.setitem(sys.modules, "browser_cookie3", SimpleNamespace(chrome=lambda **kwargs: CookieJar()))
     monkeypatch.setattr(builtins, "__import__", guarded_import)
     config = AppConfig(storage={"data_root": str(tmp_path / "data")})
-    monkeypatch.setattr(command, "_config_for", lambda *args, **kwargs: (config, tmp_path, tmp_path, "test"))
+    monkeypatch.setattr(
+        command, "_resolved_config_for", lambda *args, **kwargs: cookie_configuration_fixture(config, tmp_path)
+    )
     monkeypatch.setattr(command, "_persist_initial_user_config", lambda *args: None)
     args = build_parser().parse_args(
-        ["cookie", "browser-import", "example.test", "--chrome-user-data-dir", str(source)]
+        [
+            "cookie",
+            "browser-import",
+            "example.test",
+            "--plugin",
+            "com.example.gallery",
+            "--binding",
+            "main",
+            "--chrome-user-data-dir",
+            str(source),
+        ]
     )
     asyncio.run(
         command.CookieCommandHandler().handle(validate_arguments(args), CommandOutcome("cookie", json_output=False))
@@ -206,18 +219,30 @@ def test_cli_forwards_explicit_source(source, tmp_path, monkeypatch):
     seen = []
 
     class Store:
-        def __init__(self, filesystem, *, store):
+        def __init__(self, *args, **kwargs):
             pass
 
         def import_browser(self, domain, **kwargs):
             seen.append((domain, kwargs))
 
     config = AppConfig(storage={"data_root": str(tmp_path / "data")})
-    monkeypatch.setattr(command, "CookieStore", Store)
-    monkeypatch.setattr(command, "_config_for", lambda *args, **kwargs: (config, tmp_path, tmp_path, "test"))
+    monkeypatch.setattr(command, "BindingCookieStore", Store)
+    monkeypatch.setattr(
+        command, "_resolved_config_for", lambda *args, **kwargs: cookie_configuration_fixture(config, tmp_path)
+    )
     monkeypatch.setattr(command, "_persist_initial_user_config", lambda *args: None)
     args = build_parser().parse_args(
-        ["cookie", "browser-import", "example.test", "--chrome-user-data-dir", str(source)]
+        [
+            "cookie",
+            "browser-import",
+            "example.test",
+            "--plugin",
+            "com.example.gallery",
+            "--binding",
+            "main",
+            "--chrome-user-data-dir",
+            str(source),
+        ]
     )
     prepared = validate_arguments(args)
     asyncio.run(command.CookieCommandHandler().handle(prepared, CommandOutcome("cookie", json_output=False)))

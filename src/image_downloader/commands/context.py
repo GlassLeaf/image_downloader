@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ..application.infrastructure import RuntimeInfrastructure
-    from ..configuration.layers import ResolvedApplicationConfig
+    from ..configuration.runtime_configuration import RuntimeConfiguration
     from .outcome import CommandOutcome
 
 
@@ -21,7 +21,7 @@ class CommandExecutionContext:
     data_root: Path | None = None
     plugin_root: Path | None = None
     infrastructure: RuntimeInfrastructure | None = None
-    configure: Callable[[ResolvedApplicationConfig], ResolvedApplicationConfig] | None = None
+    configure: Callable[[RuntimeConfiguration], RuntimeConfiguration] | None = None
     execution_scope: Callable[[], AbstractContextManager[Any]] = nullcontext
     outcome: Callable[[CommandOutcome], None] | None = None
     error: Callable[[BaseException], None] | None = None

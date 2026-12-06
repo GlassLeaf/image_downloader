@@ -10,8 +10,8 @@ import pytest
 import yaml
 from support.plugins import make_plugin, trust_fixture
 
+from image_downloader.config import load_runtime_configuration as resolve_application_config
 from image_downloader.configuration.inventory import validate_tree
-from image_downloader.configuration.layers import resolve_application_config
 from image_downloader.exceptions import ConfigurationError
 from image_downloader.plugins.management import trust_plugin
 from image_downloader.plugins.plugin_invoker import PluginInvoker
@@ -30,11 +30,11 @@ def test_normal_guide_complete_examples_parse_and_validate(repository_root, tmp_
     guide = (repository_root / "docs/v3/how-to/plugin-configuration.md").read_text(encoding="utf-8")
     groups = set()
     for name, source in re.findall(
-        r"```yaml\n# ((?:minimal|authenticated|separate-hosts)/[^\n]+)\n(.*?)```", guide, re.S
+        r"```yaml\n# ((?:minimal|direct|shared|separate|accounts)/[^\n]+)\n(.*?)```", guide, re.S
     ):
         groups.add(name.split("/")[0])
         write(tmp_path / name, yaml.safe_load(source))
-    assert groups == {"minimal", "authenticated", "separate-hosts"}
+    assert groups == {"minimal", "direct", "shared", "separate", "accounts"}
     for group in groups:
         assert validate_tree(tmp_path / group / "app.yaml")["valid"]
         config = resolve_application_config(tmp_path / group / "app.yaml").config
@@ -89,34 +89,33 @@ def test_manual_file_migration_and_rollback_preserve_signed_package_and_catalog(
     old_bytes = {path.relative_to(old): path.read_bytes() for path in old.rglob("*.yaml")}
     new = tmp_path / "new"
     shutil.copytree(old, new)
-    with pytest.raises(ConfigurationError, match="manual migration"):
+    with pytest.raises(ConfigurationError, match="config_format"):
         resolve_application_config(new / "app.yaml")
     # Explicit manual replacements: no migration command, script, or product converter.
+    write(new / "app.yaml", {"config_version": 2, "config_format": "auth-targets", "site_plugins": {"order": [PLUGIN]}})
     write(
         new / "plugin-settings" / (PLUGIN + ".yaml"),
         {
             "selection": {
                 "host_groups": {"input": ["example.test"]},
                 "origins": ["https://${selection.host_groups.input}"],
-            }
+            },
+            "connections": {"host_groups": {"input": ["example.test"]}},
+            "auth": {
+                "bindings": {
+                    "personal": {
+                        "target": "sample",
+                        "access": {"credential_access": "deny", "login": "deny", "auth_use": "allow"},
+                    }
+                }
+            },
         },
     )
     write(
         new / "auth.yaml",
         {
-            "plugins": {
-                PLUGIN: {
-                    "auth_host_groups": {"account": ["example.test"]},
-                    "bindings": {
-                        "personal": {
-                            "origins": ["https://${auth_host_groups.account}"],
-                            "credential_access": "deny",
-                            "login": "deny",
-                        }
-                    },
-                    "connections": {"host_groups": {"input": ["example.test"]}},
-                }
-            }
+            "auth_host_groups": {"account": ["example.test"]},
+            "targets": {"sample": {"origins": ["https://${auth_host_groups.account}"]}},
         },
     )
     assert validate_tree(new / "app.yaml")["valid"]
