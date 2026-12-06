@@ -106,7 +106,7 @@ def _config_explain(args: ConfigArguments, outcome: CommandOutcome) -> int:
         "selected_profile": resolved.selected_profile,
         "target_host": site,
         "layers": layers,
-        "effective": _doctor_redact(resolved.config, origins=resolved.origins),
+        "effective": _doctor_redact(resolved, origins=resolved.origins),
         "origins": origins,
         "file_configuration": thaw_json(configuration_view(resolved)),
         "shared_authentication": shared_authentication_view(resolved),

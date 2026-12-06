@@ -2,7 +2,9 @@
 
 # Cookieと認証の流れ
 
-既存Cookieの読込み、ブラウザからのインポート、認証、通信中の更新、終了時の保存を、実装上の処理位置①〜⑨で説明する。対象はAPI 3の標準的な `RuntimeComposer` / `DownloadService` の経路である。
+既存Cookieの読込み、ブラウザからのインポート、認証、通信中の更新、終了時の保存を、実装上の処理位置①〜⑨で説明する。以下の①〜⑨はAPI 3の旧Python APIである `RuntimeComposer(AppConfig)` / `DownloadService` の経路を説明する。新形式の `compose_runtime(RuntimeConfiguration)` はbinding別の保存領域と三権限を使う。
+
+新形式の`auth_use`拒否時は、コアのCookie送信・認証付与を禁止し、`get_cookies()`は空になる。受信Set-Cookieと`response.set_cookies()`は参照可能で、保存方針とは独立している。`ask`の確認はauth_useがcontext提供前、credential_accessが初回認証フック前、loginがlogin・refresh前となる。[新形式の権限とCookie参照の境界](../how-to/plugin-configuration.md#askの承認)を参照する。
 
 [HTML版](authentication-and-cookie-flow.html)でも同じ内容を読める。図はSVGとPNGで個別に参照できる。設定値・型・例外の正本は[設定リファレンス](../reference/configuration.md#config-plugin-connections)と[フックリファレンス](../reference/plugin-hooks.md#plugin-authentication)、呼出し順の正本は[実行ライフサイクル](execution-lifecycle.md)である。
 

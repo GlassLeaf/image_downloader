@@ -169,3 +169,9 @@ OS I/O停止によって記録処理も無期限に待つ可能性があり、�
 ログ出力先・イベント受信処理・ログ収集の後始末の失敗は、安全な診断警告として抑制する場合があります。ダウンロードの主結果・例外・終了コードは変更しません。
 
 基底クラスの`LogSink.write()`は`NotImplementedError`を送出します。独自の出力先では、両方の非同期メソッドを実装し、並行する書込みに対応してください。`ChapterFileSink`は、`path`も`filesystem`と`relative_path`の組合せも指定しない構築を`ValueError`で拒否します。出力先を直接操作すると、ファイルシステムやストリームの例外が発生する場合があります。失敗の分離は、`DownloadLogger`が管理下の出力先へ配送・終了する際に適用します。その場合は安全な診断警告を記録し、すでに確定した主結果を維持します。
+
+## 権限の承認結果
+
+新形式のaskを評価した場合、debugログへ`event=auth_permission_decided module=auth`を記録します。actionは`credential_access_approved`・`credential_access_denied`・`auth_use_approved`・`auth_use_denied`・`login_approved`・`login_denied`です。秘密値、Cookie値、保管庫参照名は出力しません。同じ承認キーの再利用では記録を重複させません。
+
+静的なconfig explain・doctorの`approval_state`は、askを`not_evaluated`、明示allow・denyを`not_required`として表示します。静的検証は承認成功を意味しません。

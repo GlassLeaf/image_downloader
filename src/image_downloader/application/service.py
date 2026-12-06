@@ -136,7 +136,8 @@ class DownloadService:
             )
         async with self._operation_lock:
             self._ensure_open()
-            return await self._inspection.execute(request)
+            with self._operations.permission_scope():
+                return await self._inspection.execute(request)
 
     async def check_updates(self, request: UpdateCheckRequest) -> UpdateResult:
         if not isinstance(request, UpdateCheckRequest):
@@ -163,7 +164,8 @@ class DownloadService:
             )
         async with self._operation_lock:
             self._ensure_open()
-            return await self._plans.execute(request)
+            with self._operations.permission_scope():
+                return await self._plans.execute(request)
 
     async def workflow(self, request: WorkflowRequest) -> WorkflowResult:
         if not isinstance(request, WorkflowRequest):
@@ -190,7 +192,8 @@ class DownloadService:
             )
         async with self._operation_lock:
             self._ensure_open()
-            return await self._plans.targets(request, selector, status)
+            with self._operations.permission_scope():
+                return await self._plans.targets(request, selector, status)
 
     def _ensure_open(self) -> None:
         if self._closed:

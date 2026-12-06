@@ -18,7 +18,11 @@ GROUPS = (
 
 # name: (purpose group, meaning, behavior when omitted).
 OPTION_HELP = {
-    "auth-use": ("Authentication", "Allow or deny core-managed Cookie and token use.", "required for binding set"),
+    "auth-use": (
+        "Authentication",
+        "Allow, ask, or deny core-managed Cookie and token use.",
+        "required for binding set",
+    ),
     "target": ("Authentication", "Use one shared authentication target.", "specify target or origins"),
     "credentials": ("Authentication", "Select a named credential-reference set.", "no credentials"),
     "binding": ("Authentication", "Select a local persistent binding for Cookie operations.", "required"),
@@ -53,7 +57,7 @@ OPTION_HELP = {
     ),
     "credential-access": (
         "Authentication",
-        "Explicitly allow or deny access to bound credentials.",
+        "Explicitly allow, ask, or deny access to bound credentials.",
         "required for binding set",
     ),
     "login": ("Authentication", "Explicitly allow, ask, or deny login for this binding.", "required for binding set"),
@@ -87,7 +91,7 @@ OPTION_HELP = {
     "auth-policy-patch": (
         "Authentication",
         (
-            "Patch the selected binding's credential_access, login or session.persistence using "
+            "Patch the selected binding's credential_access, login, auth_use or session.persistence using "
             "ID=<JSON-object>; omitted fields keep their effective values."
         ),
         "",

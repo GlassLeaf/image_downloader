@@ -63,7 +63,7 @@ Authentication:
     plugin_id and bindings. Files precede inline replacements. May be
     repeated. Omitted: no additional values.
   --auth-policy-patch ID=JSON
-    Patch the selected binding's credential_access, login or
+    Patch the selected binding's credential_access, login, auth_use or
     session.persistence using ID=<JSON-object>; omitted fields keep their
     effective values. May be repeated. Omitted: no additional values.
   --auth-policy-patch-file PATH
@@ -103,9 +103,9 @@ Requirements and conflicts:
   credential_access, login and auth_use. Credentials select a named set;
   omitted session persistence inherits the default. A null binding deletes
   only that binding.
-  Policy patches accept only credential_access, login and session.persistence.
-  Ephemeral sessions may still authenticate when permitted; login deny does
-  not disable existing cookies.
+  Policy patches accept only credential_access, login, auth_use and
+  session.persistence. Ephemeral sessions may still authenticate when
+  permitted; login deny does not disable existing cookies.
   This mode cannot be combined with --inspect-only.
 
 Accepted without effect:

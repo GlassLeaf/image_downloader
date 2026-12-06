@@ -140,7 +140,7 @@ def _doctor(command: PreparedCommand, outcome: CommandOutcome) -> int:
                 "target_has_url_path": selection_url is not None,
                 "authentication_selection": _authentication_selection(resolved, selection_url),
                 "completeness": {"user_layers": True, "author_defaults": healthy},
-                "effective": _doctor_redact(config, origins=resolved.origins, connections=connections),
+                "effective": _doctor_redact(resolved, origins=resolved.origins, connections=connections),
                 "file_configuration": file_view,
                 "shared_authentication": shared_authentication_view(resolved),
                 "warnings": _unused_host_group_warnings(config, connections),

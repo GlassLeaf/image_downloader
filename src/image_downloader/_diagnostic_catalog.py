@@ -122,6 +122,10 @@ CONFIGURATION_KEYS = frozenset(
 
 DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "auth_binding_use_denied": ("authentication use is denied by the selected binding", (), None),
+    "permission_approval_required": (
+        "authentication permission requires approval; configure allow or deny for unattended use", (), None
+    ),
+    "permission_approver_contract": ("permission approver must return bool", (), None),
     "auth_cookie_import_scope": ("cookie import includes records outside the selected binding", (), None),
     "auth_targets_manual_plugin": (
         "legacy plugin configuration requires manual migration; see docs/v3/how-to/plugin-configuration-migration.md",
@@ -1506,6 +1510,9 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "error_image_worker_error": ("image worker process failed", (), None),
     "error_interprocess_lock_error": ("inter-process lock operation failed", (), None),
     "error_login_approval_required": ("login requires approval; configure auth_access for unattended use", (), None),
+    "error_permission_approval_required": (
+        "authentication permission requires approval; configure allow or deny for unattended use", (), None
+    ),
     "error_login_denied": ("login or credential renewal is denied for this site", (), None),
     "error_output_allocation_error": ("could not allocate a unique output filename", (), None),
     "error_plugin_error": ("plugin operation failed", (), None),
@@ -1989,6 +1996,7 @@ PUBLIC_ERROR_CODES = frozenset(
         "image_worker_error",
         "interprocess_lock_error",
         "login_approval_required",
+        "permission_approval_required",
         "login_denied",
         "output_allocation_error",
         "plugin_error",
@@ -2050,6 +2058,7 @@ PUBLIC_EXCEPTION_NAMES = frozenset(
         "ImageWorkerError",
         "InterProcessLockError",
         "LoginApprovalRequiredError",
+        "PermissionApprovalRequiredError",
         "LoginDeniedError",
         "OutputAllocationError",
         "PluginError",

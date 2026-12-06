@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from uuid import uuid4
@@ -79,6 +79,7 @@ class OperationAuthSession:
         )
         self.consent = consent or CommandAuthAccess()
         self.auth_use = True
+        self._prepare_credentials: Callable[[], Awaitable[None]] | None = None
         self._phase: ContextVar[_AuthPhase | None] = ContextVar("auth_phase", default=None)
         self.policy = settings.authentication
         self._verify_on_start_pending = self.policy.verify_on_start
@@ -367,6 +368,8 @@ class OperationAuthSession:
         assert self.flow is not None and self.context is not None
         if action != "initialize" and not await self.consent.approve(self.access, f"authentication {action} required"):
             raise LoginDeniedError(LoginDeniedError.reason)
+        if self._prepare_credentials is not None:
+            await self._prepare_credentials()
         hook = {
             "initialize": self._invoker.initialize_auth,
             "login": self._invoker.login_auth,
@@ -399,6 +402,8 @@ class OperationAuthSession:
 
     async def _verify(self) -> bool:
         assert self.flow is not None and self.context is not None
+        if self._prepare_credentials is not None:
+            await self._prepare_credentials()
         capability = _AuthPhase("verify")
         phase = self._phase.set(capability)
         try:
@@ -520,6 +525,7 @@ class OperationAuthSession:
                 self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
         self.flow = self.context = None
+        self._prepare_credentials = None
         self._public_data = {}
         self._failure = None
         self._task = None

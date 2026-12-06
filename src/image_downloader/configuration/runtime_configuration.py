@@ -19,7 +19,7 @@ from .documents import document_error, validate_document
 from .file_origins import compile_selections, runtime_endpoints
 from .models import AppConfig, PluginAuthAccess, SiteAuthAccess, _valid_plugin_id
 from .resolution import ConfigurationLayer, ResolvedApplicationConfig
-from .runtime_documents import RuntimeAccessPatch, RuntimeBindingDocument
+from .runtime_documents import AuthPermissions, RuntimeAccessPatch, RuntimeBindingDocument
 from .runtime_origins import locate_error, resolve_auth_origins
 
 
@@ -31,6 +31,15 @@ class RuntimeBinding:
     target: str | None = None
     credential_set: str | None = None
     bound: bool = True
+    configured_permissions: AuthPermissions | None = field(default=None, kw_only=True)
+
+    @property
+    def permissions(self) -> AuthPermissions:
+        return self.configured_permissions or AuthPermissions(
+            credential_access=self.site.credential_access or ("allow" if self.site.provides_credentials else "deny"),
+            login=self.site.login_policy,
+            auth_use=self.auth_use,
+        )
 
     def access(self, plugin_id: str) -> ResolvedAuthAccess:
         return ResolvedAuthAccess(plugin_id, self.name, self.site)
@@ -112,15 +121,22 @@ class RuntimeConfiguration:
         if patch is not None:
             checked = RuntimeAccessPatch.model_validate(thaw_json(patch))
             site = selected.site.model_dump(warnings=False)
+            permissions = selected.permissions.model_dump()
             for key in ("credential_access", "login"):
                 if key in checked.model_fields_set:
-                    site[key] = getattr(checked, key)
+                    permissions[key] = getattr(checked, key)
+            if checked.auth_use is not None:
+                permissions["auth_use"] = checked.auth_use
+            configured = AuthPermissions.model_validate(permissions)
+            site["credential_access"] = "allow" if configured.credential_access == "allow" else "deny"
+            site["login"] = configured.login
             if checked.session is not None and "persistence" in checked.session.model_fields_set:
                 site["mode"] = "anonymous" if checked.session.persistence == "ephemeral" else "standard"
             selected = replace(
                 selected,
                 site=SiteAuthAccess.model_validate(site),
-                auth_use=checked.auth_use if checked.auth_use is not None else selected.auth_use,
+                auth_use="allow" if configured.auth_use == "allow" else "deny",
+                configured_permissions=configured,
             )
         return selected
 
@@ -153,14 +169,21 @@ def compile_bindings(
         site = SiteAuthAccess(
             origins=origins,
             secrets=sets[checked.credentials] if checked.credentials is not None else {},
-            credential_access=checked.access.credential_access,
+            credential_access="allow" if checked.access.credential_access == "allow" else "deny",
             login=checked.access.login,
             mode="anonymous" if persistence == "ephemeral" else "standard",
         )
         matcher = OriginMatcher.compile(origins)
         if any(matcher.overlaps(OriginMatcher.compile(previous.site.origins)) for previous in result.values()):
             raise document_error(f"auth.bindings.{name}.origins", "authentication binding ranges must not overlap")
-        result[name] = RuntimeBinding(name, site, checked.access.auth_use, checked.target, checked.credentials)
+        result[name] = RuntimeBinding(
+            name,
+            site,
+            "allow" if checked.access.auth_use == "allow" else "deny",
+            checked.target,
+            checked.credentials,
+            configured_permissions=checked.access,
+        )
     return MappingProxyType(result)
 
 
@@ -232,9 +255,11 @@ def build_runtime_configuration(
                 "credential_set": item.credential_set,
                 "credential_names": sorted(item.site.secrets),
                 "origins": list(item.site.origins),
-                "credential_access": item.site.credential_access,
-                "login": item.site.login,
-                "auth_use": item.auth_use,
+                **item.permissions.model_dump(),
+                "approval_state": {
+                    key: "not_evaluated" if value == "ask" else "not_required"
+                    for key, value in item.permissions.model_dump().items()
+                },
                 "persistence": "ephemeral" if item.site.mode == "anonymous" else "persistent",
                 "session_id": item.session_id(resolved.selected_profile, plugin_id),
             }

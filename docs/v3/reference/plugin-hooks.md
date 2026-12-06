@@ -317,6 +317,8 @@ def image_save_options(self, artifact: ImageArtifact, context: TransformContext)
 
 ### Cookieの同期取得
 
+新形式では、`auth_use: deny`またはask拒否時に`get_cookies()`は空辞書を返す。これはjarへの参照制御であり、受信応答の`set_cookies()`・`set_cookie_headers`・`headers`からSet-Cookieを読む経路は維持する。Cookieの自動送信・AuthFlowによる認証付与もauth_useで制御する。[権限とCookieの境界](../how-to/plugin-configuration.md#cookie参照の境界)を参照する。
+
 `PluginExecutionContext.get_cookies(*, domain: str | None = None, path: str | None = None)` は、
 指定なしでは `{domain: {path: {name: value}}}`、domainのみでは `{path: {name: value}}`、
 pathのみでは `{domain: {name: value}}`、両方では `{name: value}` を返す。overloadで各返却型を定義する。
@@ -329,7 +331,7 @@ pathのみでは `{domain: {name: value}}`、両方では `{name: value}` を返
 リダイレクト途中、再試行、認証更新、他の並行通信による更新も含み、直前の自分の要求専用の履歴ではない。
 `TransformContext` と `PluginFormatContext` にはこの取得機能を追加しない。
 
-Cookieの保存・後続要求への付与は共有HTTPクライアントが自動的に行う。認証用の `AuthContext.requests` も同じjarを使うため、ログインPOSTの応答オブジェクトを保持しなくても、受信したCookieは後続の通常要求に反映される。`get_cookies()` / `set_cookies()` の呼出しや手動コピーは更新のために不要で、応答がHTTP成功でもログイン成功を保証するものではない。`AuthLease()` はコアの認証世代・期限のための戻り値で、Cookie保存を行わない。[CSRFサンプルの説明](../how-to/authentication-migration.md#cookie-session-refresh)を参照する。
+Cookieの受信とjarの更新はHTTPクライアントが行う。認証用の `AuthContext.requests` も同じ選択セッションのjarを使う。後続要求への送信にはauth_useとorigin範囲の許可が必要で、永続保存はsession.persistenceに従う。`get_cookies()` / `set_cookies()` の呼出しや手動コピーは更新のために不要で、応答がHTTP成功でもログイン成功を保証するものではない。`AuthLease()` はコアの認証世代・期限のための戻り値で、Cookie保存を行わない。[CSRFサンプルの説明](../how-to/authentication-migration.md#cookie-session-refresh)を参照する。
 
 手動で構築する `PluginExecutionContext` は位置引数のsecretsを削除し、任意のkeyword-only引数
 `cookie_provider: CookieProvider | None = None` を追加する。

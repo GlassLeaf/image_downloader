@@ -342,6 +342,19 @@ preview = state.prune_history(dry_run=True)
 | `CredentialAccessDeniedError` | `credential_access_denied` | credential delivery is denied for this site |
 | `LoginDeniedError` | `login_denied` | login or credential renewal is denied for this site |
 | `LoginApprovalRequiredError` | `login_approval_required` | login requires approval; configure auth_access for unattended use |
+| `PermissionApprovalRequiredError` | `permission_approval_required` | authentication permission requires approval; configure allow or deny for unattended use |
 
 `SelectionDecision`と`plan_selection(config, url, ...)`は設定だけで選択結果を返します。`PluginRuntime.acquire_site`と`acquire_processor`は非同期で取得し、失敗時に生成済みインスタンスをcleanupします。成功時のcleanupと`release(record)`は呼出側の責任です。通常のDownloadService操作APIは所有権を管理します。
 `install_plugin`・`trust_plugin`は`TrustOptions(expected_key_id, allow_key_change, allow_downgrade, restore_trust)`で承認を明示します。実行モードの引数は受け取りません。未承認installは`UnapprovedInstall`を返します。旧署名用`canonical_jcs`と新形式用`canonical_rfc8785`を混用しないでください。
+
+## 新形式の権限別承認
+
+`PermissionApprovalRequest`と`PermissionApprover`は、新形式の`credential_access`・`auth_use`向けです。requestは`permission`、`profile`、`plugin_id`、`binding`、`origins`、`credential_names`を持ち、秘密値や保管庫参照名を含みません。非同期callbackは厳密なboolを返し、例外・キャンセル・不正な戻り値は承認として保存しません。
+
+`image_downloader.application.infrastructure.RuntimeInfrastructure.permission_approver()`を上書きしてcallbackを返し、既存の`compose_runtime(..., infrastructure=...)`へ渡せます。既定は標準CLIの確認です。既存`login_approver`・`LoginApprovalRequest`はlogin専用で、新権限への承認には使いません。既存の公開関数・モデルの引数は維持します。
+
+新形式の設定値と承認結果は`RuntimeConfiguration`全体で扱います。`.config`だけの`AppConfig`は三値ポリシー全体を表現できません。新形式を実行するときは`compose_runtime(configuration)`を利用してください。旧Python APIの`RuntimeComposer(AppConfig)`と直接構築時の動作は従来どおりです。
+
+通常実行の承認はサービス所有のメモリ上にあり、CLIでは一コマンド、継続利用するPythonサービスではその寿命に従います。inspect・workflow計画は分離した承認を使い、本実行へ持ち越しません。設定変更や別の権限・bindingへの承認流用も行いません。
+
+`PermissionApprovalRequiredError`は新権限を標準CLIで対話確認できない場合のエラーです。静的診断は承認を実行せず、設定されたaskと未評価状態を表示します。実行時の承認・拒否はdebugログの`auth_permission_decided`へ権限名と結果だけを記録し、秘密値を出しません。

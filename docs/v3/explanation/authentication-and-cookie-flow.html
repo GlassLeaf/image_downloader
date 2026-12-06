@@ -68,12 +68,13 @@ footer { border-top:1px solid var(--line); margin-top:45px; padding-top:20px; co
       <header class="hero">
         <div class="eyebrow">IMAGE DOWNLOADER · API 3</div>
         <h1>Cookieと認証の流れ</h1>
+<p>新形式ではauth_use拒否時にコアのCookie送信・認証付与・jar参照を禁止し、get_cookies()は空になる。受信Set-Cookieとresponse.set_cookies()は参照可能である。askはauth_useがcontext提供前、credential_accessが初回認証フック前、loginがlogin・refresh前に確認する。<a href="../how-to/plugin-configuration.md#askの承認">新形式の権限とCookie参照の境界</a>を参照する。</p>
         <p class="subtitle">読込み・ブラウザインポート・認証・通信・保存の関係を、図とAPI対応表で確認する。</p>
         <div class="formats"><a href="authentication-and-cookie-flow.md">Markdown版</a><a href="assets/authentication-cookie-lifecycle.svg">図1 SVG</a><a href="assets/authentication-request-sequence.svg">図2 SVG</a><a href="assets/authentication-inspection-isolation.svg">図3 SVG</a></div>
       </header>
       <article><p><a href="../how-to/auth-access-and-ephemeral-sessions.md">サイト別の認証許可と匿名セッション</a></p><p><a id="authentication-and-cookie-flow"></a></p>
 
-<p>既存Cookieの読込み、ブラウザからのインポート、認証、通信中の更新、終了時の保存を、実装上の処理位置①〜⑨で説明する。対象はAPI 3の標準的な <code>RuntimeComposer</code> / <code>DownloadService</code> の経路である。</p>
+<p>既存Cookieの読込み、ブラウザからのインポート、認証、通信中の更新、終了時の保存を、実装上の処理位置①〜⑨で説明する。以下の①〜⑨はAPI 3の旧Python APIである <code>RuntimeComposer(AppConfig)</code> / <code>DownloadService</code> の経路を説明する。新形式の <code>compose_runtime(RuntimeConfiguration)</code> はbinding別の保存領域と三権限を使う。</p>
 <p><a href="authentication-and-cookie-flow.html">HTML版</a>でも同じ内容を読める。図はSVGとPNGで個別に参照できる。設定値・型・例外の正本は<a href="../reference/configuration.md#config-plugin-connections">設定リファレンス</a>と<a href="../reference/plugin-hooks.md#plugin-authentication">フックリファレンス</a>、呼出し順の正本は<a href="execution-lifecycle.md">実行ライフサイクル</a>である。</p>
 <p>図を拡大したい場合はSVG/PNGを個別に開く。HTML版は狭い画面で図・表を横にスクロールできる。</p>
 <h2 id="topic-0">最初に区別する3つの状態</h2>

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Iterator, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from ..configuration.auth_origins import OriginMatcher
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy
 from ..configuration.runtime_configuration import RuntimeBinding, RuntimeConfiguration
 from ..credentials.access import CommandAuthAccess, LoginApprover, ResolvedAuthAccess
+from ..credentials.permissions import BindingConsent, CommandPermissions
 from ..credentials.plugin_secrets import RuntimeSecrets
 from ..credentials.profile_store import ProfileCredentialStore
 from ..diagnostics import validation_diagnostic
@@ -141,6 +143,10 @@ class SiteOperationFactory:
         self.logger = logger
         self.credentials = credentials
         self.consent = CommandAuthAccess(login_approver)
+        self.permissions = CommandPermissions(config.profile.default, login_approver, logger=logger)
+        self._preview_permissions: ContextVar[CommandPermissions | None] = ContextVar(
+            "preview_permissions", default=None
+        )
         self._anonymous: dict[tuple[object, ...], RequestGateway] = {}
         self.runtime_configuration: RuntimeConfiguration | None = None
         self.auth_sessions: AuthSessionStore | None = None
@@ -232,6 +238,18 @@ class SiteOperationFactory:
         self._runtime_bindings.clear()
         self._scoped.clear()
         self.consent.clear()
+        self.permissions.clear()
+
+    @contextmanager
+    def permission_scope(self) -> Iterator[None]:
+        """One isolated inspection/planning invocation, shared by its operations."""
+        permissions = self.permissions.fork()
+        token = self._preview_permissions.set(permissions)
+        try:
+            yield
+        finally:
+            self._preview_permissions.reset(token)
+            permissions.clear()
 
     def persist_sessions(self) -> None:
         if self.auth_sessions is None:
@@ -333,6 +351,7 @@ class SiteOperationFactory:
         detached: bool = False,
         auth_access_replacements: PluginAuthAccessOverrides | None = None,
         auth_access_patches: PluginAuthAccessOverrides | None = None,
+        _permission_consent: BindingConsent | None = None,
     ) -> tuple[PluginExecutionContext, OperationRequestGateway, _OperationDownloadPolicy]:
         self.registry.validate_operation_overrides(record, overrides)
         self.registry.validate_download_policy_overrides(record, download_policy_overrides)
@@ -343,6 +362,9 @@ class SiteOperationFactory:
         access = self.resolve_access(
             record.id, url, auth_access_overrides, auth_access_replacements, auth_access_patches
         )
+        if self.runtime_configuration is not None and _permission_consent is None:
+            _permission_consent = BindingConsent(self.permissions, self._runtime_bindings[access.key], record.id)
+        permission_consent = _permission_consent
         context: PluginExecutionContext | None = None
         plugin_config = self.registry.effective_config(record, overrides)
         connections = self._connections(url, record, plugin_config)
@@ -350,8 +372,8 @@ class SiteOperationFactory:
 
         def auth_flow_factory(session: OperationRequestGateway) -> object | None:
             nonlocal context
-            if self.runtime_configuration is not None:
-                session.auth.auth_use = self._runtime_bindings[access.key].auth_use == "allow"
+            if permission_consent is not None:
+                session.auth.auth_use = permission_consent.auth_use
             secrets = RuntimeSecrets(
                 record.id,
                 access.site.secrets,
@@ -359,6 +381,19 @@ class SiteOperationFactory:
                 allowed=access.site.provides_credentials,
                 guard=session.auth.check_credentials,
             )
+            if permission_consent is not None:
+
+                async def prepare_credentials() -> None:
+                    secrets._allowed = await permission_consent.credential_access()
+                    current = session.auth.access
+                    session.auth.access = replace(
+                        current,
+                        site=current.site.model_copy(
+                            update={"credential_access": "allow" if secrets._allowed else "deny"}
+                        ),
+                    )
+
+                session.auth._prepare_credentials = prepare_credentials
             session.bind_auth_context(plugin_config, secrets)
             context = PluginExecutionContext(
                 plugin_config,
@@ -381,15 +416,16 @@ class SiteOperationFactory:
             settings=connections,
             plugin_config=plugin_config,
             access=access,
-            consent=CommandAuthAccess(self.consent._approver)
-            if detached and self.runtime_configuration is not None
-            else self.consent,
+            consent=permission_consent
+            or (
+                CommandAuthAccess(self.consent._approver)
+                if detached and self.runtime_configuration is not None
+                else self.consent
+            ),
             host_groups=self.config.plugin_settings[record.id].host_groups
             if record.id in self.config.plugin_settings
             else {},
         )
-        if self.runtime_configuration is not None:
-            operation_gateway.auth.auth_use = self._runtime_bindings[access.key].auth_use == "allow"
         if context is None:
             raise classified(
                 RuntimeError("operation context was not initialized"),
@@ -426,6 +462,20 @@ class SiteOperationFactory:
             resources.callback(self.registry.release, record)
             try:
                 self.registry.verified_record(record)
+                permission_consent = None
+                if self.runtime_configuration is not None:
+                    self.registry.validate_operation_overrides(record, overrides)
+                    self.registry.validate_download_policy_overrides(record, download_policy_overrides)
+                    self._connections(url, record, self.registry.effective_config(record, overrides))
+                    access = self.resolve_access(
+                        record.id, url, auth_access_overrides, auth_access_replacements, auth_access_patches
+                    )
+                    permissions = (
+                        (self._preview_permissions.get() or self.permissions.fork()) if detached else self.permissions
+                    )
+                    binding = self._runtime_bindings[access.key]
+                    await permissions.approve(binding, record.id, "auth_use")
+                    permission_consent = BindingConsent(permissions, binding, record.id)
                 if detached:
                     self.registry.validate_operation_overrides(record, overrides)
                     self.registry.validate_download_policy_overrides(record, download_policy_overrides)
@@ -453,6 +503,7 @@ class SiteOperationFactory:
                     detached=detached,
                     auth_access_replacements=auth_access_replacements,
                     auth_access_patches=auth_access_patches,
+                    _permission_consent=permission_consent,
                 )
             except BaseException as primary:
                 await self.cleanup_after_failure(invoker, plugin, primary, logger)

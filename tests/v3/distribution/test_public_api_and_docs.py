@@ -37,7 +37,8 @@ EXPECTED_EXPORTS = {
     "image_downloader": tuple(
         """
         RuntimeConfiguration load_runtime_configuration apply_runtime_overrides compose_runtime
-        LoginApprovalRequest LoginApprover PluginAuthAccess SiteAuthAccess
+        LoginApprovalRequest LoginApprover PermissionApprovalRequest PermissionApprover PermissionApprovalRequiredError
+        PluginAuthAccess SiteAuthAccess
         CredentialAccessDeniedError LoginDeniedError LoginApprovalRequiredError
         PLUGIN_API_FEATURES PluginDataView AuthSnapshot
         WorkflowStateFormatError WorkflowStateConflictError WorkflowTargetStatus WorkflowTargetSelector

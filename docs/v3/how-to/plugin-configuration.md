@@ -194,9 +194,9 @@ target・資格情報セット・bindingは同名単位の全置換です。prof
 
 | 項目 | 制御する処理 |
 | --- | --- |
-| `credential_access: allow/deny` | 選択した資格情報セットからの秘密値取得 |
+| `credential_access: allow/ask/deny` | 選択した資格情報セットからの秘密値取得 |
 | `login: allow/ask/deny` | login・refresh実行と承認 |
-| `auth_use: allow/deny` | コア管理Cookie送信・認証トークン付与・Cookie値参照 |
+| `auth_use: allow/ask/deny` | コア管理Cookie送信・認証トークン付与・Cookie jarの参照 |
 
 三項目をすべて指定します。`auth_use: deny`でも許可されたログインは実行できます。Cookieは受信・保存できますが送信せず、get_cookies()は空です。
 認証必須要求は拒否時に停止し、AUTOは認証を付与せず実行できます。入力URLでbindingを決め、リダイレクトでも選び直しません。
@@ -207,6 +207,39 @@ target・資格情報セット・bindingは同名単位の全置換です。prof
 target名や資格情報セット名だけの変更では別アカウントと判定しません。ephemeralは永続領域を読み書きせず、同じコマンドの同じbindingだけで共有します。
 トークン・AuthFlow・承認は実行コンテキストで分離し、inspect・workflow計画の変更を本実行へ戻しません。
 旧profile Cookieとの同期はありません。任意のPythonコードや、一度渡した秘密値の独自利用を隔離する機能ではありません。
+
+### askの承認
+
+三権限は独立して承認します。同じコマンド・同じプラグイン・binding・権限について、承認と明示拒否を一度ずつ保持し、並行要求や再試行でも確認を繰り返しません。他の権限・profile・bindingへ承認を流用せず、設定・対象が変わった場合も区別します。承認は設定ファイルへ保存しません。
+
+| 権限 | 初回確認の時点 |
+| --- | --- |
+| `auth_use` | プラグインへcontextを渡す前 |
+| `credential_access` | 資格情報参照がある場合、最初の`initialize`・`login`・`refresh`・`verify`フック直前 |
+| `login` | login・refresh実行直前 |
+
+同期の`get_cookies()`・`credentials.get()`・`AuthFlow.apply()`内では対話を始めず、非同期の準備段階で結果を確定します。秘密値を使わない認証フックでも確認が出る場合があります。資格情報参照が空なら秘密値取得の確認は不要です。一方、AuthFlowや保存Cookieがないことだけでは、`auth_use`の確認を省略しません。
+
+`initialize`が先に動くため、秘密値取得の確認がログイン確認より先になる場合があります。ログイン拒否から、秘密値取得やCookie利用の拒否を推測しません。明示拒否は対応する`deny`と同じ扱いです。`initialize`中の秘密値取得拒否を初期状態なしとして扱う既存動作は維持します。
+
+標準CLIで対話できない場合や新権限の確認入力ができない場合は、`PermissionApprovalRequiredError`で停止します。`--yes`は認証権限の承認になりません。無人実行では`allow`・`deny`を設定するか、既存の`--auth-policy-patch`で明示してください。
+
+inspect・workflow計画では実行用と別の承認コンテキストを使い、そこでの判断やCookie変更を本実行へ戻しません。Pythonでサービスを継続利用すると、通常実行の承認は既存のサービス寿命に従います。サービス終了時に破棄します。静的なvalidate・explain・doctor・管理操作は承認を求めません。
+
+### Cookie参照の境界
+
+`auth_use`は、コアが管理する認証状態の送信・付与・jar参照を制御します。保存済みの認証Cookieを含むjarへのアクセスと、新たに受信したHTTP応答の公開を区別しています。
+
+| API・データ | `auth_use: deny`またはask拒否時 |
+| --- | --- |
+| `context.get_cookies()` | 空辞書。現在のjarへの参照を禁止する |
+| `response.set_cookies()` | その応答のSet-Cookieから名前・値を取得できる。jarを変更しない |
+| `response.set_cookie_headers`・`response.headers` | 受信したSet-Cookieを参照できる |
+| 画像通信メタデータ | 既存の公開規則を維持する。画像processorへの生の値の公開には別の許可が必要 |
+
+したがって、denyはプラグインにCookie値を一切見せない保証ではありません。受信応答の解析を維持するため、Set-Cookieは隠しません。CSRF用Cookieや独自トークンもこの境界に含まれます。ヘッダ名からコアが安全性や認証用途を自動判別することはありません。
+
+プラグインが`RequestSpec.headers`へ指定する独自ヘッダは原則維持されます。ただし、CSRF方式によってはトークンをヘッダへ入れるだけでなくCookie送信も必要なので、denyのままでは動作しない場合があります。特定Cookieだけの参照・送信許可は提供しません。
 
 ## 管理コマンド
 

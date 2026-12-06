@@ -423,3 +423,13 @@ compose_runtime(configuration, *, output_root=None, plugin_verification_override
 ```
 
 既存AppConfig・Request型・RuntimeComposerのシグネチャは維持します。新入口と旧入口の使い分けは[設定ガイド](../how-to/plugin-configuration.md#python-apiとの違い)を参照してください。
+
+## 権限別承認の追加型
+
+| 公開名 | 契約 |
+| --- | --- |
+| `PermissionApprovalRequest` | `PermissionApprovalRequest(permission, profile, plugin_id, binding, origins, credential_names)`。不変の確認データ。permissionはcredential_accessまたはauth_use、originsとcredential_namesは文字列のtuple。秘密値・保管庫参照名は含まない。 |
+| `PermissionApprover` | `Callable[[PermissionApprovalRequest], Awaitable[bool]]`。新しい二権限専用。既存LoginApproverはlogin専用のまま維持する。 |
+| `PermissionApprovalRequiredError` | AuthenticationErrorの追加サブクラス。codeはpermission_approval_required。 |
+
+RuntimeInfrastructureに`permission_approver(self) -> PermissionApprover`を追加する。既存のcompose_runtime・RuntimeComposer・DownloadService・RuntimeConfiguration・_RuntimeDependenciesのシグネチャやフィールドは変更しない。

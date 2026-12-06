@@ -69,6 +69,17 @@ def _doctor_redact(
     connections: Mapping[str, PluginConnections] | None = None,
 ) -> object:
     """Make an inspectable doctor report without printing credentials."""
+    if isinstance(value, RuntimeConfiguration):
+        safe = cast(dict[str, Any], _doctor_redact(value.config, origins=origins, connections=connections))
+        for plugin_id, bindings in value.bindings.items():
+            runtime_sites = safe["plugin_settings"][plugin_id]["auth_access"]["sites"]
+            for name, binding in bindings.items():
+                runtime_sites[name].update(binding.permissions.model_dump())
+                runtime_sites[name]["approval_state"] = {
+                    key: "not_evaluated" if setting == "ask" else "not_required"
+                    for key, setting in binding.permissions.model_dump().items()
+                }
+        return safe
     if not isinstance(value, AppConfig):
         return redact_sensitive_values(value)
     safe = cast(dict[str, Any], redact_sensitive_values(value.model_dump(by_alias=True, warnings=False)))
@@ -196,11 +207,13 @@ def _authentication_selection(config: AppConfig | RuntimeConfiguration, url: str
                 else "unregistered input origin; all authentication permissions denied",
                 session_inheritance=inheritance,
                 credential_names=sorted(binding.site.secrets),
-                auth_use=binding.auth_use,
+                auth_use=binding.permissions.auth_use,
                 target=binding.target,
                 credential_set=binding.credential_set,
-                credential_access=binding.site.credential_access,
-                login=binding.site.login,
+                credential_access=binding.permissions.credential_access,
+                login=binding.permissions.login,
+                approval_state={key: "not_evaluated" if value == "ask" else "not_required"
+                                for key, value in binding.permissions.model_dump().items()},
                 session={"persistence": "ephemeral" if binding.site.mode == "anonymous" else "persistent"},
                 session_id=binding.session_id(runtime.selected_profile, plugin_id),
             )

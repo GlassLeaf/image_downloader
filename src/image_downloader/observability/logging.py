@@ -60,6 +60,7 @@ _SAFE_MODULES = {
     "workflow",
 }
 _SAFE_EVENTS = {
+    "auth_permission_decided",
     "auth_apply_started",
     "auth_apply_finished",
     "auth_refresh_started",
