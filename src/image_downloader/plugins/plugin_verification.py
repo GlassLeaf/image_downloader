@@ -101,9 +101,11 @@ def _content_digest(manifest: PluginManifest) -> str:
 
 
 def verify_plugin_signature(manifest: PluginManifest, *, public_key: str | None = None) -> None:
-    """Verify a manifest signature with an explicitly pinned or declared key."""
+    """Verify the declared keys, or an explicitly pinned Ed25519 key."""
     try:
         if manifest.signing_keys is not None:
+            if public_key is not None:
+                raise ValueError("an Ed25519 key cannot verify a version 2 manifest")
             manifest.signing_keys.verify(manifest.signing_bytes(), manifest.signatures)
             return
         if manifest.signature is None:

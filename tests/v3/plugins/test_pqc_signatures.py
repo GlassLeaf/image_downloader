@@ -135,6 +135,16 @@ def test_hybrid_rejects_signature_removal_and_profile_substitution(pqc_source, m
         verify_plugin_signature(read_manifest(pqc_source))
 
 
+def test_explicit_ed25519_key_rejects_pqc_manifest(pqc_source, monkeypatch, capsys):
+    public_key = read_manifest(pqc_source).public_key
+    assert public_key is not None
+    _sign(pqc_source, monkeypatch, capsys, "ml-dsa-65-ed448")
+    manifest = read_manifest(pqc_source)
+    verify_plugin_signature(manifest)
+    with pytest.raises(PluginError, match="signature is invalid"):
+        verify_plugin_signature(manifest, public_key=public_key)
+
+
 def test_requires_explicit_recovery_to_remove_a_component(pqc_source, tmp_path, monkeypatch, capsys):
     root = tmp_path / "installed"
     entry = install_plugin(root, pqc_source, options=_sign(pqc_source, monkeypatch, capsys, "ml-dsa-65-ed448"))
