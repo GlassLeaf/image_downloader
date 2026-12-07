@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 import sys
@@ -16,8 +17,9 @@ from ..storage.filesystem import FileSystem
 from ..storage.path_safety import existing_directory
 from .install_area import INSTALL_AREA, install_area, transaction_records
 from .plugin_catalog import PluginCatalog, catalog_path
-from .plugin_files import canonical_jcs
-from .plugin_verification import plugin_content_digest
+from .plugin_files import hash_file_bytes
+from .plugin_manifest import read_manifest
+from .plugin_verification import _content_digest
 
 
 def warn_install_cleanup() -> None:
@@ -28,7 +30,22 @@ def warn_install_cleanup() -> None:
 
 
 def _same_catalog(left: PluginCatalog, right: PluginCatalog) -> bool:
-    return {entry.id: entry for entry in left.entries} == {entry.id: entry for entry in right.entries}
+    return left.schema_version == right.schema_version and {e.id: e for e in left.entries} == {
+        e.id: e for e in right.entries
+    }
+
+
+def _installation_digest(directory: Path) -> str:
+    manifest = read_manifest(directory, mode="bypass-signature")
+    content_digest = _content_digest(manifest)
+    if manifest.signing_keys is None:
+        return content_digest
+    identity = {
+        "content_digest": content_digest,
+        "manifest_digest": manifest.digest,
+        "signatures": [base64.b64encode(signature).decode("ascii") for signature in manifest.signatures],
+    }
+    return hash_file_bytes(manifest.canonical(identity), manifest.hash_algorithm)
 
 
 class PluginInstallTransaction:
@@ -64,8 +81,8 @@ class PluginInstallTransaction:
         self.filesystem.write_bytes_atomic(Path("transaction.json"), json.dumps(self.record).encode())
 
     def _prepare(self, target: Path, new: PluginCatalog) -> None:
-        self.new_digest = plugin_content_digest(self.staged)
-        self.old_digest = plugin_content_digest(target) if target.exists() else None
+        self.new_digest = _installation_digest(self.staged)
+        self.old_digest = _installation_digest(target) if target.exists() else None
         catalog = catalog_path(self.plugin_root)
         if catalog.exists():
             filesystem = FileSystem(self.plugin_root)
@@ -77,22 +94,19 @@ class PluginInstallTransaction:
             old_content_digest=self.old_digest,
             old_catalog_present=self.before is not None,
         )
-        self.filesystem.write_bytes_atomic(
-            Path("catalog.expected.json"),
-            canonical_jcs({"schema_version": 1, "plugins": [entry.as_json() for entry in new.entries]}),
-        )
+        self.filesystem.write_bytes_atomic(Path("catalog.expected.json"), new._serialized())
         self._phase("publishing")
 
     def _committed(self, target: Path, catalog: PluginCatalog) -> bool:
         return (
             target.exists()
-            and plugin_content_digest(target) == self.new_digest
+            and _installation_digest(target) == self.new_digest
             and _same_catalog(PluginCatalog.load(catalog_path(self.plugin_root)), catalog)
         )
 
     def _restore_plugin(self, target: Path) -> None:
         if target.exists():
-            current = plugin_content_digest(target)
+            current = _installation_digest(target)
             if self.old_digest is not None and current == self.old_digest and not self.backup.exists():
                 return
             if current != self.new_digest or self.staged.exists():
@@ -104,7 +118,7 @@ class PluginInstallTransaction:
                 )
             target.replace(self.staged)
         if self.old_digest is not None:
-            if not self.backup.exists() or plugin_content_digest(self.backup) != self.old_digest:
+            if not self.backup.exists() or _installation_digest(self.backup) != self.old_digest:
                 raise classified(
                     ConfigurationError("plugin install backup cannot be verified"),
                     "core_plugin_install_backup_cannot_be_verified_6b1d81e0",
@@ -112,7 +126,7 @@ class PluginInstallTransaction:
                     phase="plugin_management",
                 )
             self.backup.replace(target)
-            if plugin_content_digest(target) != self.old_digest:
+            if _installation_digest(target) != self.old_digest:
                 raise classified(
                     ConfigurationError("plugin rollback could not be verified"),
                     "core_plugin_rollback_could_not_be_verified_b5608480",

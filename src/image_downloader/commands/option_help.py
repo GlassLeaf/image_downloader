@@ -144,7 +144,7 @@ OPTION_HELP = {
     "fallback-generic": ("Plugins", "Control generic HTML fallback; auto preserves the configured setting.", ""),
     "expected-key-id": (
         "Plugins",
-        "Expected SHA-256 signing-key fingerprint obtained from a trusted source.",
+        "Expected signing key or key-set fingerprint obtained from a trusted source.",
         "Use an existing approved key",
     ),
     "allow-key-change": ("Plugins", "Approve a key change together with --expected-key-id.", ""),

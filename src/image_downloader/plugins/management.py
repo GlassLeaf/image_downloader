@@ -12,15 +12,17 @@ from typing import Any, cast
 from packaging.version import Version
 
 from image_downloader.plugins.plugin_catalog import PluginCatalog, _catalog_lock, _write_catalog_unlocked, catalog_path
-from image_downloader.plugins.plugin_files import _is_link, _sha256
+from image_downloader.plugins.plugin_files import _is_link
 from image_downloader.plugins.plugin_manifest import (
     CatalogEntry,
     PluginManifest,
     PluginVerificationMode,
     read_manifest,
 )
+from image_downloader.plugins.plugin_signatures import SIGNATURE_PROFILES
 from image_downloader.plugins.plugin_verification import (
-    collect_plugin_file_tree,
+    _content_digest,
+    collect_manifest_file_tree,
     verify_signed_plugin_source,
 )
 
@@ -75,9 +77,9 @@ def catalog_entry_for(
             manifest.kind,
             manifest.digest,
             revoked=revoked,
-            content_digest=_sha256(manifest.canonical(collect_plugin_file_tree(manifest.directory))),
+            content_digest=_content_digest(manifest),
             approval_type="content",
-            manifest_format="jcs-detached" if manifest.signature_format == "jcs-detached" else "legacy-relaxed",
+            manifest_format=manifest.content_pin_format,
             canonicalization=manifest.canonicalization,
             signature_algorithm=None,
         )
@@ -90,11 +92,43 @@ def catalog_entry_for(
         version=str(manifest.value["version"]),
         public_key=manifest.public_key,
         key_id=manifest.key_id,
-        file_tree_sha256=str(manifest.value["file_tree_sha256"]),
+        file_tree_sha256=str(manifest.tree_digest) if manifest.signing_keys is None else None,
+        file_tree_sha512=str(manifest.tree_digest) if manifest.signing_keys is not None else None,
+        signing_keys=manifest.signing_keys,
+        signature_algorithm="ed25519" if manifest.signing_keys is None else None,
         manifest_format=manifest.signature_format,
         canonicalization=manifest.canonicalization,
         highest_approved_version=str(manifest.value["version"]),
     )
+
+
+def _check_signature_transition(
+    previous: CatalogEntry,
+    entry: CatalogEntry,
+    options: TrustOptions,
+    *,
+    highest_version: str,
+) -> None:
+    old_profile = previous.required_signature_profile
+    new_keys = entry.signing_keys
+    if old_profile is not None:
+        emergency = previous.revoked and options.restore_trust
+        if new_keys is None or (
+            not emergency and not set(SIGNATURE_PROFILES[old_profile]).issubset(new_keys.algorithms)
+        ):
+            raise classified(
+                ConfigurationError("plugin signature profile would remove a required algorithm"),
+                "plugin_policy_signature_profile_downgrade",
+                {},
+                phase="plugin_policy",
+            )
+    if new_keys is not None and Version(str(entry.version)) <= Version(highest_version):
+        raise classified(
+            ConfigurationError("signature key or profile change requires a version above the highest approved version"),
+            "plugin_policy_signature_transition_version",
+            {},
+            phase="plugin_policy",
+        )
 
 
 def _validated_catalog_entry(
@@ -152,8 +186,15 @@ def _validated_catalog_entry(
                 phase="plugin_policy",
             )
         if Version(str(history["version"])) == Version(str(entry.version)) and any(
-            history[key] != entry.as_json()[key]
-            for key in ("manifest_digest", "file_tree_sha256", "manifest_format", "canonicalization", "key_id")
+            history.get(key) != entry.as_json().get(key)
+            for key in (
+                "manifest_digest",
+                "file_tree_sha256",
+                "file_tree_sha512",
+                "manifest_format",
+                "canonicalization",
+                "key_id",
+            )
         ):
             raise classified(
                 ConfigurationError("plugin content cannot change without a version change"),
@@ -161,7 +202,10 @@ def _validated_catalog_entry(
                 {},
                 phase="plugin_policy",
             )
-        if (history["signature_algorithm"], history["key_id"]) != (entry.signature_algorithm, entry.key_id):
+        highest = str(history["highest_approved_version"])
+        if history["key_id"] != entry.key_id or history.get("signature_algorithm") != entry.signature_algorithm:
+            assert previous is not None
+            _check_signature_transition(previous, entry, options, highest_version=highest)
             if not options.allow_key_change or options.expected_key_id != entry.key_id:
                 raise classified(
                     ConfigurationError("key change requires --allow-key-change and --expected-key-id"),
@@ -169,7 +213,6 @@ def _validated_catalog_entry(
                     {},
                     phase="plugin_policy",
                 )
-        highest = str(history["highest_approved_version"])
         if Version(str(entry.version)) < Version(highest) and not options.allow_downgrade:
             raise classified(
                 ConfigurationError("downgrade requires --allow-downgrade"),
@@ -283,7 +326,7 @@ def _commit_staged_plugin(
     with _catalog_lock(plugin_root):
         require_recovered_installs(plugin_root)
         current = read_manifest(manifest.directory, mode="bypass-all" if allow_unsigned else "strict")
-        if current != manifest or collect_plugin_file_tree(manifest.directory) != expected_tree:
+        if current != manifest or collect_manifest_file_tree(manifest) != expected_tree:
             raise classified(
                 PluginError("staged plugin hash changed after verification"),
                 "plugin_policy_8f2463376cf7",
@@ -335,7 +378,7 @@ def install_plugin(
     mode: PluginVerificationMode = "bypass-all" if allow_unsigned else "strict"
     manifest = read_manifest(source, mode=mode)
     # Validate before copy, then validate the staged snapshot to close the copy boundary.
-    source_tree = collect_plugin_file_tree(source)
+    source_tree = collect_manifest_file_tree(manifest)
     if not allow_unsigned:
         verify_signed_plugin_source(manifest)
     plugin_root.mkdir(parents=True, exist_ok=True)
@@ -357,7 +400,7 @@ def install_plugin(
     try:
         shutil.copytree(source, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         staged_manifest = read_manifest(staged, mode=mode)
-        if staged_manifest.digest != manifest.digest or collect_plugin_file_tree(staged) != source_tree:
+        if staged_manifest.digest != manifest.digest or collect_manifest_file_tree(staged_manifest) != source_tree:
             raise classified(
                 PluginError("staged plugin ID changed"),
                 "core_staged_plugin_id_changed_1439f01a",

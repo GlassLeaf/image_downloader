@@ -131,11 +131,14 @@ def _plugin_source_mutation(args: PluginArguments, command: str, words: list[str
         ("publisher", "publisher"),
         ("version", "version"),
         ("file_tree_sha256", "tree"),
+        ("file_tree_sha512", "tree"),
     ):
         if key in manifest.value:
             summary_fields.append(f"{label}={manifest.value[key]}")
     if manifest.key_id is not None:
         summary_fields.append(f"key={manifest.key_id}")
+    if manifest.signing_keys is not None:
+        summary_fields.append(f"profile={manifest.signing_keys.profile}")
     if not args.yes:
         _confirm(args, " ".join(summary_fields))
     root = _plugin_root_for_mutation(args)

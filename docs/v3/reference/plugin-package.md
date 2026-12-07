@@ -31,6 +31,24 @@ manifestの`config_file`が指す作者YAMLです。YAMLのファイル名は固
 
 ## 新署名形式
 
+### 耐量子署名
+
+耐量子署名は任意です。配布者は署名方式を選び、利用者は対応する鍵セットを承認します。ローカルのソースから本体を導入するときは、`python -m pip install ".[pqc]"` でML-DSA対応の依存を選べます。署名と検証には、ML-DSA-65が使える暗号バックエンドが必要です。
+
+| 署名プロファイル | 順序付きの必須署名 |
+| --- | --- |
+| `ml-dsa-65` | ML-DSA-65 |
+| `ml-dsa-65-ed448` | ML-DSA-65、Ed448 |
+| `ml-dsa-65-p384` | ML-DSA-65、ECDSA P-384/SHA-384 |
+
+`jcs-detached-v2` の外側は `signature_format, profile, manifest, keys, signatures` で構成されます。内側の `schema_version` は整数の2で、プラグインの `api_version` は文字列の `"3"` です。各ファイルのダイジェストはSHA-512です。`file_tree_sha512` はツリーをRFC 8785で正規化したバイト列のSHA-512です。
+
+`keys` は `algorithm, public_key` を持つオブジェクトの配列です。`signatures` は同じ順序の署名値の配列です。公開鍵と署名値はパディング付きBase64で格納します。ML-DSA-65の公開鍵は1,952バイト、署名は3,309バイトです。Ed448はそれぞれ57、114バイトです。P-384の公開鍵は97バイトの非圧縮SEC1点、署名はASN.1 DERです。アルゴリズム識別子は順に `ml-dsa-65`、`ed448`、`ecdsa-p384-sha384` です。
+
+署名対象はASCIIの `image-downloader/plugin-manifest/jcs-detached-v2`、NULバイト、`signature_format, profile, manifest, keys` を含むオブジェクトのRFC 8785正規化バイト列を連結したものです。全成分がこのバイト列に署名します。`manifest_digest` はその署名対象全体のSHA-512です。鍵セット指紋は `image-downloader/plugin-key-set/v2`、NULバイト、`profile, keys` を含むオブジェクトの正規化バイト列を連結してSHA-512で計算し、小文字の16進表記に `sha512:` を付けます。
+
+### Ed25519の分離署名
+
 新しいwrapperは`signature_format: "jcs-detached"`、`manifest`、`signatures`だけを持ちます。
 内側の厳密なmanifestは次の11フィールドです。
 
@@ -111,21 +129,21 @@ strict設定でも、この開発用ソースを署名検証成功として表�
 
 ## カタログと検証
 
-rootは厳密な`{schema_version: 1, catalog_format: "trust-pins", plugins: [...]}`です。
-IDの重複と未知フィールドを拒否します。旧catalogを通常操作で読み込むには手動移行が必要です。
+rootは `schema_version`、`catalog_format: "trust-pins"`、`plugins` で構成します。スキーマ1と2を読み、最初の耐量子形式の承認を記録するときに2へ移行します。スキーマ2には既存のEd25519 pinも格納できます。IDの重複と未知フィールドを拒否します。`catalog_format` 導入前のカタログには従来の手動移行が必要です。
 
 共通フィールドは`id, kind, manifest_digest, revoked, approval_type, manifest_format, canonicalization`です。
 
 - signed pinは`publisher, version, public_key, key_id, file_tree_sha256, signature_algorithm, highest_approved_version`を追加します。
+- 耐量子形式のsigned pinでは `public_key, file_tree_sha256, signature_algorithm` の代わりに `keys, file_tree_sha512, signature_profile` を記録します。
 - content pinは`content_digest, signed_history`を追加します。署名付き承認履歴がなければ`signed_history: null`、あれば直前のsigned entry全体を保持します。
-- manifest形式はsignedで`legacy|jcs-detached`、contentで`legacy-relaxed|jcs-detached`です。
+- Ed25519のmanifest形式はsignedで `legacy|jcs-detached`、contentで `legacy-relaxed|jcs-detached` です。耐量子形式のsignedとcontentは `jcs-detached-v2` です。
 - 正規化方式は旧形式が`legacy-json-v1`、新形式が`rfc8785`です。
-- content digestは実測treeを該当形式の正規化方式で固定したSHA-256です。最高承認版は許可したdowngradeでも下げません。
+- content digestは実測treeを該当形式で正規化してハッシュした値です。Ed25519形式はSHA-256、耐量子形式はSHA-512を使います。最高承認版は許可したdowngradeでも下げません。
 
 | モード | 必須検証 | 失効 |
 | --- | --- | --- |
 | `strict` | 完全なmanifest・署名・tree・signed pin | 既知の失効を拒否 |
-| `bypass-catalog` | 完全なmanifest・署名・tree。正の承認pinは不要 | 既知の失効を拒否。不正catalogは停止 |
+| `bypass-catalog` | 完全なmanifest・署名・tree。既知の耐量子承認があればそのプロファイルを要求 | 既知の失効を拒否。不正catalogは停止 |
 | `bypass-signature` | 承認済みmanifestと実測内容の一致。signed/content pinを許可 | 既知の失効を拒否 |
 | `bypass-all` | 最小metadata・パス安全性・実行契約 | 無視を許可 |
 
@@ -139,13 +157,13 @@ IDの重複と未知フィールドを拒否します。旧catalogを通常操�
 
 ## 管理操作と秘密鍵
 
-署名付きinstall・trustの初回承認は、別の信頼できる経路で得た`--expected-key-id SHA256`を必須にします。
+署名付きinstall・trustの初回承認は、別の信頼できる経路で得た指紋を `--expected-key-id` に指定します。Ed25519では従来のSHA-256指紋、耐量子署名では `sha512:<hex>` の鍵セット指紋を使います。
 鍵変更は`--allow-key-change`と新fingerprint、downgradeは`--allow-downgrade`、
 失効解除は`--restore-trust`を要求します。同じ版の内容変更は拒否し、発行者・種別も変更できません。
 `--yes`は対話確認を省略するだけです。実行時bypass指定から承認を作成しません。
 
 `install --allow-unsigned`はファイルを配置し、既存の承認・失効・版履歴を維持します。
-content承認は`trust --content-digest SHA256`で別に行い、strictでの利用は許可しません。
+content承認は `trust --content-digest` に正規化した実測ツリーのダイジェストを指定して別に行います。利用できるモードは `bypass-signature` です。
 uninstallは実体を削除しても履歴を残します。`--forget-trust`を明示した場合だけ履歴を削除します。
 `revoke`は実体を残して失効状態を記録します。
 
@@ -154,10 +172,7 @@ uninstallは実体を削除しても履歴を残します。`--forget-trust`を�
 既存の暗号化されていない鍵は読み取り可能で、自動置換しません。秘密鍵はプラグインのtree外に置き、
 リポジトリ・配布物に含めないでください。
 
-現在はEd25519を継続しますが、耐量子署名ではありません。
-[Chromeの2027年3月15日予定のP-256 CA方針](https://blog.google/security/keeping-https-connections-safe-in-chrome/)は
-HTTPS認証局の信頼に関するもので、このraw公開鍵方式のプラグイン署名とは別の適用範囲です。
-今回PQC実装は追加しません。
+Ed25519を署名ツールの既定とします。耐量子形式への移行や鍵セット変更には、最高承認版より新しい版が必要です。通常更新では承認済みプロファイルに必須だった方式を取り除けません。別の耐量子プロファイルへの緊急切替は、失効後に独立した経路で新しい指紋を確認し、`--restore-trust`、`--allow-key-change`、`--expected-key-id` で再承認します。内容固定への切替はこの承認履歴を保持します。手順は [耐量子署名への移行](../how-to/plugin-security-migration.md#pqc-signature-migration) を参照してください。
 
 installのステージと旧版退避先は、最終保存先と同じ種類別ディレクトリ内の
 `.id-install-transactions/<transaction-id>/`へ置きます。種類別ディレクトリが別マウントでも、

@@ -325,6 +325,14 @@ def _doctor_plugin_details(
                 "key_id": record.manifest.key_id,
                 "manifest_digest": record.manifest.digest,
                 "file_tree_sha256": manifest.get("file_tree_sha256"),
+                **(
+                    {
+                        "signature_profile": record.manifest.signing_keys.profile,
+                        "file_tree_sha512": record.manifest.tree_digest,
+                    }
+                    if record.manifest.signing_keys is not None
+                    else {}
+                ),
                 "verification": (
                     "builtin" if record.builtin else "verified" if registry.mode == "strict" and catalog else "bypassed"
                 ),
@@ -337,6 +345,14 @@ def _doctor_plugin_details(
                         "key_id": catalog.key_id,
                         "manifest_digest": catalog.manifest_digest,
                         "file_tree_sha256": catalog.file_tree_sha256,
+                        **(
+                            {
+                                "signature_profile": catalog.required_signature_profile,
+                                "file_tree_sha512": catalog.file_tree_sha512,
+                            }
+                            if catalog.required_signature_profile is not None
+                            else {}
+                        ),
                     }
                 ),
                 "endpoints": _endpoint_display(registry, record.id, (connections or {}).get(record.id), overrides),

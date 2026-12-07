@@ -6,11 +6,13 @@ import hashlib
 import json
 import stat
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from .._diagnostic import classified
 from ..exceptions import PluginError
 from ..immutable import thaw_json
+
+FileHash = Literal["sha256", "sha512"]
 
 
 def canonical_rfc8785(value: object) -> bytes:
@@ -45,6 +47,10 @@ def canonical_jcs(value: object) -> bytes:
 
 def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
+
+
+def hash_file_bytes(value: bytes, algorithm: FileHash) -> str:
+    return hashlib.new(algorithm, value).hexdigest()
 
 
 def _is_link(path: Path) -> bool:

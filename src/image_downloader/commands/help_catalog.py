@@ -125,13 +125,13 @@ COMMANDS = {
         "Verify, copy, and trust a plugin source directory in the configured plugin root.",
         f"plugin install {SOURCE}",
         (("SOURCE_DIR", "Existing absolute plugin source directory."),),
-        variant="--expected-key-id SHA256 --yes",
+        variant="--expected-key-id FINGERPRINT --yes",
     ),
     "plugin trust": command(
         "Verify a plugin source and register its trust without copying the source directory.",
         f"plugin trust {SOURCE}",
         (("SOURCE_DIR", "Existing absolute plugin source directory."),),
-        variant="--expected-key-id SHA256",
+        variant="--expected-key-id FINGERPRINT",
     ),
     "plugin revoke": command(
         "Revoke a plugin catalog registration while keeping installed files.",

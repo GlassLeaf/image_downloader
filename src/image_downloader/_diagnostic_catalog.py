@@ -347,6 +347,26 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "plugin_policy_eee5018ee92b": ("detached manifest schema is invalid", (), None),
     "plugin_policy_f02a00b3f721": ("plugin is revoked", (), None),
     "plugin_policy_f42f02cb34b6": ("plugin ID is not trusted", (), None),
+    "plugin_policy_signature_backend_unsupported": (
+        "plugin signature backend does not support the required algorithm",
+        (),
+        None,
+    ),
+    "plugin_policy_signature_profile_downgrade": (
+        "plugin signature profile would remove a required algorithm",
+        (),
+        None,
+    ),
+    "plugin_policy_signature_profile_mismatch": (
+        "plugin signature profile does not match the approved policy",
+        (),
+        None,
+    ),
+    "plugin_policy_signature_transition_version": (
+        "signature key or profile change requires a version above the highest approved version",
+        (),
+        None,
+    ),
     "plugin_selection_review_required": (
         "explicit site_plugins.order is required; see docs/v3/how-to/plugin-security-migration.md",
         (),

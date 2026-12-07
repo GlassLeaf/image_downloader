@@ -156,8 +156,8 @@
 
 | DTO | 宣言されたコンストラクター・フィールド |
 | --- | --- |
-| `CatalogEntry` | `CatalogEntry(id: 'str', kind: 'PluginKind', manifest_digest: 'str', revoked: 'bool' = False, publisher: 'str | None' = None, version: 'str | None' = None, public_key: 'str | None' = None, key_id: 'str | None' = None, file_tree_sha256: 'str | None' = None, content_digest: 'str | None' = None, approval_type: 'str' = 'signed', manifest_format: 'str' = 'legacy', canonicalization: 'str' = 'legacy-json-v1', signature_algorithm: 'str | None' = 'ed25519', highest_approved_version: 'str | None' = None, signed_history: 'Mapping[str, Any] | None' = None) -> None` |
-| `PluginManifest` | `PluginManifest(value: 'Mapping[str, Any]', signature: 'str | None', digest: 'str', directory: 'Path', signature_format: 'str' = 'legacy', signer: 'Mapping[str, str] | None' = None) -> None` |
+| `CatalogEntry` | `CatalogEntry(id: 'str', kind: 'PluginKind', manifest_digest: 'str', revoked: 'bool' = False, publisher: 'str \| None' = None, version: 'str \| None' = None, public_key: 'str \| None' = None, key_id: 'str \| None' = None, file_tree_sha256: 'str \| None' = None, content_digest: 'str \| None' = None, approval_type: 'str' = 'signed', manifest_format: 'str' = 'legacy', canonicalization: 'str' = 'legacy-json-v1', signature_algorithm: 'str \| None' = 'ed25519', highest_approved_version: 'str \| None' = None, signed_history: 'Mapping[str, Any] \| None' = None, signing_keys: 'SigningKeys \| None' = None, file_tree_sha512: 'str \| None' = None) -> None` |
+| `PluginManifest` | `PluginManifest(value: 'Mapping[str, Any]', signature: 'str \| None', digest: 'str', directory: 'Path', signature_format: 'str' = 'legacy', signer: 'Mapping[str, str] \| None' = None, signing_keys: 'SigningKeys \| None' = None, signatures: 'tuple[bytes, ...]' = ()) -> None` |
 | `PluginDiagnostic` | `PluginDiagnostic(name: str, source: str, loaded: bool, detail: str = "", warning: bool = False)` |
 | `PluginDiscoveryResult` | `PluginDiscoveryResult(candidates: tuple[DiscoveredPlugin, ...], diagnostics: tuple[PluginDiagnostic, ...])` |
 | `PluginRecord` | `PluginRecord(manifest: PluginManifest, author_defaults: Mapping[str, Any], catalog: CatalogEntry | None, builtin: bool = False, connection_defaults: Mapping[str, Any] = <factory: dict>)` |
@@ -168,7 +168,7 @@
 | --- | --- |
 | `CatalogEntry.content_pinned` <!-- api-contract: image_downloader.security.CatalogEntry.content_pinned --> | `content_pinned(self) -> 'bool'` プロパティ |
 | `CatalogEntry.as_json` <!-- api-contract: image_downloader.security.CatalogEntry.as_json --> | `as_json(self) -> 'dict[str, object]'` |
-| `PluginCatalog` <!-- api-contract: image_downloader.security.PluginCatalog --> | `PluginCatalog(entries: 'tuple[CatalogEntry, ...]') -> 'None'` |
+| `PluginCatalog` <!-- api-contract: image_downloader.security.PluginCatalog --> | `PluginCatalog(entries: 'tuple[CatalogEntry, ...]', *, schema_version: 'int' = 1) -> 'None'` |
 | `PluginCatalog.load` <!-- api-contract: image_downloader.security.PluginCatalog.load --> | `load(path: 'Path') -> 'PluginCatalog'` |
 | `PluginCatalog.find` <!-- api-contract: image_downloader.security.PluginCatalog.find --> | `find(self, plugin_id: 'str') -> 'CatalogEntry \| None'` |
 | `PluginCatalog.replace` <!-- api-contract: image_downloader.security.PluginCatalog.replace --> | `replace(self, entry: 'CatalogEntry') -> 'PluginCatalog'` |

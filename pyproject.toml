@@ -37,6 +37,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+pqc = ["cryptography>=48.0"]
 notify = ["desktop-notifier>=6.0"]
 browser-cookies = ["browser-cookie3>=0.20"]
 parser = ["selectolax>=0.3"]
