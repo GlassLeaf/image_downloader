@@ -349,7 +349,9 @@ class PluginClassLoader:
             filename = str(entry["file"])
             source = record.manifest.directory / filename
             _require_regular(source, "plugin entry must be a regular non-link file")
-            context = _SourceContext(record.manifest.directory, _record_source_hashes(record))
+            context = _SourceContext(
+                record.manifest.directory, _record_source_hashes(record), record.manifest.hash_algorithm
+            )
             namespace = self.planned_namespace(record)
             assert namespace is not None
             self._install_namespace_package(namespace, record.manifest.directory)

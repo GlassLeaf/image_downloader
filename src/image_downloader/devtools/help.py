@@ -246,6 +246,12 @@ OPTION_HELP = {
     ),
     "create-key": ("Signing", "Create the signing key if it does not already exist.", ""),
     "passphrase-stdin": ("Signing", "Read the encrypted signing key passphrase from standard input.", ""),
+    "signature-profile": (
+        "Signing",
+        "Choose ed25519, ml-dsa-65, ml-dsa-65-ed448, or ml-dsa-65-p384.",
+        "ed25519",
+    ),
+    "component-key": ("Signing", "Read the classical component key for a hybrid signature profile.", ""),
     "run-root": (
         "Output location and data",
         "Create the isolated run directory under this parent directory.",

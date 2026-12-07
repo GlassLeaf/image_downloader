@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import RLock
 from types import CodeType, ModuleType
 
-from image_downloader.plugins.plugin_files import _is_link, _require_regular, _sha256
+from image_downloader.plugins.plugin_files import FileHash, _is_link, _require_regular, hash_file_bytes
 
 from .._diagnostic import classified
 from ..exceptions import ConfigurationError, PluginError
@@ -24,6 +24,7 @@ from ..storage.path_safety import existing_directory
 class _SourceContext:
     directory: Path
     hashes: Mapping[str, str] | None
+    hash_algorithm: FileHash = "sha256"
 
     def check_directory(self, directory: Path) -> None:
         try:
@@ -87,7 +88,7 @@ class _SourceContext:
                     {},
                     phase="plugin_discovery",
                 )
-            if _sha256(source) != expected:
+            if hash_file_bytes(source, self.hash_algorithm) != expected:
                 raise classified(
                     PluginError("plugin source hash does not match the verified file tree"),
                     "core_plugin_source_hash_does_not_match_the_verified_file_tre_5f41e8d2",

@@ -248,12 +248,12 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         "inspection-data", _INSPECT, default=argparse.SUPPRESS, choices=("url", "http", "all"), metavar="LEVEL"
     ),
     OptionDefinition("manifest-only", _INSPECT, default=False, flag=True),
-    OptionDefinition("expected-key-id", frozenset({"plugin install", "plugin trust"}), metavar="SHA256"),
+    OptionDefinition("expected-key-id", frozenset({"plugin install", "plugin trust"}), metavar="FINGERPRINT"),
     OptionDefinition("allow-key-change", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
     OptionDefinition("allow-downgrade", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
     OptionDefinition("restore-trust", frozenset({"plugin install", "plugin trust"}), default=False, flag=True),
     OptionDefinition("allow-unsigned", frozenset({"plugin install"}), default=False, flag=True),
-    OptionDefinition("content-digest", frozenset({"plugin trust"}), metavar="SHA256"),
+    OptionDefinition("content-digest", frozenset({"plugin trust"}), metavar="DIGEST"),
     OptionDefinition("forget-trust", frozenset({"plugin uninstall"}), default=False, flag=True),
     OptionDefinition(
         "host",

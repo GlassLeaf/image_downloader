@@ -1,11 +1,36 @@
 # プラグイン選択・信頼設定の手動移行
 
-この改修の移行はユーザーが手動で行います。変換コマンド、起動時変換、信頼の自動再登録はありません。
+<a id="pqc-signature-migration"></a>
+
+## 現行Ed25519から耐量子署名へ移行する
+
+1. 同じプラグインルートを参照する本体を先にすべて更新します。対応本体は従来のスキーマ1と、耐量子承認を保存するスキーマ2を読みます。旧本体を使い続ける端末には、スキーマ1のルートを用意します。切替前にカタログと配置済みファイルを整合する状態で保管します。
+2. 作者は `plugin-metadata.json` の版を最高承認版より新しくし、プラグインのソースツリー外に鍵を用意して署名します。例えば、ML-DSA-65＋Ed448の初回は次のように実行します。以降、同じ鍵で署名する場合は `--create-key` を省略できます。
+
+~~~powershell
+image-downloader-dev sign C:/build/gallery --signature-profile ml-dsa-65-ed448 --key C:/keys/gallery-ml.pem --component-key C:/keys/gallery-ed448.pem --create-key
+~~~
+
+ML-DSA-65単独は `--signature-profile ml-dsa-65` を指定します。P-384併用は `--signature-profile ml-dsa-65-p384` を選び、2本目にP-384鍵を指定します。非対話の `--passphrase-stdin` では、暗号化済みまたは新規作成する各鍵に対して、主鍵から順に1行ずつ入力します。プラグインID・方式・出力された鍵セット指紋は、配布ファイルから独立した信頼できる経路で利用者に案内します。
+
+3. 利用者は鍵セット指紋を確認し、新版をインストールします。既存の承認を切り替える例です。以下の指紋は配布者から別経路で確認した値に置き換えます。
+
+~~~powershell
+image-downloader plugin install C:/build/gallery --allow-key-change --expected-key-id "sha512:<確認した鍵セット指紋>"
+image-downloader doctor --json
+~~~
+
+4. `doctor --json` でプラグインの `signature_profile`、検証結果、鍵セット指紋を確認します。同じ鍵セットでの次回更新は通常の `plugin install` で行えます。初回の耐量子形式の承認でカタログをスキーマ2に移行します。
+
+鍵を失効させた後に別の耐量子プロファイルに切り替えるときは、旧鍵の署名だけに依存せず新しい鍵セットを確認します。最高承認版より新しい配布版に `--restore-trust`、`--allow-key-change`、`--expected-key-id` を指定します。切替済みのコードを戻す場合は、承認済みの方式で正常だったソースを新しい版として再署名できます。カタログとファイルの両方を巻き戻す場合は承認履歴も戻るため、別経路で確認した信頼情報から再承認します。
+
+## 旧選択設定と旧カタログの移行
+
+この節は、`catalog_format: "trust-pins"` 導入前の選択設定とカタログを対象とします。移行はユーザーが手動で行います。変換コマンド、起動時変換、信頼の自動再登録はありません。
 既存の`config migrate`は以前の設定形式を対象とするもので、この手順の代わりにはなりません。既存コマンドの旧v2出力を使う場合も、今回の選択設定とモードの手動確認が別途必要です。
 
-`config_version: 2`、catalogとmanifestの`schema_version: 1`、`api_version: "3"`は据え置きです。
-番号が同じでも構造と動作は変わります。新catalogの識別子は`catalog_format: "trust-pins"`です。
-旧catalogは通常の検証・管理操作で拒否します。旧署名付きパッケージは引き続き検証でき、移行のための再署名は不要です。
+この手順で移行するEd25519環境では、`config_version: 2`、カタログとmanifestの`schema_version: 1`、`api_version: "3"`を使用します。移行先のカタログには`catalog_format: "trust-pins"`を指定します。
+形式識別子の導入前のカタログは、通常の検証・管理操作で拒否します。旧署名付きパッケージは引き続き検証でき、移行のための再署名は不要です。
 
 ## 1. 旧環境を停止して保存する
 

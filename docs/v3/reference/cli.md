@@ -218,12 +218,12 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 | `--inspection-data url\|http\|all` | inspect、`download URL --inspect-only` | 標準出力に含める検査情報の段階。既定値`url`。通常downloadでは拒否 |
 | `--host` | doctor、config explain | その他では拒否 |
 | `--chrome-user-data-dir ABSOLUTE_PATH` | cookie browser-import | 専用Chrome Defaultプロファイルを明示。他のCookie操作・旧形式・その他コマンドでは拒否 |
-| `--expected-key-id SHA256` | plugin install/trust | 初回署名付き承認・鍵変更に必要な期待fingerprint |
+| `--expected-key-id FINGERPRINT` | plugin install/trust | 初回署名付き承認・鍵変更に必要な指紋。Ed25519はSHA-256、新形式は `sha512:<hex>` |
 | `--allow-key-change` | plugin install/trust | 新fingerprintを併記して鍵変更を承認 |
 | `--allow-downgrade` | plugin install/trust | 最高承認版を保持してdowngradeを承認 |
 | `--restore-trust` | plugin install/trust | 失効解除を明示 |
 | `--allow-unsigned` | plugin install | 配置だけを行い、承認・失効を変更しない |
-| `--content-digest SHA256` | plugin trust | 内容を固定してbypass-signature用に承認 |
+| `--content-digest DIGEST` | plugin trust | 実測内容のSHA-256またはSHA-512で固定し、bypass-signature用に承認 |
 | `--forget-trust` | plugin uninstall | 信頼・失効・版履歴を明示的に削除 |
 
 `--plugin-config`は繰り返し指定できる`ID=<JSON-object>`です。`--plugin-config-file`は、絶対パスの既存の通常JSONファイルを繰り返し指定する形式で、リンクは不可です。オブジェクトは正確に`{"plugin_id": "…", "config": {…}}`の形にします。ファイルのマッピングをコマンドラインのファイル順に再帰的に合成し、その後でインラインの`--plugin-config`を出現順に再帰的に合成します。このオプションはYAMLを受け付けません。
@@ -442,6 +442,8 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 `configuration`は、`config_file: string|null`、`source: string`、`main_config_kind: string`、`config_root: string`、`selected_profile: string`、`target_host: string|null`、`target_has_url_path: bool`、`effective: object`、`runtime: object`、`selection: object[]`、`layers: object[]`、`origins: {dotted_key: source_label}`を正確に持ちます。`effective`は専用の固定doctorスキーマではなく、[設定スキーマ](configuration.md#config-schema)の動的なマッピングに従います。`runtime`は`application_overrides: object`、`plugin_overrides: object`、`fallback_generic: "auto"|"enabled"|"disabled"`、`plugin_verification_override: string|null`です。`layers[]`の各要素は`{role: string, path: string|null, status: string}`です。`selection[]`は`id`・`matcher`・`matched`などを含む実行時の選択診断であり、カタログ項目ではありません。
 
 `loaded_plugins[]`は`id, kind, publisher, version, api_version, source, enabled, status, matches, capabilities, entry, config_file, key_id, manifest_digest, file_tree_sha256, verification, catalog, endpoints, author_defaults, effective_config`を持ちます。旧`match_priority`は表示・選択に使用しません。`status`は静的検証の状態、`matches`は`not-executed`です。`verification`は`builtin`・`verified`・`bypassed`で、bypassを署名検証成功として表示しません。catalog要約は`approval_type, revoked, key_id, manifest_digest, file_tree_sha256`です。最小manifestの省略情報とcatalog未使用はnullになり、`capabilities`は空配列になります。設定と診断は従来どおり秘匿化します。
+
+耐量子署名形式のプラグインには `signature_profile` と `file_tree_sha512` が加わり、`key_id` は鍵セット指紋、`file_tree_sha256` はnullになります。catalog要約にも、承認済みの耐量子プロファイルとSHA-512のツリーダイジェストを表示します。
 
 検査JSONの`inspection_data`は`url`・`http`・`all`のいずれかです。既定の`url`はmanifestの件数概要と、各要求の1始まりの`chapter_position`・`image_position`・`status`・AuthFlowとクエリとCookie jarの合成後の`effective_url`だけを含めます。実効要求の構築に失敗した場合はURLを推測しません。`http`は、返された完全な`RequestSpec`（`url`、`method`、`headers`、`cookies`、`referer`、`query`、`form`、`json`、`auth`、`retry_non_idempotent`）と`effective_request`（method、完全URL、順序・重複を保つヘッダー、実送信Cookie、Base64本文とバイト数）を追加します。`all`は、locator、referer、画像ヘッダー、保存設定、`original_filename`、メタデータを含む完全なmanifest・画像情報と、秘匿化前の`plugin_data`を追加します。作品・章・画像の構造化`plugin_data`は非空の階層だけ追加し、既存の空データでは項目を増やしません。`failed`と`partially_resolved`は、安定した`failure.code`・`failure.reason`・`failure.exception`・`failure.phase`に加え、安全な具体文の`failure.message`と任意の`failure.details`を持ちます。後者の元の要求データは`http`・`all`だけで表示します。
 

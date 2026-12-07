@@ -13,18 +13,21 @@ import yaml
 from packaging.version import InvalidVersion, Version
 
 from image_downloader.plugins.plugin_files import (
+    FileHash,
     _read_json,
     _require_regular,
     _sha256,
     canonical_jcs,
     canonical_rfc8785,
+    hash_file_bytes,
 )
+from image_downloader.plugins.plugin_signatures import SIGNATURE_FORMAT_V2, SigningKeys
 
 from .._diagnostic import classified
 from ..configuration.yaml_input import DuplicateYamlKeyError, safe_load_unique
 from ..diagnostics import configuration_error, configuration_source
 from ..exceptions import ConfigurationError, PluginError
-from ..immutable import freeze_json
+from ..immutable import freeze_json, thaw_json
 from ..storage.path_safety import existing_directory
 
 PluginKind = Literal["site_plugin", "image_processor_plugin"]
@@ -59,6 +62,10 @@ _MANIFEST_FIELDS = frozenset(
 )
 _ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
 _SHA256 = re.compile(r"[0-9a-f]{64}$")
+_SHA512 = re.compile(r"[0-9a-f]{128}$")
+_MANIFEST_FIELDS_V2 = (_MANIFEST_FIELDS - {"match_priority", "public_key", "key_id", "file_tree_sha256"}) | {
+    "file_tree_sha512"
+}
 
 
 def effective_verification_mode(
@@ -117,6 +124,8 @@ class PluginManifest:
     directory: Path
     signature_format: str = "legacy"
     signer: Mapping[str, str] | None = None
+    signing_keys: SigningKeys | None = None
+    signatures: tuple[bytes, ...] = ()
 
     @property
     def public_key(self) -> str | None:
@@ -124,16 +133,32 @@ class PluginManifest:
 
     @property
     def key_id(self) -> str | None:
+        if self.signing_keys is not None:
+            return self.signing_keys.fingerprint
         return self.signer["key_id"] if self.signer else self.value.get("key_id")
 
     @property
     def canonicalization(self) -> str:
-        return "rfc8785" if self.signature_format == "jcs-detached" else "legacy-json-v1"
+        return "rfc8785" if self.signature_format in {"jcs-detached", SIGNATURE_FORMAT_V2} else "legacy-json-v1"
+
+    @property
+    def hash_algorithm(self) -> FileHash:
+        return "sha512" if self.signature_format == SIGNATURE_FORMAT_V2 else "sha256"
+
+    @property
+    def tree_digest(self) -> object:
+        return self.value.get(f"file_tree_{self.hash_algorithm}")
+
+    @property
+    def content_pin_format(self) -> str:
+        return "legacy-relaxed" if self.signature_format == "legacy" else self.signature_format
 
     def canonical(self, value: object) -> bytes:
-        return canonical_rfc8785(value) if self.signature_format == "jcs-detached" else canonical_jcs(value)
+        return canonical_rfc8785(value) if self.canonicalization == "rfc8785" else canonical_jcs(value)
 
     def signing_bytes(self) -> bytes:
+        if self.signing_keys is not None:
+            return self.signing_keys.signing_bytes(self.value)
         if self.signature_format != "jcs-detached":
             return canonical_jcs(self.value)
         return detached_signing_bytes(self.value, self.signer)
@@ -171,6 +196,8 @@ class CatalogEntry:
     signature_algorithm: str | None = "ed25519"
     highest_approved_version: str | None = None
     signed_history: Mapping[str, Any] | None = None
+    signing_keys: SigningKeys | None = None
+    file_tree_sha512: str | None = None
 
     def __post_init__(self) -> None:
         if self.signed_history is not None:
@@ -179,6 +206,14 @@ class CatalogEntry:
     @property
     def content_pinned(self) -> bool:
         return self.content_digest is not None
+
+    @property
+    def required_signature_profile(self) -> str | None:
+        if self.signing_keys is not None:
+            return self.signing_keys.profile
+        if self.signed_history is not None:
+            return self.signed_history.get("signature_profile")
+        return None
 
     def as_json(self) -> dict[str, object]:
         common: dict[str, object] = {
@@ -194,7 +229,18 @@ class CatalogEntry:
             return {
                 **common,
                 "content_digest": self.content_digest,
-                "signed_history": dict(self.signed_history) if self.signed_history is not None else None,
+                "signed_history": thaw_json(self.signed_history),
+            }
+        if self.signing_keys is not None:
+            return {
+                **common,
+                "publisher": self.publisher,
+                "version": self.version,
+                "keys": self.signing_keys.as_json(),
+                "key_id": self.key_id,
+                "file_tree_sha512": self.file_tree_sha512,
+                "signature_profile": self.signing_keys.profile,
+                "highest_approved_version": self.highest_approved_version or self.version,
             }
         return {
             **common,
@@ -212,9 +258,13 @@ def _manifest_file_tree(
     manifest: dict[str, Any],
     entry: dict[str, Any],
     canonical: Callable[[object], bytes] = canonical_jcs,
+    *,
+    algorithm: FileHash = "sha256",
 ) -> dict[str, str]:
     config_file = _relative_path(manifest["config_file"], suffix=".yaml")
-    if not isinstance(manifest["file_tree"], dict) or not _SHA256.fullmatch(str(manifest["file_tree_sha256"])):
+    pattern = _SHA512 if algorithm == "sha512" else _SHA256
+    tree_digest = manifest[f"file_tree_{algorithm}"]
+    if not isinstance(manifest["file_tree"], dict) or not pattern.fullmatch(str(tree_digest)):
         raise classified(
             PluginError("manifest file tree is invalid"),
             "core_manifest_file_tree_is_invalid_0633082d",
@@ -224,7 +274,7 @@ def _manifest_file_tree(
     tree: dict[str, str] = {}
     for name, digest in manifest["file_tree"].items():
         key = _relative_path(name)
-        if not _SHA256.fullmatch(str(digest)):
+        if not pattern.fullmatch(str(digest)):
             raise classified(
                 PluginError("manifest file tree hash is invalid"),
                 "core_manifest_file_tree_hash_is_invalid_13746988",
@@ -239,7 +289,7 @@ def _manifest_file_tree(
             {},
             phase="plugin_management",
         )
-    if _sha256(canonical(tree)) != manifest["file_tree_sha256"]:
+    if hash_file_bytes(canonical(tree), algorithm) != tree_digest:
         raise classified(
             PluginError("manifest file tree digest is invalid"),
             "core_manifest_file_tree_digest_is_invalid_d7ae374b",
@@ -249,29 +299,17 @@ def _manifest_file_tree(
     return tree
 
 
-def _validate_manifest(
-    value: object,
-    directory: Path,
+def _validate_manifest_fields(
+    manifest: dict[str, Any],
+    canonical: Callable[[object], bytes],
     *,
-    canonical: Callable[[object], bytes] = canonical_jcs,
-) -> PluginManifest:
+    schema: int = 1,
+    algorithm: FileHash = "sha256",
+) -> None:
     if (
-        not isinstance(value, dict)
-        or set(value) != {"manifest", "signature"}
-        or not isinstance(value["manifest"], dict)
-        or not isinstance(value["signature"], str)
-    ):
-        raise classified(
-            PluginError("manifest wrapper is invalid"),
-            "core_manifest_wrapper_is_invalid_78f45bc9",
-            {},
-            phase="plugin_management",
-        )
-    manifest = value["manifest"]
-    if (
-        set(manifest) != _MANIFEST_FIELDS
+        set(manifest) != (_MANIFEST_FIELDS if schema == 1 else _MANIFEST_FIELDS_V2)
         or type(manifest.get("schema_version")) is not int
-        or manifest.get("schema_version") != 1
+        or manifest.get("schema_version") != schema
         or manifest.get("api_version") != "3"
         or not isinstance(manifest.get("version"), str)
     ):
@@ -288,6 +326,7 @@ def _validate_manifest(
         or not _ID.fullmatch(plugin_id)
         or not _ID.fullmatch(publisher)
         or not plugin_id.startswith(publisher + ".")
+        or not isinstance(kind, str)
         or kind not in _KINDS
     ):
         raise classified(
@@ -308,7 +347,7 @@ def _validate_manifest(
     if (
         not isinstance(manifest["capabilities"], list)
         or any(not isinstance(item, str) for item in manifest["capabilities"])
-        or type(manifest["match_priority"]) is not int
+        or type(manifest.get("match_priority", 0)) is not int
     ):
         raise classified(
             PluginError("manifest capabilities or priority is invalid"),
@@ -330,7 +369,29 @@ def _validate_manifest(
             phase="plugin_management",
         )
     _relative_path(entry["file"])
-    _manifest_file_tree(manifest, entry, canonical)
+    _manifest_file_tree(manifest, entry, canonical, algorithm=algorithm)
+
+
+def _validate_manifest(
+    value: object,
+    directory: Path,
+    *,
+    canonical: Callable[[object], bytes] = canonical_jcs,
+) -> PluginManifest:
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"manifest", "signature"}
+        or not isinstance(value["manifest"], dict)
+        or not isinstance(value["signature"], str)
+    ):
+        raise classified(
+            PluginError("manifest wrapper is invalid"),
+            "core_manifest_wrapper_is_invalid_78f45bc9",
+            {},
+            phase="plugin_management",
+        )
+    manifest = value["manifest"]
+    _validate_manifest_fields(manifest, canonical)
     try:
         public = base64.b64decode(str(manifest["public_key"]), validate=True)
     except (TypeError, ValueError) as exc:
@@ -507,6 +568,37 @@ def _validate_detached(value: dict[str, Any], directory: Path) -> PluginManifest
     )
 
 
+def _validate_detached_v2(value: dict[str, Any], directory: Path) -> PluginManifest:
+    if set(value) != {"signature_format", "profile", "manifest", "keys", "signatures"} or not isinstance(
+        value["manifest"], dict
+    ):
+        raise classified(
+            PluginError("detached manifest schema is invalid"), "plugin_policy_eee5018ee92b", {}, phase="plugin_policy"
+        )
+    manifest = value["manifest"]
+    try:
+        signing_keys = SigningKeys.parse(value["profile"], value["keys"])
+        signatures = signing_keys.parse_signatures(value["signatures"])
+        _validate_manifest_fields(manifest, canonical_rfc8785, schema=2, algorithm="sha512")
+        digest = hash_file_bytes(signing_keys.signing_bytes(manifest), "sha512")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise classified(
+            PluginError("detached signature schema is invalid"),
+            "plugin_policy_bf7959c1997e",
+            {},
+            phase="plugin_policy",
+        ) from exc
+    return PluginManifest(
+        cast(Mapping[str, Any], freeze_json(manifest)),
+        None,
+        digest,
+        directory,
+        SIGNATURE_FORMAT_V2,
+        signing_keys=signing_keys,
+        signatures=signatures,
+    )
+
+
 def read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -> PluginManifest:
     try:
         directory = existing_directory(directory, "plugin directory", required=True)
@@ -514,6 +606,8 @@ def read_manifest(directory: Path, *, mode: PluginVerificationMode = "strict") -
         raise PluginError(str(exc)) from exc
     value = _read_json(directory / "manifest.json")
     if isinstance(value, dict) and ("signature_format" in value or "signatures" in value):
+        if value.get("signature_format") == SIGNATURE_FORMAT_V2:
+            return _validate_detached_v2(value, directory)
         return _validate_detached(value, directory)
     return (
         _validate_relaxed_manifest(value, directory)
@@ -542,7 +636,7 @@ def author_settings(
     try:
         from .source_loader import _SourceContext
 
-        source = _SourceContext(manifest.directory, source_hashes).read_source(path)
+        source = _SourceContext(manifest.directory, source_hashes, manifest.hash_algorithm).read_source(path)
         value = safe_load_unique(source.decode("utf-8"))
     except DuplicateYamlKeyError as exc:
         raise configuration_error(

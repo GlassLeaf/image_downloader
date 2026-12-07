@@ -303,6 +303,7 @@ def test_plugin_mutations_create_initial_user_configuration(
             id=entry.id,
             kind="site_plugin",
             key_id="key",
+            signing_keys=None,
             value={"key_id": "key", "publisher": "publisher", "version": entry.version, "file_tree_sha256": "tree"},
         )
         monkeypatch.setattr(cli_plugin, "read_manifest", lambda _path, **kwargs: manifest)

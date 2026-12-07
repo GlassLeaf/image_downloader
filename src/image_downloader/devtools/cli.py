@@ -113,6 +113,8 @@ def parser() -> argparse.ArgumentParser:
     sign.add_argument("--key", type=Path, required=True)
     sign.add_argument("--create-key", action="store_true")
     sign.add_argument("--passphrase-stdin", action="store_true")
+    sign.add_argument("--signature-profile", default="ed25519")
+    sign.add_argument("--component-key", type=Path, action="append", default=[])
     sign.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     bind_help(result)
     return result
@@ -329,15 +331,16 @@ def main(argv: list[str] | None = None) -> int:
             show(result, structured=args.json)
             return 1 if result.get("conflicts") else 0
         if args.command == "sign":
-            from .signing import load_key, sign
+            from .signing import sign_packages
 
             target = args.target.resolve()
             if (target / "plugin-dev.yaml").is_file():
                 target = (target / read_document(target / "plugin-dev.yaml").get("target", "plugin")).resolve()
-            if args.key.resolve().is_relative_to(target):
-                raise ValueError("signing key must be outside the plugin source tree")
-            sign(target, load_key(args.key.absolute(), args.create_key, passphrase_stdin=args.passphrase_stdin))
-            show({"signed": str(target)}, structured=args.json)
+            keys = sign_packages([target], args)
+            result = {"signed": str(target)}
+            if keys is not None:
+                result.update(signature_profile=keys.profile, key_id=keys.fingerprint)
+            show(result, structured=args.json)
             return 0
         return execution_command(args)
     except KeyboardInterrupt:
