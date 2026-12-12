@@ -1,0 +1,14 @@
+{
+  "manifest": {
+    "id": "com.example.cy",
+    "publisher": "com.example",
+    "version": "0.1.0",
+    "kind": "site_plugin",
+    "capabilities": [],
+    "entry": {
+      "file": "plugin.py",
+      "class": "CyPlugin"
+    },
+    "config_file": "plugin.yaml"
+  }
+}

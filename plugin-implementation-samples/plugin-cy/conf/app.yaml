@@ -1,0 +1,8 @@
+# 設定形式v2。config_versionはメイン設定だけに記述する。
+config_version: 2
+config_format: auth-targets
+site_plugins:
+  order: [com.example.cy]
+# storage: {data_root: null}  # nullはOS標準。指定するなら絶対パス
+# plugins: {root: null}      # 通常利用はインストール後に使用
+# media: {transform_workers: 2}  # 全体の同期変換スレッド数

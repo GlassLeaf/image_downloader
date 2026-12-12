@@ -1,0 +1,14 @@
+# 開発用設定。replay.yaml から架空の資格情報を読み込みます。
+selection:
+  origins: [https://example.com]
+credentials:
+  personal:
+    email: SITE_EMAIL
+    password: SITE_PASSWORD
+auth:
+  bindings:
+    main:
+      origins: [https://example.com, https://web.example.com]
+      credentials: personal
+      access: {credential_access: allow, login: allow, auth_use: allow}
+      session: {persistence: ephemeral}

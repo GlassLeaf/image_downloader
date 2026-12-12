@@ -1,0 +1,5 @@
+config: {}
+endpoints:
+  pages:
+    origin: https://web.example.com
+    auth: session
