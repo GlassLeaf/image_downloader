@@ -344,6 +344,7 @@ class DownloadLogger:
         content_title: str | None = None,
         author: str | None = None,
         extra_fields: Mapping[str, str] | None = None,
+        chapter_url: str | None = None,
     ) -> None:
         fields = dict(extra_fields or {})
         if any(not isinstance(key, str) or not is_extra_header_key(key) for key in fields):
@@ -356,7 +357,9 @@ class DownloadLogger:
                 "core_constraint_49ee7d70a1c5",
                 phase="observability",
             )
-        lines = ["---", f"url: {self.safe_url(url)}"]
+        lines = ["---", f"input_url: {self.safe_url(url)}"]
+        if chapter_url:
+            lines.append(f"chapter_url: {self.safe_url(chapter_url)}")
         if content_title is not None:
             lines.append(f"content_title: {_safe_text(mask_log_text(content_title), 1024)}")
         if author:

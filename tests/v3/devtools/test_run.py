@@ -626,6 +626,73 @@ def test_timeout_cancels_before_worker_is_terminated(project, capfd):
     assert metadata["stop_reason"] == "timed_out"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows console control events")
+def test_windows_ctrl_c_interrupts_running_download(project):
+    directory, source = project
+    marker = source / "download.ready"
+    entry = source / "entry.source"
+    with entry.open("a", encoding="utf-8") as stream:
+        stream.write(
+            f"""
+    async def inspect(self, url, context):
+        import asyncio
+        from pathlib import Path
+        marker = Path({str(marker)!r})
+        marker.touch()
+        try:
+            await asyncio.sleep(8)
+            marker.with_suffix(".completed").touch()
+            return DownloadManifest("Completed", ())
+        finally:
+            marker.with_suffix(".cleaned").touch()
+"""
+        )
+
+    # Broadcast Ctrl+C inside a private console so pytest and its shell never receive it.
+    controller = """
+import ctypes
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+console = ctypes.WinDLL("kernel32", use_last_error=True)
+if not console.SetConsoleCtrlHandler(None, False):
+    raise ctypes.WinError(ctypes.get_last_error())
+marker = Path(sys.argv[1])
+with subprocess.Popen([sys.executable, "-m", "image_downloader.devtools", *sys.argv[2:]]) as run:
+    deadline = time.monotonic() + 15
+    while not marker.is_file() and run.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if not marker.is_file():
+        run.terminate()
+        raise RuntimeError("download did not start")
+    if not console.SetConsoleCtrlHandler(None, True) or not console.GenerateConsoleCtrlEvent(0, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    raise SystemExit(run.wait(timeout=15))
+"""
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
+    environment = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[3] / "src"))
+    result = subprocess.run(
+        [sys.executable, "-c", controller, str(marker), "run", str(directory), "--", "download", URL],
+        env=environment,
+        creationflags=subprocess.CREATE_NEW_CONSOLE,
+        startupinfo=startup,
+        capture_output=True,
+        timeout=35,
+    )
+
+    assert result.returncode == 130, result.stderr.decode(errors="replace")
+    assert marker.with_suffix(".cleaned").is_file()
+    assert not marker.with_suffix(".completed").exists()
+    (metadata_path,) = (directory / ".plugin-dev/runs").glob("*/run.json")
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    assert metadata["stop_reason"] == "interrupted"
+    assert metadata["exit_code"] == 130
+
+
 @pytest.mark.parametrize("argv", [[], ["download", URL, "--json"]])
 def test_runner_option_conflicts_do_not_create_runs(tmp_path, capsys, argv):
     assert main(["run", str(tmp_path), "--installed-only", "--source", str(tmp_path), "--", *argv]) == 2

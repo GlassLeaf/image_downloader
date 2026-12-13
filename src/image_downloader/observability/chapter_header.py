@@ -13,7 +13,9 @@ EXTRA_HEADER_KEYS = (
     "chapter_published_at",
     "chapter_publication_date",
 )
-HEADER_KEYS = ("url", "content_title", "author", "title", "subtitle", *EXTRA_HEADER_KEYS)
+_INPUT_URL_KEYS = ("url", "input_url")
+_URL_KEYS = (*_INPUT_URL_KEYS, "chapter_url")
+HEADER_KEYS = (*_URL_KEYS, "content_title", "author", "title", "subtitle", *EXTRA_HEADER_KEYS)
 _CUSTOM_KEY = re.compile(r"(content|chapter)\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*\Z")
 
 
@@ -28,11 +30,15 @@ def header_key_order(key: str) -> tuple[int, str]:
 
 
 def valid_header_keys(keys: list[str]) -> bool:
-    if keys in (["url", "title"], ["url", "title", "subtitle"]):
+    if not keys or keys[0] not in _INPUT_URL_KEYS:
+        return False
+    fields = keys[2:] if keys[:2] == ["input_url", "chapter_url"] else keys[1:]
+    if fields in (["title"], ["title", "subtitle"]):
         return True
     return (
-        {"url", "content_title", "title", "chapter_number"}.issubset(keys)
-        and len(keys) == len(set(keys))
-        and all(key in HEADER_KEYS or is_extra_header_key(key) for key in keys)
-        and keys == sorted(keys, key=header_key_order)
+        {"content_title", "title", "chapter_number"}.issubset(fields)
+        and not set(_URL_KEYS).intersection(fields)
+        and len(fields) == len(set(fields))
+        and all(key in HEADER_KEYS or is_extra_header_key(key) for key in fields)
+        and fields == sorted(fields, key=header_key_order)
     )

@@ -207,6 +207,7 @@ def test_initial_login_inspects_rented_chapter_and_fetches_cdn_for_every_support
             assert len(manifest.chapters) == 1
             chapter = manifest.chapters[0]
             assert (chapter.title, chapter.chapter_id) == ("Episode", "1")
+            assert chapter.page_url == DOMAIN + CHAPTER
             assert [image.url for image in chapter.images] == [IMAGE]
             response = await context.requests.execute(await plugin.create_image_request(chapter.images[0], context))
             assert response.body == b"image-bytes"

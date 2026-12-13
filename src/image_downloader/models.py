@@ -595,6 +595,7 @@ class Chapter:
     publication_date: str | None = field(default=None, kw_only=True, repr=False)
     log_fields: Mapping[str, str] = field(default_factory=freeze_mapping, kw_only=True, repr=False)
     plugin_data: Mapping[str, object] = field(default_factory=freeze_mapping, kw_only=True, repr=False)
+    page_url: str | None = field(default=None, kw_only=True, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "log_fields", _validate_publication_fields(self))

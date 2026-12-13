@@ -33,6 +33,9 @@ hook内の通常の失敗や不正な返却値は引き続き`PluginError`とし
 
 作品情報は `DownloadManifest`、章情報は `Chapter` で提供します。作品タイトル・作者は
 `DownloadManifest.title` / `author`、章タイトル・サブタイトルは `Chapter.title` / `subtitle` です。
+`Chapter.page_url` は任意のkeyword引数です。章の閲覧ページが分かる場合は、ページを取得したURLなどを基準に
+相対リンクを解決し、絶対HTTP(S) URLを渡します。章ログには伏字処理した値を `chapter_url` として記録します。
+
 両DTOに keyword-only の `published_at: str | None`、`publication_date: str | None`、
 `log_fields: Mapping[str, str]` を指定できます。既定値はそれぞれ `None`、`None`、空mappingです。
 日時はサイトの表記を保持し、日付解析やタイムゾーン変換を行いません。
@@ -60,6 +63,7 @@ def example_manifest() -> DownloadManifest:
                 number=1,
                 title="第1話",
                 subtitle="出会い",
+                page_url="https://example.com/viewer/chapter-1/",
                 published_at="2026-11-01 09:00 JST",
                 log_fields={"edition": "改訂版"},
                 images=(),

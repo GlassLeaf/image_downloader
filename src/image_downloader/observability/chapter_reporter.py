@@ -70,6 +70,7 @@ class ChapterReporter:
             self.logger.chapter_header,
             self.reporter_id,
             url=self._source_url,
+            chapter_url=self.chapter.page_url,
             title=self.chapter.title,
             subtitle=self.chapter.subtitle or None,
             content_title=self._manifest.title,

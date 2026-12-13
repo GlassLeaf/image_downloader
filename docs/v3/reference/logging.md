@@ -10,7 +10,8 @@
 
 ```text
 ---
-url: https://example.com/work
+input_url: https://example.com/work
+chapter_url: https://example.com/viewer/chapter-1/
 content_title: 作品A
 author: 作者名
 title: 第1話
@@ -27,11 +28,15 @@ chapter.edition: 改訂版
 ---
 ```
 
-先頭は `url` → `content_title` → `author` → `title` → `subtitle` の固定順です。
-`url` は操作に渡された元URL、`content_title` と `author` は `DownloadManifest`、
-`title` と `subtitle` は `Chapter` の情報です。`url`・`content_title`・`title`・`chapter_number`
-は常に出力し、それ以外の標準項目がNoneまたは空文字列なら省略します。
-日付・日時の表記は変換しません。
+先頭は `input_url` → `chapter_url` → `content_title` → `author` → `title` → `subtitle` の固定順です。
+`input_url` はダウンロード操作に渡された元URLです。通常downloadではユーザー指定URL、
+workflowでは各ダウンロードに渡した候補URLです。`chapter_url` は `Chapter.page_url` に指定された章の閲覧ページです。
+作品ページから複数章を取得すると、各章のログに同じ `input_url` とそれぞれの `chapter_url` を記録します。
+どちらのURLにも既存のURL伏字処理を適用します。
+
+`content_title` と `author` は `DownloadManifest`、`title` と `subtitle` は `Chapter` の情報です。
+`input_url`・`content_title`・`title`・`chapter_number` は常に出力し、それ以外の標準項目が
+Noneまたは空文字列なら省略します。日付・日時の表記は変換しません。
 
 独自項目は `DownloadManifest.log_fields` を `content.<key>`、`Chapter.log_fields` を
 `chapter.<key>` として標準項目の後に出力します。作品側、章側の順で、各側はキー順です。
@@ -39,14 +44,14 @@ chapter.edition: 改訂版
 値は秘密値マスク、制御文字除去による単一行化、1024文字の制限（超過時は末尾に `…`）を受けます。
 フォルダ名の書式とは独立しています。
 
-`DownloadLogger.chapter_header()` の既存引数に、省略可能なkeyword引数 `content_title`、`author`、
-`extra_fields: Mapping[str, str] | None` を追加しています。`extra_fields` は先頭5項目以外の
-上記標準項目と `content.<key>` / `chapter.<key>` を受け付け、値は文字列に限ります。
-無効なキー・先頭5項目の上書きはValueError、不正な値の型はTypeErrorです。
-既存の引数だけの呼出しは旧形式を出力できます。
+`DownloadLogger.chapter_header()` の `url` 引数は `input_url` として出力し、任意の `chapter_url` 引数は
+章の閲覧ページとして出力します。`extra_fields` は `content_id` から `chapter_publication_date` までの
+標準項目と `content.<key>` / `chapter.<key>` を受け付け、値は文字列に限ります。
+無効なキーはValueError、不正な値の型はTypeErrorです。
 
-`verify logs` は旧形式・新形式・追記による両者の混在を検証します。既存ログは書き換えず、
-新しいdownloadは新形式を追記します。独自項目の値にある `error:` などは失敗記録として解釈しません。
+`verify logs` は `url` の旧ヘッダー、`input_url` の新ヘッダー、同じファイルへの追記による混在を検証します。
+章ログを外部ツールで読む場合は入力URLの項目名として両方を扱ってください。
+独自項目の値にある `error:` などは失敗記録として解釈しません。
 
 ## workflowの実行記録ファイル
 

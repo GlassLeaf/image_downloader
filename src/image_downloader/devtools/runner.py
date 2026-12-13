@@ -9,9 +9,24 @@ import os
 import signal
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
+
+
+def _wait_for_worker(process: subprocess.Popen[Any], timeout: float | None) -> int:
+    if sys.platform != "win32":
+        return process.wait(timeout=timeout)
+
+    # Windows Popen.wait() can defer Ctrl+C until the process exits.
+    deadline = time.monotonic() + timeout if timeout is not None else math.inf
+    while (status := process.poll()) is None:
+        remaining = deadline - time.monotonic()
+        if timeout is not None and remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        time.sleep(min(0.1, remaining))
+    return status
 
 
 def _interrupt(process: subprocess.Popen[Any]) -> None:
@@ -22,19 +37,18 @@ def _interrupt(process: subprocess.Popen[Any]) -> None:
             process.send_signal(signal.CTRL_BREAK_EVENT)
         else:
             process.send_signal(signal.SIGINT)
-    except OSError:
-        if process.poll() is None:
-            raise
-        return
-    try:
         process.wait(timeout=3)
-    except (subprocess.TimeoutExpired, KeyboardInterrupt):
-        process.terminate()
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=2)
+        return
+    except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt):
+        if process.poll() is not None:
+            return
+
+    process.terminate()
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=2)
 
 
 def run_command(args: argparse.Namespace, argv: list[str]) -> int:
@@ -90,7 +104,7 @@ def run_command(args: argparse.Namespace, argv: list[str]) -> int:
         return 1
     reason = None
     try:
-        status = process.wait(timeout=args.timeout)
+        status = _wait_for_worker(process, args.timeout)
     except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
         reason = "interrupted" if isinstance(error, KeyboardInterrupt) else "timed_out"
         _interrupt(process)

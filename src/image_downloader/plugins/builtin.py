@@ -138,7 +138,7 @@ class GenericHtmlPlugin:
         images = parser.images
         if type(self) is GenericHtmlPlugin:
             images = [replace(image, referer=_automatic_referer(response.url, image.url)) for image in images]
-        return DownloadManifest(parser.title, (Chapter(1, parser.title, images=tuple(images)),))
+        return DownloadManifest(parser.title, (Chapter(1, parser.title, images=tuple(images), page_url=response.url),))
 
     async def check_updates(self, url: str, context: PluginExecutionContext) -> UpdateSnapshot:
         manifest = await self._load_manifest(url, context)

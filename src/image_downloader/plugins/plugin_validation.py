@@ -108,6 +108,8 @@ def validate_manifest(plugin_id: str, hook: str, value: object) -> None:
 
 def validate_chapter(plugin_id: str, hook: str, chapter: Chapter, chapter_index: int) -> None:
     validate_publication(plugin_id, hook, chapter)
+    if chapter.page_url is not None:
+        validate_http_url(plugin_id, hook, chapter.page_url, "inspect returned an invalid chapter page URL")
     validate_plugin_data(plugin_id, hook, chapter.plugin_data)
     if isinstance(chapter.number, bool) or not isinstance(chapter.number, int) or chapter.number < 0:
         raise classified(

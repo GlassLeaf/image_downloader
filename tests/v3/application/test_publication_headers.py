@@ -31,6 +31,7 @@ def _manifest() -> DownloadManifest:
                 "出会い",
                 (ImageResource("https://example.test/1.png"),),
                 "chapter-1",
+                page_url="https://viewer.example.test/abc/chapter1/?page=1&token=chapter-secret",
                 published_at="2026-11-01 09:00 JST",
                 publication_date="2026-11-01",
                 log_fields={"edition": "改訂版", "publisher": "章の出版社", "empty": ""},
@@ -118,6 +119,14 @@ def test_invoker_revalidates_publication_fields(on_chapter, name, value):
 
 def test_real_download_writes_publication_header_in_fixed_order(tmp_path, monkeypatch):
     manifest = _manifest()
+    first = manifest.chapters[0]
+    second = Chapter(
+        2,
+        "第2話",
+        images=(ImageResource("https://example.test/2.png"),),
+        page_url="https://viewer.example.test/abc/chapter2/",
+    )
+    manifest = replace(manifest, chapters=(first, second))
 
     async def inspect(self, url, context):
         return manifest
@@ -134,15 +143,17 @@ def test_real_download_writes_publication_header_in_fixed_order(tmp_path, monkey
     async def scenario():
         async with RuntimeComposer(config, config_root=tmp_path, plugin_root=tmp_path / "plugins").compose() as service:
             await attach_transport(service)
-            result = await service.download(DownloadRequest(url="https://example.test/work"))
+            result = await service.download(DownloadRequest(url="https://example.test/work?token=input-secret"))
             assert not result.failures
-            return Path(result.saved_files[0]).parent / "log.log"
+            return tuple(Path(file).parent / "log.log" for file in result.saved_files)
 
-    path = asyncio.run(scenario())
-    lines = path.read_text(encoding="utf-8").splitlines()
-    assert lines[:18] == [
+    first_log, second_log = asyncio.run(scenario())
+    text = first_log.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert lines[:19] == [
         "---",
-        "url: https://example.test/work",
+        "input_url: https://example.test/work?token=[REDACTED]",
+        "chapter_url: https://viewer.example.test/abc/chapter1/?page=1&token=[REDACTED]",
         "content_title: 作品A",
         "author: 作者名",
         "title: 第1話",
@@ -160,13 +171,24 @@ def test_real_download_writes_publication_header_in_fixed_order(tmp_path, monkey
         "chapter.publisher: 章の出版社",
         "---",
     ]
-    assert "must-not-be-logged" not in path.read_text(encoding="utf-8")
-    assert verify_logs(path)["status"] == "passed"
+    assert "must-not-be-logged" not in text
+    assert "input-secret" not in text and "chapter-secret" not in text
+    assert second_log.read_text(encoding="utf-8").splitlines()[:3] == [
+        "---",
+        "input_url: https://example.test/work?token=[REDACTED]",
+        "chapter_url: https://viewer.example.test/abc/chapter2/",
+    ]
+    assert verify_logs(first_log)["status"] == verify_logs(second_log)["status"] == "passed"
 
 
 def test_logger_omissions_safety_and_mixed_history(tmp_path):
     path = tmp_path / "log.log"
-    path.write_text("---\nurl: https://example.test/old\ntitle: old\n---\ndone\n", encoding="utf-8")
+    path.write_text(
+        "---\nurl: https://example.test/old\ntitle: old\n---\ndone\n"
+        "---\nurl: https://example.test/extended\ncontent_title: book\n"
+        "title: chapter\nchapter_number: 1\n---\ndone\n",
+        encoding="utf-8",
+    )
 
     async def scenario():
         logger = DownloadLogger()
@@ -190,7 +212,8 @@ def test_logger_omissions_safety_and_mixed_history(tmp_path):
 
     asyncio.run(scenario())
     text = path.read_text(encoding="utf-8")
-    assert "content_title: \ntitle: chapter\nchapter_number: 0\n" in text
+    assert "input_url: https://example.test/work\ncontent_title: \ntitle: chapter\nchapter_number: 0\n" in text
+    assert "chapter_url:" not in text
     assert "author:" not in text and "subtitle:" not in text
     assert "private-secret" not in text
     assert "\nerror:" not in text
@@ -203,7 +226,9 @@ def test_logger_omissions_safety_and_mixed_history(tmp_path):
     assert verify_logs(path)["status"] == "failed"
 
 
-@pytest.mark.parametrize("key", ["title", "url", "content_title", "author", "subtitle", "unknown", "content.Bad"])
+@pytest.mark.parametrize(
+    "key", ["title", "url", "input_url", "chapter_url", "content_title", "author", "subtitle", "unknown", "content.Bad"]
+)
 def test_logger_rejects_invalid_or_overwriting_extra_fields(key):
     async def scenario():
         with pytest.raises(ValueError, match="invalid chapter header field"):
@@ -238,6 +263,9 @@ def test_inspection_and_development_roundtrip_publication_fields(tmp_path):
         "url: u\ncontent_title: c\ntitle: t\nchapter_number: 1\nauthor: a\n",  # wrong order
         "url: u\ncontent_title: c\ntitle: t\nchapter_number: 1\ncontent.Bad: x\n",
         "url: u\ncontent_title: c\ntitle: t\nchapter_number: 1\nchapter_number: 2\n",
+        "url: u\ninput_url: i\ncontent_title: c\ntitle: t\nchapter_number: 1\n",
+        "url: u\nchapter_url: x\ncontent_title: c\ntitle: t\nchapter_number: 1\n",
+        "input_url: u\ncontent_title: c\ntitle: t\nchapter_number: 1\nchapter_url: x\n",
     ],
 )
 def test_verifier_rejects_malformed_extended_headers(tmp_path, body):

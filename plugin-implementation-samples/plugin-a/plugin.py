@@ -241,7 +241,8 @@ class ADownloadPlugin:
         content_title = ""
         for chapter_info in chapter_infos:
             if chapter_info["rental"]["isFree"] or chapter_info["rental"]["isOnRental"]:
-                page_info = await self.get_chapter_page_info(ADownloadPlugin.domain + chapter_info["url"], context)
+                chapter_url = ADownloadPlugin.domain + chapter_info["url"]
+                page_info = await self.get_chapter_page_info(chapter_url, context)
                 import logging
 
                 logging.getLogger(__name__).info(
@@ -269,6 +270,7 @@ class ADownloadPlugin:
                         title=page_info["subtitle"],
                         images=tuple(images),
                         plugin_data={"placeholder": page_info["page"]["placeholder"]},
+                        page_url=chapter_url,
                     )
                 )
                 chapter_num += 1
