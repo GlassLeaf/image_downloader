@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
-
+from collections.abc import Mapping
 from urllib.parse import urljoin
+
 from bs4 import BeautifulSoup
 
 # devtools:imports:begin
-from collections.abc import Mapping
 from image_downloader import (
     AuthFlow,
     AuthMode,
@@ -23,6 +23,7 @@ from image_downloader import (
     RequestSpec,
     TransformContext,
 )
+
 # devtools:imports:end
 
 HOST_NAME = 'host.jp'
@@ -50,15 +51,15 @@ class FlPlugin:
         return HOST_NAME in url
     # devtools:end matches
 
-    async def get_readable_episode_url(self,url: str, context: PluginExecutionContext):
-        work_id = ''
+    async def get_readable_episode_url(self, url: str, context: PluginExecutionContext):
         episode_urls = []
-        m = re.search('magazine/(.+)/?.*',url)
-        if m:
-            work_id = m[1]
+        if re.search('magazine/(.+)/?.*', url):
             response = await context.requests.execute(RequestSpec(url))
-            soup = BeautifulSoup(response.body,'html.parser')
-            episode_urls = [urljoin(f'https://comic.{HOST_NAME}',elem['href']) for elem in soup.select('.cb-story-desc ~ .cb-story-links .cb-story-links__item > a') if elem.get('href')]
+            soup = BeautifulSoup(response.body, 'html.parser')
+            episode_links = soup.select('.cb-story-desc ~ .cb-story-links .cb-story-links__item > a')
+            episode_urls = [
+                urljoin(f'https://comic.{HOST_NAME}', link['href']) for link in episode_links if link.get('href')
+            ]
             episode_urls = list(dict.fromkeys(episode_urls))
         elif '/manga/' in url:
             episode_urls = [url]
@@ -70,12 +71,15 @@ class FlPlugin:
         title = ''
         subtitle = ''
         soup = BeautifulSoup(response.body,'html.parser')
-        image_urls = [urljoin(f'https://comic.{HOST_NAME}',img['src']) for img in soup.select('.manga-content__image img') if img.get('src')]
-        expected_image_count = len(soup.select('.manga-content__image img'))
+        image_elements = soup.select('.manga-content__image img')
+        image_urls = [
+            urljoin(f'https://comic.{HOST_NAME}', img['src']) for img in image_elements if img.get('src')
+        ]
+        expected_image_count = len(image_elements)
         if len(image_urls) != expected_image_count:
-            raise PluginError(f'Some images are ommited. expected number of images = {expected_image_count} , actual = {len(image_urls)}')
+            raise PluginError(f'Expected {expected_image_count} image URLs, found {len(image_urls)}')
         if expected_image_count == 0:
-            raise PluginError('No images detected. one or more images shoud exist')
+            raise PluginError('No images detected. Expected at least one image.')
         title = soup.select('.manga-header__name > [class*=manga-header__name--]')[0].text
         subtitle = soup.select('.manga-header__title')[0].text
         return (title,subtitle,image_urls)
@@ -93,16 +97,17 @@ class FlPlugin:
         title = ''
         for idx,chapter_url in enumerate(chapter_urls,1):
             title,subtitle,image_urls = await self.get_chapter_info(chapter_url,context)
-            chapters.append(Chapter(number=idx,
-                                    title=subtitle,
-                                    subtitle=subtitle,
-                                    images=tuple(ImageResource(src,index=image_index) for image_index,src in enumerate(image_urls,1)),
-                                    page_url=chapter_url))
+            images = tuple(ImageResource(src, index=index) for index, src in enumerate(image_urls, 1))
+            chapters.append(
+                Chapter(number=idx, title=subtitle, subtitle=subtitle, images=images, page_url=chapter_url)
+            )
         return DownloadManifest(title=title,chapters=tuple(chapters))
     # devtools:end inspect
 
     # devtools:begin create_image_request
-    async def create_image_request(self, image: ImageResource, context: PluginExecutionContext) -> RequestSpec | ImageFetchRequest:
+    async def create_image_request(
+        self, image: ImageResource, context: PluginExecutionContext
+    ) -> RequestSpec | ImageFetchRequest:
         # 実装: locator/image_idから絶対HTTP(S)要求を組み立てる。短命URLはここで発行する。
         # 注意: 補助APIはcontext.requestsを使う。画像本体は取得せずRequestSpecまたはImageFetchRequestを返す。
         # コンテキストは読取り専用。新しいDTOを返す。
@@ -113,7 +118,9 @@ class FlPlugin:
     # devtools:end create_image_request
 
     # devtools:begin recover_image_request
-    async def recover_image_request(self, image: ImageResource, failed: RequestSpec, response: RequestResponse, context: PluginExecutionContext) -> RequestSpec | ImageFetchRequest | None:
+    async def recover_image_request(
+        self, image: ImageResource, failed: RequestSpec, response: RequestResponse, context: PluginExecutionContext
+    ) -> RequestSpec | ImageFetchRequest | None:
         # 実装: 認証更新後も残るHTTPエラー時のURL再発行。利用しない場合はreturn None。最大一回。
         # 注意: transport障害時には呼ばれない。独自の無制限再試行をしない。bare RequestSpecは直前データを維持する。
         # コンテキストは読取り専用。新しいDTOを返す。
@@ -136,7 +143,8 @@ class FlPlugin:
 
     # devtools:begin transform_image
     def transform_image(self, artifact: ImageArtifact, context: TransformContext) -> ImageArtifact:
-        # 実装: サイト側の同期画像変換。変換不要ならreturn artifact。同期で新しいImageArtifactを返す。data/content_type/extensionを整合させsource_url/image_idを保持。
+        # 実装: サイト側の同期画像変換。変換不要ならreturn artifact。
+        # 新しいImageArtifactのdata/content_type/extensionを整合させ、source_url/image_idを保持する。
         # 注意: 通信・資格情報取得・最終ファイル保存は禁止。同一インスタンスへのスレッド並行呼出しに対応する。
         # コンテキストは読取り専用。新しいDTOを返す。
         # 契約: docs/v3/reference/plugin-hooks.md
