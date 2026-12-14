@@ -1,0 +1,14 @@
+{
+  "manifest": {
+    "id": "com.example.fl",
+    "publisher": "com.example",
+    "version": "0.1.0",
+    "kind": "site_plugin",
+    "capabilities": [],
+    "entry": {
+      "file": "plugin.py",
+      "class": "FlPlugin"
+    },
+    "config_file": "plugin.yaml"
+  }
+}

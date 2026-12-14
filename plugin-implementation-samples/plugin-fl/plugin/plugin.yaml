@@ -1,0 +1,4 @@
+# 作者既定値。署名対象。利用者の値はconf/plugin-settingsへ。
+config: {}
+# authentication: {}  # 作者の認証確認方針。利用者の許可ではない
+# endpoints: {}
