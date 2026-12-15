@@ -12,7 +12,7 @@ profileの`logs/workflow`でUTC開始日時・RUN_IDごとの`_run1.plan.json`�
 
 予定保存失敗はその周回の取得を止める。逐次ログの片方が失敗しても取得と他方の記録は続く。
 `--workflow-progress-log disabled`は逐次ログだけを止め、予定は残す。dry-runはどちらも作らない。
-専用記録は原文URLを含み、自動削除されない。`state workflow prune`は専用ログを整理しない。
+専用記録は原文URLを含む。`state workflow prune-logs` で手動整理できる。`state workflow prune` の整理対象は実行履歴台帳。
 書込みのOS I/O停止、強制終了時の欠落などは[専用ログ](../reference/logging.md#workflow-execution-files)を参照する。
 
 ### workflowの画像とログは同じディレクトリに出力されるか？
@@ -572,4 +572,4 @@ Referer制限は画像URL・index・image_idとrevisionの計算方式を変え�
 
 `--dry-run`はHTMLによる一覧確認だけを行い、対象manifest・画像を取得せず履歴も保存しない。別のプラグインが更新確認に非対応なら、安全な固定エラー`update_check_unsupported`（終了コード4）で停止する。古い履歴の`plugin_error`は書き換えない。詳しくは[CLI](../reference/cli.md)と[API](../reference/library-api.md)を参照。
 
-既定の保持はprofile全体で90日・100MiB。表示では期限切れを隠すだけなので、workflowを実行しない期間には`state workflow prune --dry-run`で確認し、`state workflow prune`で物理整理する。大きすぎる新規結果は完全保存し、通常保存時には期間内の既存履歴を容量理由で削除しない。明示的pruneも期間内の最後の1件を残すため、容量上限は絶対上限ではない。上限超過が残る場合は設定変更または履歴の退避が必要。
+通常 workflow は実行履歴を保存し、期限が過ぎた記録も手動で整理するまで表示する。実行履歴台帳と専用ログを別々に判定し、既定では90日以上経過した実行があるか容量が100 MiBを超えたときに整理を案内する。台帳は `state workflow prune --dry-run`、取得予定 JSON・逐次 JSONL・逐次 `.log` は `state workflow prune-logs --run-id RUN_ID --dry-run` で確認できる。手動の履歴整理は期間内の最後の1件を残すため、整理後も容量が上限を超える場合がある。

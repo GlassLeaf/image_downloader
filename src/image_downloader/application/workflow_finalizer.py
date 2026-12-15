@@ -12,7 +12,13 @@ from ..configuration.models import AppConfig
 from ..exceptions import WorkflowCancelledError, WorkflowExecutionError
 from ..models import WorkflowResult
 from ..storage.workflow_logging import WorkflowLogWriter
-from .workflow_recording import _settle, record_result, revise_result
+from .workflow_recording import (
+    _settle,
+    check_workflow_log_retention,
+    emit_retention_warnings,
+    record_result,
+    revise_result,
+)
 from .workflow_reporting import stopped_status, workflow_outcome, workflow_status
 from .workflow_runtime import WorkflowRuntime
 
@@ -24,7 +30,9 @@ class WorkflowFinalizer:
     def __init__(self, runtime: WorkflowRuntime) -> None:
         self.runtime = runtime
 
-    async def finish(self, execution: _WorkflowExecution, failure: BaseException | None) -> WorkflowResult:
+    async def finish(
+        self, execution: _WorkflowExecution, failure: BaseException | None, *, check_retention: bool
+    ) -> WorkflowResult:
         runtime = self.runtime
         result = execution.result(failure)
         status = stopped_status(failure) if failure is not None and not result.timed_out else workflow_status(result)
@@ -68,6 +76,16 @@ class WorkflowFinalizer:
                 result = exc.result if isinstance(exc, WorkflowCancelledError) else result
             await _settle(partial(execution.log.finish, result, 130, workflow_outcome(result), correction=True))
         result = replace(result, workflow_log=execution.log.result)
+        if check_retention:
+            try:
+                result = await check_workflow_log_retention(runtime.config, result)
+            except asyncio.CancelledError as exc:
+                if failure is None:
+                    failure = exc
+                    result, _ = await revise_after_close(
+                        runtime.config, replace(result, cancelled=True, stop_error=None), 130, runtime.outputs.root
+                    )
+            emit_retention_warnings(result)
         if failure is not None:
             if isinstance(failure, asyncio.CancelledError):
                 raise WorkflowCancelledError(result) from failure

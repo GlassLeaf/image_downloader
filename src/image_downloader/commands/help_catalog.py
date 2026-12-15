@@ -199,6 +199,12 @@ COMMANDS = {
         "state workflow prune",
         variant="--dry-run",
     ),
+    "state workflow prune-logs": command(
+        "Delete selected workflow plans and both progress logs from one profile.",
+        f"state workflow prune-logs --run-id {RUN} --dry-run",
+        notes=("Choose --run-id or --before. No files are removed while a workflow is active in the profile.",),
+        related=("state workflow prune",),
+    ),
     "state workflow targets": command(
         "List download target URLs and their statuses, using saved registrations or a live update query.",
         "state workflow targets",

@@ -47,15 +47,17 @@ def test_retention_boundary_and_read_without_rewrite(tmp_path):
     boundary = record(ended=NOW - timedelta(days=90))
     recent = record(ended=NOW - timedelta(days=90) + timedelta(microseconds=1))
     history.save(boundary, now=boundary.ended_at)
-    history.save(recent, now=recent.ended_at)
+    status = history.save(recent, now=NOW)
+    assert status.expired and not status.over_limit
     before = (tmp_path / "workflow-history.json").read_bytes()
-    assert history.visible(NOW) == [recent]
+    assert history.visible() == [boundary, recent]
     assert (tmp_path / "workflow-history.json").read_bytes() == before
     preview = history.prune(dry_run=True, now=NOW)
     assert preview.deleted_run_ids == (boundary.run_id,)
     assert preview.expired_count == 1
     assert (tmp_path / "workflow-history.json").read_bytes() == before
     assert history.prune(now=NOW).deleted_run_ids == preview.deleted_run_ids
+    assert history.visible() == [recent]
 
 
 def test_utf8_size_oldest_eviction_and_oversized_new_result(tmp_path):
@@ -67,26 +69,27 @@ def test_utf8_size_oldest_eviction_and_oversized_new_result(tmp_path):
     cap = len(encode_records([old, middle]))
     history = store(tmp_path, size=cap)
     history.save(old, now=NOW)
-    history.save(middle, now=NOW)
-    assert history.save(large, now=NOW)  # Single incoming result exceeds cap: keep all.
-    assert len(history.visible(NOW)) == 3
+    assert not history.save(middle, now=NOW).over_limit
+    assert history.save(large, now=NOW).over_limit
+    assert len(history.visible()) == 3
     preview = history.prune(dry_run=True, now=NOW)
     assert preview.deleted_run_ids == (old.run_id, middle.run_id)
     assert preview.over_limit
     assert preview.before_bytes == len((tmp_path / "workflow-history.json").read_bytes())
     assert preview.after_bytes == len(encode_records([large]))
     history.prune(now=NOW)
-    assert history.visible(NOW) == [large]
+    assert history.visible() == [large]
     assert history.prune(now=NOW + timedelta(days=91)).expired_count == 1
-    assert history.visible(NOW + timedelta(days=91)) == []
+    assert history.visible() == []
 
 
-def test_normal_capacity_prunes_oldest_whole_run(tmp_path):
+def test_capacity_warns_at_save_and_prunes_only_on_request(tmp_path):
     runs = [record(ended=NOW + timedelta(seconds=i)) for i in range(3)]
     history = store(tmp_path, size=len(encode_records(runs[1:])))
-    for run in runs:
-        history.save(run, now=NOW)
-    assert history.visible(NOW) == runs[1:]
+    assert [history.save(run, now=NOW).over_limit for run in runs] == [False, False, True]
+    assert history.visible() == runs
+    assert history.prune(now=NOW).deleted_run_ids == (runs[0].run_id,)
+    assert history.visible() == runs[1:]
 
 
 def test_prune_measures_actual_utf8_bytes_including_crlf(tmp_path):
@@ -105,10 +108,10 @@ def test_concurrent_merge_and_same_run_revision(tmp_path):
     runs = [record(plugin=f"plugin.{i}") for i in range(8)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda r: history.save(r, now=NOW), runs))
-    assert {r.run_id for r in history.visible(NOW)} == {r.run_id for r in runs}
+    assert {r.run_id for r in history.visible()} == {r.run_id for r in runs}
     history.revise(runs[0].run_id, dict(runs[0].details), 5)
-    assert len(history.visible(NOW)) == 8
-    assert next(r for r in history.visible(NOW) if r.run_id == runs[0].run_id).exit_code == 5
+    assert len(history.visible()) == 8
+    assert next(r for r in history.visible() if r.run_id == runs[0].run_id).exit_code == 5
 
 
 def _process_save(root, ready, start, name):
@@ -137,7 +140,7 @@ def test_independent_processes_merge_under_shared_history_lock(tmp_path):
             # to settle before judging the worker's exit status on Windows.
             process.join(60)
             assert process.exitcode == 0
-        assert {r.plugin_id for r in store(tmp_path).visible(NOW)} == {f"plugin.{i}" for i in range(3)}
+        assert {r.plugin_id for r in store(tmp_path).visible()} == {f"plugin.{i}" for i in range(3)}
     finally:
         start.set()
         for process in processes:
@@ -337,7 +340,9 @@ def test_profile_filtering_history_only_feed_and_config_changes(tmp_path):
     assert state.get_workflow(FEED)[0].source_url == FEED
     assert state.list_runs(plugin_id="missing") == ()
     short_config = service.config.model_copy(update={"workflow_history": WorkflowHistory(max_age_days=1)})
-    assert WorkflowStateService(short_config).list_workflows() == ()
+    short_state = WorkflowStateService(short_config)
+    assert short_state.get_run(old.run_id) == old
+    assert short_state.prune_history(dry_run=True).deleted_run_ids == (old.run_id,)
     other_profile = service.config.model_copy(
         update={"profile": service.config.profile.model_copy(update={"default": "other"})}
     )

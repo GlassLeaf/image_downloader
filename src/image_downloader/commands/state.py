@@ -5,14 +5,18 @@ from __future__ import annotations
 import asyncio
 import sys
 from dataclasses import asdict
+from functools import partial
 
 from .._diagnostic import classified
 from ..application.workflow_recording import SIZE_WARNING
 from ..application.workflow_state import WorkflowStateService
+from ..configuration.paths import resolve_paths
 from ..diagnostic_rendering import history_display
 from ..exceptions import ConfigurationError
 from ..models import WorkflowStateView
+from ..storage.transactions import finish_transaction
 from ..storage.workflow_history import run_payload as stored_run_payload
+from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from .outcome import CommandOutcome
 from .prepared import PreparedCommand, StateArguments
 from .setup import _config_for
@@ -61,6 +65,8 @@ class StateCommandHandler:
             from .workflow_targets import workflow_targets_command
 
             return await workflow_targets_command(args, outcome)
+        if action == "prune-logs":
+            return await _prune_logs(args, outcome)
         values = tokens[2:]
         if action not in {"list", "show", "history", "run", "prune"}:
             raise classified(
@@ -103,8 +109,8 @@ class StateCommandHandler:
                 phase="command_initialization",
             )
         config, _, _, _ = _config_for(args, None, rewrite_user_layers=False)
-        service = WorkflowStateService(config)
         payload: dict[str, object] = {"operation": "state", "resource": "workflow", "action": action}
+        service = WorkflowStateService(config)
         status = 0
         if action in {"list", "show"}:
             if action == "show":
@@ -125,14 +131,30 @@ class StateCommandHandler:
             status = 0 if run else 1
         else:
             # A started atomic cleanup settles before cancellation propagates.
-            from functools import partial
-
-            from ..storage.workflow import finish_transaction
-
             pruned = await finish_transaction(partial(service.prune_history, dry_run=args.dry_run))
             payload["prune"] = asdict(pruned)
             if pruned.over_limit:
                 print(f"warning: {SIZE_WARNING}", file=sys.stderr)
-        if status:
-            payload["not_found"] = True
+        payload = dict(payload, not_found=True) if status else payload
         return outcome.set_result(payload, status, text=lambda: print_state(payload))
+
+
+async def _prune_logs(args: StateArguments, outcome: CommandOutcome) -> int:
+    config, _, _, _ = _config_for(args, None, rewrite_user_layers=False)
+    maintenance = WorkflowLogMaintenance(resolve_paths(config)["profile"])
+    result = await finish_transaction(
+        partial(maintenance.prune, run_id=args.run_id, before=args.workflow_logs_before, dry_run=args.dry_run)
+    )
+    payload = {
+        "operation": "state",
+        "resource": "workflow",
+        "action": "prune-logs",
+        "prune_logs": {
+            **asdict(result),
+            "profile": config.profile.default,
+            "file_count": len(result.files),
+            "total_bytes": sum(item.size_bytes or 0 for item in result.files),
+            "deleted_bytes": sum(item.size_bytes or 0 for item in result.files if item.status == "deleted"),
+        },
+    }
+    return outcome.set_result(payload, int(result.busy or result.failed), text=lambda: print_state(payload))

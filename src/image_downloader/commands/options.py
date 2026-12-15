@@ -66,7 +66,12 @@ _PLUGIN_MUTATIONS = frozenset({"plugin install", "plugin trust", "plugin revoke"
 _PLUGIN = _PLUGIN_MUTATIONS | {"plugin list"}
 _TARGETS = frozenset("state workflow " + action for action in ("targets", "set", "reset"))
 _TARGET_MUTATIONS = frozenset({"state workflow set", "state workflow reset"})
-_STATE = frozenset("state workflow " + action for action in ("list", "show", "run", "history", "prune")) | _TARGETS
+_PRUNE_LOGS = frozenset({"state workflow prune-logs"})
+_STATE = (
+    frozenset("state workflow " + action for action in ("list", "show", "run", "history", "prune"))
+    | _TARGETS
+    | _PRUNE_LOGS
+)
 _CONFIG_EDITS = frozenset(
     {
         *("config routing " + action for action in ("add", "remove", "move", "clear")),
@@ -145,7 +150,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         repeat=True,
         dest="origin_values",
     ),
-    OptionDefinition("before", frozenset({"config routing add", "config routing move"}), metavar="ID"),
+    OptionDefinition("before", frozenset({"config routing add", "config routing move"}) | _PRUNE_LOGS, metavar="ID"),
     OptionDefinition("after", frozenset({"config routing add", "config routing move"}), metavar="ID"),
     OptionDefinition(
         "credential",
@@ -268,9 +273,10 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         help="explicit Chrome Default profile source; cookie browser-import only",
     ),
     OptionDefinition("limit", frozenset({"state workflow history"}), int, help="history limit (default: 20)"),
+    OptionDefinition("run-id", _PRUNE_LOGS, metavar="RUN_ID"),
     OptionDefinition(
         "dry-run",
-        frozenset({"workflow", "state workflow prune"}) | _TARGET_MUTATIONS | _CONFIG_EDITS,
+        frozenset({"workflow", "state workflow prune"}) | _TARGET_MUTATIONS | _CONFIG_EDITS | _PRUNE_LOGS,
         default=False,
         flag=True,
         help="preview workflow URL selection, state changes or history pruning",
@@ -336,5 +342,6 @@ CONFLICT_GROUPS = (
     ("inspect-only", "refresh-update-snapshot"),
     ("filter-workflow-url", "query-targets-from-workflow-url"),
     ("before", "after"),
+    ("run-id", "before"),
     ("url", "host"),
 )

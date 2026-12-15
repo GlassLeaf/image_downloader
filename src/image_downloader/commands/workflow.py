@@ -13,6 +13,7 @@ from ..application.additional_files import additional_file_payload
 from ..application.requests import WorkflowPlanRequest, WorkflowRequest
 from ..application.runtime_configuration import ConfiguredRuntimeComposer as RuntimeComposer
 from ..application.workflow_finalizer import revise_after_close
+from ..application.workflow_recording import check_workflow_log_retention, emit_retention_warnings
 from ..application.workflow_reporting import stopped_status, workflow_outcome, workflow_status
 from ..application.workflow_selection import FIRST_RUN_NOTE, workflow_selection
 from ..configuration.models import AppConfig
@@ -37,6 +38,7 @@ from ..models import (
 )
 from ..privacy.log_safety import safe_exception_name, safe_locator, safe_relative_path, safe_url
 from ..storage.transactions import settle_operation
+from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from .context import execution_context
 from .download_payload import download_errors
 from .outcome import CommandOutcome
@@ -144,6 +146,7 @@ def workflow_payload(result: WorkflowResult, root: Path, *, log_root: Path | Non
         "run_id": result.run_id,
         "history_saved": result.history_saved,
         "history_warning": result.history_warning,
+        **({"workflow_log_warning": result.workflow_log_warning} if result.workflow_log_warning else {}),
         "workflow_log": {
             **asdict(result.workflow_log),
             "plan_files": [safe_relative_path(path, log_root) for path in result.workflow_log.plan_files],
@@ -211,52 +214,53 @@ class WorkflowCommandHandler:
         output_root = _output_root(args)
         root = output_root or resolve_paths(config)["downloads"]
         log_root = resolve_paths(config)["profile"]
-        service = RuntimeComposer(
-            apply_runtime_overrides(
-                resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
-            ),
-            config_root=config_root,
-            plugin_root=_plugin_root(args, config),
-            output_root=output_root,
-            plugin_verification_override=args.plugin_verification_override,
-            **execution_context().runtime_options,
-        ).compose()
-        result: WorkflowResult | None = None
-        async with outcome.closing(service.close, handled=True):
-            try:
-                result = await service.workflow(
-                    WorkflowRequest(
-                        url=args.url,
-                        download_scope=args.candidate_scope or "updated",
-                        workflow_retries=args.workflow_retries if args.workflow_retries is not None else 1,
-                        workflow_retry_delay=args.workflow_retry_delay
-                        if args.workflow_retry_delay is not None
-                        else 600.0,
-                        workflow_retry_timeout=args.workflow_retry_timeout,
-                        workflow_progress_log=None
-                        if args.workflow_progress_log is None
-                        else args.workflow_progress_log == "enabled",
-                        plugin_overrides=command.plugin_config,
-                        fallback_override=_fallback(args),
-                        plugin_id=args.plugin_id or args.force_plugin_id,
-                        force_plugin=args.force_plugin_id is not None,
-                        plugin_download_policy_overrides=command.download_policy,
-                        image_format=args.image_format,
-                        image_quality=args.image_quality,
+        async with WorkflowLogMaintenance(log_root).writer():
+            service = RuntimeComposer(
+                apply_runtime_overrides(
+                    resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
+                ),
+                config_root=config_root,
+                plugin_root=_plugin_root(args, config),
+                output_root=output_root,
+                plugin_verification_override=args.plugin_verification_override,
+                **execution_context().runtime_options,
+            ).compose()
+            result: WorkflowResult | None = None
+            async with outcome.closing(service.close, handled=True):
+                try:
+                    result = await service.workflow(
+                        WorkflowRequest(
+                            url=args.url,
+                            download_scope=args.candidate_scope or "updated",
+                            workflow_retries=args.workflow_retries if args.workflow_retries is not None else 1,
+                            workflow_retry_delay=args.workflow_retry_delay
+                            if args.workflow_retry_delay is not None
+                            else 600.0,
+                            workflow_retry_timeout=args.workflow_retry_timeout,
+                            workflow_progress_log=None
+                            if args.workflow_progress_log is None
+                            else args.workflow_progress_log == "enabled",
+                            plugin_overrides=command.plugin_config,
+                            fallback_override=_fallback(args),
+                            plugin_id=args.plugin_id or args.force_plugin_id,
+                            force_plugin=args.force_plugin_id is not None,
+                            plugin_download_policy_overrides=command.download_policy,
+                            image_format=args.image_format,
+                            image_quality=args.image_quality,
+                        )
                     )
-                )
-            except (WorkflowExecutionError, WorkflowCancelledError) as error:
-                result = error.result
-                outcome.fail(
-                    error, handled=True, status=_status(result) if result.timed_out else _stopped_status(error)
-                )
-            status = outcome.execution.exit_code if outcome.execution.failure is not None else _status(result)
-            payload = workflow_payload(result, root, log_root=log_root)
-            outcome.set_result(payload, status or 0, text=lambda: _print_workflow(result, payload))
-            outcome.text_handles_error = True
-        if result is not None:
-            await _finalize_shutdown(config, result, root, log_root, outcome)
-        return outcome.exit_code
+                except (WorkflowExecutionError, WorkflowCancelledError) as error:
+                    result = error.result
+                    outcome.fail(
+                        error, handled=True, status=_status(result) if result.timed_out else _stopped_status(error)
+                    )
+                status = outcome.execution.exit_code if outcome.execution.failure is not None else _status(result)
+                payload = workflow_payload(result, root, log_root=log_root)
+                outcome.set_result(payload, status or 0, text=lambda: _print_workflow(result, payload))
+                outcome.text_handles_error = True
+            if result is not None:
+                await _finalize_shutdown(config, result, root, log_root, outcome)
+            return outcome.exit_code
 
 
 async def _finalize_shutdown(
@@ -280,10 +284,19 @@ async def _finalize_shutdown(
             from ..application.shutdown import warn_shutdown_failure
 
             warn_shutdown_failure()
+    advisory = await settle_operation(check_workflow_log_retention(config, final_result))
+    advisory.raise_interruption()
+    if advisory.value is not None:
+        final_result = advisory.value
+    emit_retention_warnings(final_result)
     final_payload = workflow_payload(final_result, root, log_root=log_root)
     outcome.shutdown = replace(
         outcome.shutdown,
-        result={name: final_payload[name] for name in ("history_saved", "history_warning", "workflow_log")},
+        result={
+            name: final_payload[name]
+            for name in ("history_saved", "history_warning", "workflow_log", "workflow_log_warning")
+            if name in final_payload
+        },
     )
     outcome.render_text = lambda: _print_workflow(final_result, final_payload)
 

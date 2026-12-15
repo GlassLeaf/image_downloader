@@ -35,6 +35,7 @@ from ..observability.diagnostic_safety import best_effort_diagnostic
 from ..observability.events import EventName, EventPayload
 from ..observability.scope import OperationDiagnosticsScope
 from ..storage.workflow import WorkflowState, finish_transaction
+from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from ..storage.workflow_logging import WorkflowLogWriter, item_summary
 from .requests import DownloadRequest, UpdateCheckRequest, WorkflowRequest
 from .site_operation import SiteSelection
@@ -428,22 +429,23 @@ class _WorkflowExecution:
 
 
 async def execute_workflow(runtime: WorkflowRuntime, request: WorkflowRequest) -> WorkflowResult:
-    url = request.url
-    execution = _WorkflowExecution(runtime, request)
-    failure: BaseException | None = None
-    try:
+    maintenance = WorkflowLogMaintenance(resolve_paths(runtime.config)["profile"])
+    async with maintenance.writer() as owns_finalization:
+        execution = _WorkflowExecution(runtime, request)
+        failure: BaseException | None = None
         try:
-            await execution.run()
-        except Exception as exc:
-            if not execution.reported:
-                await _report_workflow_failure(runtime, url, exc)
-            raise
-        finally:
-            for item in execution.items.values():
-                await best_effort_diagnostic(runtime.notifications.workflow_item, item)
-    except BaseException as exc:
-        failure = exc
-    return await WorkflowFinalizer(runtime).finish(execution, failure)
+            try:
+                await execution.run()
+            except Exception as exc:
+                if not execution.reported:
+                    await _report_workflow_failure(runtime, request.url, exc)
+                raise
+            finally:
+                for item in execution.items.values():
+                    await best_effort_diagnostic(runtime.notifications.workflow_item, item)
+        except BaseException as exc:
+            failure = exc
+        return await WorkflowFinalizer(runtime).finish(execution, failure, check_retention=owns_finalization)
 
 
 async def _report_workflow_failure(runtime: WorkflowRuntime, url: str, error: Exception) -> None:

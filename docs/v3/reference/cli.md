@@ -42,7 +42,7 @@ image-downloader --workflow-progress-log enabled workflow URL --json
 ```text
 image-downloader download URL [--image-format FORMAT] [--image-quality QUALITY] [options]
 image-downloader workflow URL [--candidate-scope all|updated] [download options]
-image-downloader state workflow [list|show|history|run|prune|targets|set|reset] [arguments] [options]
+image-downloader state workflow [list|show|history|run|prune|prune-logs|targets|set|reset] [arguments] [options]
 image-downloader verify logs ABSOLUTE_PATH [--json]
 image-downloader verify workflow RUN_ID --source-dir ABSOLUTE_PATH [options]
 image-downloader inspect URL [options]
@@ -98,7 +98,7 @@ config 作成・rewrite の command ごとの副作用は [設定リファレン
 
 ### ワークフロー
 
-`workflow URL --dry-run`は、実際にフィードを一度確認し、初回周回のURL選択を事前表示します。`--candidate-scope all|updated`と、コマンド前の指定を含む既存のワークフローオプションを受理します。`--dry-run`は`state workflow prune/set/reset`でも使えますが、他のコマンドとURL単独のダウンロード形式では拒否します。既存の値検証と排他条件は維持し、再試行オプションは検証するものの、待機や追加周回は実行しません。
+`workflow URL --dry-run`は、実際にフィードを一度確認し、初回周回のURL選択を事前表示します。`--candidate-scope all|updated`と、コマンド前の指定を含む既存のワークフローオプションを受理します。`--dry-run`は`state workflow prune/prune-logs/set/reset`でも使えますが、他のコマンドとURL単独のダウンロード形式では拒否します。既存の値検証と排他条件は維持し、再試行オプションは検証するものの、待機や追加周回は実行しません。
 
 事前表示には、選択・除外された候補と理由（`all`、`added`、`changed`、`unfinished`、完了済みで除外する`completed`）、削除候補、候補数・選択URL数を示します。選択時はフィード順を維持してURLを重複排除し、同じURLを持つ候補は選択結果と理由を共有します。対象manifestの検査、画像の取得・加工・保存、画像件数・出力名・ファイル競合の予測、取得成功の保証は行いません。出力・形式・既存ファイルのオプションは受理しますが、その動作はシミュレーションしません。
 
@@ -404,7 +404,7 @@ download と workflow の download 結果に `additional_files` を追加する�
 
 本処理が成功しても終了処理が失敗すれば、全体の`exit_code`は終了失敗に対応します。本処理で送出された例外・キャンセルがある場合はそちらを優先し、終了側も別途記録します。終了失敗と終了待機中のキャンセルでは終了失敗が優先です。主原因が`KeyboardInterrupt`／`SystemExit`ならJSONを出力せず、既存の中断・終了動作を維持します。logger終了の通常例外は安全なwarningとnoticeに留め、終了失敗には数えません。
 
-通常workflowの`shutdown.result`には、最終的な`history_saved`・`history_warning`・`workflow_log`を格納します。本処理側の同名項目は本処理終了時点の値です。終了失敗を`execution.result.stop_error`へ書き込まず、別の結果で履歴・進捗ログを全体の終了コードへ訂正します。
+通常workflowの`shutdown.result`には、最終的な`history_saved`・`history_warning`・`workflow_log`を格納します。専用ログの整理案内がある場合は `workflow_log_warning` も返します。本処理側の同名項目は本処理終了時点の値です。終了失敗を`execution.result.stop_error`へ書き込まず、別の結果で履歴・進捗ログを全体の終了コードへ訂正します。整理案内は対象ごとに1回を標準エラーへ出力します。
 
 JSON形式は以前の最上位データから変更されています。利用側は`.saved`を`.execution.result.saved`、`.healthy`を`.execution.result.healthy`へ変更し、`.execution.error`と`.shutdown.error`を両方確認してください。旧形式へ切り替えるオプションはありません。終了処理が長引けば最終結果の表示も待機します。
 
@@ -454,6 +454,7 @@ downloadの章ログは標準出力に出さず、人間向けのエラー診断
 inspection は registry-only の `doctor` とは異なり、sinkless な runtime を構築して profile cookie snapshot と HTTP gateway を初期化する。通常の output/state/log/notification は実行しないが、設定・plugin verification・filesystem path・cookie store の読取り／lock といったローカル初期化には依存する。matcher 候補だけを副作用最小で確認したいときは `doctor --host URL --json` を使う。
 
 <a id="cli-errors"></a>
+<a id="workflow-state-cli"></a>
 ## Workflow状態表示・履歴・整理
 
 ```text
@@ -463,12 +464,21 @@ image-downloader state workflow show URL [--plugin ID]
 image-downloader state workflow history [URL] [--plugin ID] [--limit N]
 image-downloader state workflow run RUN_ID
 image-downloader state workflow prune [--dry-run]
+image-downloader state workflow prune-logs (--run-id RUN_ID | --before ISO_DATETIME) [--dry-run]
 image-downloader state workflow targets [TARGET_URL | --url-regex PATTERN | --all-matching-targets] [options]
 image-downloader state workflow set (TARGET_URL | --url-regex PATTERN | --all-matching-targets) --status STATUS [options]
 image-downloader state workflow reset (TARGET_URL | --url-regex PATTERN | --all-matching-targets) [options]
 ```
 
-`--config`、`--profile`、`--data-root`、`--json`はコマンド前後で指定できる。`--limit`はhistory専用の正の整数で、既定20件。`--plugin`はlist/show/history/targets/set/resetで保存済みplugin IDを絞り込む。`--query-targets-from-workflow-url`を指定した場合は更新確認プラグインを選択する。同じURLが複数pluginに属すると、指定なしではそれぞれ表示する。ダウンロード・再試行・inspection・Cookie操作・出力設定などの実行オプションは拒否する。`--dry-run`は通常workflowと`state workflow prune/set/reset`で受理する。
+`--config`、`--profile`、`--data-root`、`--json`はコマンド前後で指定できる。`--limit`はhistory専用の正の整数で、既定20件。`--plugin`はlist/show/history/targets/set/resetで保存済みplugin IDを絞り込む。`--query-targets-from-workflow-url`を指定した場合は更新確認プラグインを選択する。同じURLが複数pluginに属すると、指定なしではそれぞれ表示する。ダウンロード・再試行・inspection・Cookie操作・出力設定などの実行オプションは拒否する。`--dry-run`は通常workflowと`state workflow prune/prune-logs/set/reset`で受理する。
+
+`prune-logs` は選んだプロファイルの `logs/workflow` 直下から、指定した実行の全周回の取得予定 JSON、逐次 JSONL、逐次 `.log` を整理する。ログ本文は読み取らない。`--run-id` は標準表記の UUID、`--before` はタイムゾーン付き ISO 8601 日時を指定する。日時指定は、ファイル名にある UTC 開始日時が指定時刻より前の実行を選ぶ。同じ設定とデータルートを使ってから、以下のように候補を確認できる。
+
+```powershell
+image-downloader state workflow prune-logs --profile default --before 2026-12-01T00:00:00+09:00 --dry-run
+```
+
+`--dry-run` は候補のファイル名・RUN_ID・件数・取得できた容量を表示する。`--json` では `prune_logs` にプロファイル名、`busy`、ファイル単位の結果と容量を返す。同一プロファイルで workflow の記録または別の整理が進行中なら、削除せず終了コード1を返す。一部の削除に失敗した場合も終了コード1で、同じ条件で再実行すると残ったファイルを確認できる。対象がなければ終了コード0。旧バージョンの workflow は整理用ロックを使わないため、同じプロファイルでは終了後に整理する。
 
 `targets/set/reset`で`--query-targets-from-workflow-url`を指定すると、`--plugin-root PATH`と`--plugin-verification-override MODE`もコマンド前後で指定できる。両方ともその実行のプラグイン探索・検証に適用し、設定には保存しない。問い合わせ指定なしでこれらや`--candidate-scope`を明示すると、設定読み込み・確認入力の前に`argument_error`（終了コード2）になる。list/show/history/run/pruneでも両プラグインオプションは拒否する。
 
@@ -476,7 +486,7 @@ image-downloader state workflow reset (TARGET_URL | --url-regex PATTERN | --all-
 py -m image_downloader --plugin-root C:\plugin_devs --plugin-verification-override bypass-all state workflow targets --query-targets-from-workflow-url "https://example.test/feed"
 ```
 
-問い合わせ指定のない操作ではネットワーク通信・プラグイン読込み・Cookie読込みを行わない。保存済み状態は操作のたびに読み直すため、別プロセスの更新を反映するための追加指定は不要。設定の初期保存/rewrite・ファイルログ・通知は行わない。ロックファイルと親ディレクトリの作成は許容する。進捗の自動更新、実行中判定、成果物検証は行わない。
+問い合わせ指定のない操作ではネットワーク通信・プラグイン読込み・Cookie読込みを行わない。保存済み状態は操作のたびに読み直すため、別プロセスの更新を反映するための追加指定は不要。設定の初期保存/rewrite・ファイルログ・通知は行わない。ロックファイルと親ディレクトリの作成は許容する。状態や履歴の表示は保存された情報を参照し、実行中判定や成果物検証は行わない。
 
 現在状態は候補のURL、content ID、revision、`status`、互換表示用の完了フラグ、チェック日時と集計を持つ。`pending`は失敗・部分成功を含む未完了を表し、詳細は実行履歴で確認する。過去結果は別欄で表示し、過去の成功は現在の完了を保証しない。feedはplugin IDとSHA-256キーで識別する。履歴があれば伏字済み更新元URLを表示するが、既存の完了状態だけからURLを復元・推測しない。
 

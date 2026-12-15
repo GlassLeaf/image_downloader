@@ -14,7 +14,7 @@ workflow_logging:
 `workflow_logging.progress_enabled`は厳密なbool、既定true。CLIの`--workflow-progress-log enabled|disabled`と
 APIの`workflow_progress_log`が上書きする。falseでも周回ごとの実行予定ファイルは必須。
 保存先はprofileの`logs/workflow`で成果物の`--output-dir`に依存しない。
-`workflow_history`の期限・容量制御から独立し、自動削除しない。
+自動削除は行わない。通常 workflow の終了時に、`workflow_history` の設定値を使って専用ログの整理を案内する場合がある。
 [記録内容・注意点](logging.md#workflow-execution-files)を参照する。
 
 `AppConfig` / `validate_config` への直接入力では unknown field を拒否する。
@@ -191,7 +191,8 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | 暗号化Cookie jarとlock | `<profile data root>/cookie/cookies.v2.enc`、`cookie/cookies.v2.lock` | Cookie操作と構築済みダウンロードサービス |
 | 更新スナップショットとlock | `<profile data root>/state/updates.json`、`state/updates.lock` | 更新一覧と`DownloadService.check_updates()` |
 | ワークフローの対象状態 | `<profile data root>/state/workflow.json`、`state/workflow.lock` | 通常workflowと`state workflow set/reset`が保存。状態表示とdry-runは読み取りのみ |
-| ワークフロー実行履歴とlock | `<profile data root>/state/workflow-history.json`、`state/workflow-history.lock` | 通常のワークフローが自動記録、オフライン表示が読み取り、pruneが整理 |
+| ワークフロー実行履歴とロック | `<profile data root>/state/workflow-history.json`、`state/workflow-history.lock` | 通常の workflow が記録し、`state workflow prune` が手動で整理 |
+| ワークフロー専用ログと整理用ロック | `<profile data root>/logs/workflow`、`state/workflow-logs.lock` | 通常の workflow が記録し、`state workflow prune-logs` が手動で整理 |
 | ログ | `<profile data root>/logs` | 構築済みダウンロードサービスとログ処理 |
 | サイト・画像処理のソース単位とカタログ | `<plugins.root or platform data root/plugins>` | プラグインコマンドと実行時の発見処理。カタログはこのルート直下の`catalog.json` |
 
@@ -384,6 +385,8 @@ OSストアにはマスターキーだけを保存し、資格情報とCookieの
 元設定、資格情報保管庫、Cookieは変更せず、未完了の出力は通常ローダーが拒否します。
 [移行手順・中断と復帰・保証範囲](../how-to/configuration-v2-migration.md#移行手順と復帰)を確認してください。
 
+<a id="workflow-retention"></a>
+
 ## Workflow実行履歴の保持設定
 
 ```yaml
@@ -392,13 +395,14 @@ workflow_history:
   max_size_bytes: 104857600
 ```
 
-`workflow_history.max_age_days`と`workflow_history.max_size_bytes`は正の整数。既定はprofile全体で90日・100MiB。容量は`state/workflow-history.json`全体のUTF-8保存サイズに適用し、成果物、debug.log、ロック、一時ファイルを含めない。
+`workflow_history.max_age_days`と`workflow_history.max_size_bytes`は正の整数。既定は90日・100 MiB。通常 workflow の終了時に、実行履歴台帳と専用ログをプロファイル単位で別々に確認する。設定日数に達した実行があるか、設定容量を超えた場合は手動整理を案内する。CLI は標準エラー出力に案内を表示し、結果と終了コードを維持する。
 
-通常workflowはCLI/APIともに複数回の実行結果を自動保存する。dry-runは記録しない。`state/workflow.json`はschema 1でURL単位の`status`を保存し、旧`completed`形式は自動移行しない。状態管理コマンドによる変更は実行履歴へ追記しない。履歴ファイルは独立したschema 1とする。履歴は終了日時から保持期間を判定し、境界を含む期限切れを表示から除外するが、表示ではファイルを変更しない。新規記録時と明示的な`state workflow prune`で物理削除する。
+- 実行履歴の判定には実行の終了日時と `state/workflow-history.json` 全体のUTF-8保存サイズを使う。期限が過ぎた履歴も、手動で整理するまで表示・検証できる。`state workflow prune --dry-run` で整理予定を確認できる。
+- 専用ログの判定にはファイル名にある UTC の実行開始日時と、`logs/workflow` 直下にある取得予定 JSON・逐次 JSONL・逐次 `.log` の合計サイズを使う。案内された `state workflow prune-logs ... --dry-run` で対象を確認できる。成果物、`debug.log`、ロック、一時ファイルは容量に含めない。
 
-通常保存では期限切れを削除し、その後は古い実行から容量整理する。ただし新しい単一結果だけで容量上限を超える場合、その結果を省略せず保存し、期間内の既存履歴も容量理由では削除しない。上限超過と整理の推奨を警告する。明示的pruneは期限切れを先に削除し、古い順に容量整理するが、期間内の最後の1件は残す。期限切れなら最後の1件も削除できる。
+通常 workflow は CLI/API ともに実行結果を自動保存する。dry-run は記録も整理の判定も行わない。保存や訂正では過去の実行履歴と専用ログを保持する。状態管理コマンドによる対象状態の変更は実行履歴へ追記しない。
 
-容量は例外を認める上限であり、厳密な最大サイズではない。最後の1件が大きすぎる場合は上限変更または履歴退避が必要。`prune --dry-run`は削除予定と整理前後の容量を表示し、本整理時には共有ロック下で再計算する。設定変更は次の読込み・保存・整理から適用する。
+手動の `prune` は期限切れを先に削除し、容量が上限を超える場合は古い順に削除する。期間内の記録は最低1件残すため、整理後も上限を超える場合がある。`prune-logs` は明示された実行の専用ログを削除する。設定変更は次の案内判定と履歴の手動整理から適用する。 [手動整理コマンド](cli.md#workflow-state-cli)
 
 ## 画像変換のワーカー数
 

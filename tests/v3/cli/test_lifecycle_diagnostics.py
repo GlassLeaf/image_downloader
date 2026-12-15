@@ -418,7 +418,7 @@ def test_history_v1_is_read_without_rewrite_then_saved_as_v2(tmp_path, capsys):
     path = tmp_path / "workflow-history.json"
     original = json.dumps(document).encode()
     path.write_bytes(original)
-    assert len(history.visible(now)) == 1 and path.read_bytes() == original
+    assert len(history.visible()) == 1 and path.read_bytes() == original
     info = error_info_for(diagnosed())
     result = replace(result, stop_error=info)
     new_record = replace(record, run_id=str(uuid4()), details=history_details(result, tmp_path))

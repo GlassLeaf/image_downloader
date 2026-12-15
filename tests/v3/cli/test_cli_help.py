@@ -228,6 +228,7 @@ def values(tmp_path):
         "host": "example.test",
         "chrome-user-data-dir": str(tmp_path),
         "limit": "5",
+        "run-id": RUN,
         "candidate-scope": "updated",
         "url-regex": "gallery",
         "filter-workflow-url": URL,
@@ -258,8 +259,13 @@ def _assert_acceptance(path, mode, values, root, capsys):
     parser = build_parser()
     parser.structured_errors = True
     for option in OPTIONS:
-        argument = ["--" + option.name] + ([] if option.flag else [values[option.name]])
+        if path == ("state", "workflow", "prune-logs") and option.name == "before":
+            argument = ["--before", "2026-12-01T00:00:00+09:00"]
+        else:
+            argument = ["--" + option.name] + ([] if option.flag else [values[option.name]])
         words = [*base_arguments(path, option.name, root), *mode, *argument]
+        if path == ("state", "workflow", "prune-logs") and option.name not in {"run-id", "before"}:
+            words.extend(("--run-id", RUN))
         try:
             validate_arguments(parser.parse_args(words))
         except ArgumentError:

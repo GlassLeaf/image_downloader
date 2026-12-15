@@ -111,6 +111,27 @@ class FileSystem:
         parent = Path(*parts)
         return tuple(parent / item.name for item in sorted(directory.iterdir(), key=lambda item: item.name))
 
+    def directory_state(self, relative: str | Path) -> os.stat_result | None:
+        """Inspect a directory without creating or following any path components."""
+        current = self.root
+        for part in (".", *self._parts(relative)):
+            current /= part
+            state = self._lstat(current)
+            if state is None:
+                return None
+            self._assert_directory(current)
+        return state
+
+    def regular_file_state(self, relative: str | Path) -> os.stat_result:
+        return self._require_regular_file(self._prepare_file(relative, create_parent=False))
+
+    def unlink_regular_file(self, relative: Path, *, expected: os.stat_result, parent_state: os.stat_result) -> None:
+        path = self._prepare_file(relative, create_parent=False)
+        self._require_regular_file(path)
+        self._assert_same(path, expected)
+        self._assert_same(path.parent, parent_state)
+        path.unlink()
+
     def read_text(self, relative: str | Path, *, encoding: str = "utf-8") -> str:
         path = self._prepare_file(relative, create_parent=False)
         before = self._require_regular_file(path)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -12,6 +13,7 @@ from image_downloader.cli import main
 from image_downloader.configuration.paths import resolve_paths
 from image_downloader.storage.filesystem import FileSystem
 from image_downloader.storage.workflow import WorkflowState
+from image_downloader.storage.workflow_log_maintenance import WorkflowLogMaintenance
 
 URL = "https://example.test/feed?token=secret"
 
@@ -106,6 +108,57 @@ def test_corrupt_history_returns_one_and_is_untouched(tmp_path, capsys):
         WorkflowStateService(config).prune_history()
 
 
+def test_prune_logs_previews_and_removes_only_the_selected_run_files(tmp_path, capsys):
+    config_path, config = configuration(tmp_path)
+    root = resolve_paths(config)["logs"] / "workflow"
+    root.mkdir(parents=True)
+    first, boundary = str(uuid4()), str(uuid4())
+    selected = [
+        root / f"20261201T000000000000Z_{first}{suffix}"
+        for suffix in ("_run1.plan.json", "_run2.plan.json", ".jsonl", ".log")
+    ]
+    kept = [root / f"20261202T000000000000Z_{boundary}.jsonl", root / "other.log", root.parent / "debug.log"]
+    other_logs = root.parent.parent.parent / "other" / "logs" / "workflow"
+    other_logs.mkdir(parents=True)
+    kept.append(other_logs / selected[0].name)
+    for path in selected + kept:
+        path.write_text(URL, encoding="utf-8")
+    command = ["--config", str(config_path), "state", "workflow", "prune-logs", "--json"]
+
+    assert main([*command, "--before", "2026-12-02T09:00:00+09:00", "--dry-run"]) == 0
+    output = capsys.readouterr().out
+    preview = json.loads(output)["execution"]["result"]["prune_logs"]
+    assert preview["file_count"] == 4 and preview["total_bytes"] == len(URL) * 4
+    assert {entry["status"] for entry in preview["files"]} == {"would_delete"}
+    assert {entry["run_id"] for entry in preview["files"]} == {first}
+    assert "secret" not in output and all(path.exists() for path in selected)
+
+    assert main([*command, "--run-id", first]) == 0
+    report = json.loads(capsys.readouterr().out)["execution"]["result"]["prune_logs"]
+    assert report["deleted_bytes"] == len(URL) * 4
+    assert all(not path.exists() for path in selected)
+    assert all(path.read_text(encoding="utf-8") == URL for path in kept)
+    assert main([*command, "--run-id", first]) == 0
+    assert json.loads(capsys.readouterr().out)["execution"]["result"]["prune_logs"]["files"] == []
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        [],
+        ["--run-id", "../log"],
+        ["--before", "2026-12-01"],
+        ["--before", "2026-12-01T00:00:00"],
+        ["--run-id", "9b19dffd-4f4a-4b01-8e91-0d3021aed8c9", "--before", "2026-12-01T00:00:00+09:00"],
+    ],
+)
+def test_prune_logs_requires_a_valid_selector_before_touching_profile(tmp_path, capsys, options):
+    config_path, _ = configuration(tmp_path)
+    assert main(["--config", str(config_path), "state", "workflow", "prune-logs", *options, "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["execution"]["error"]["code"] == "argument_error"
+    assert not (tmp_path / "data").exists()
+
+
 @pytest.mark.parametrize("option,value", [("--selection-priority", "0"), ("--fallback-generic", "auto")])
 def test_explicit_default_execution_option_is_rejected(tmp_path, capsys, option, value):
     config_path, _ = configuration(tmp_path)
@@ -122,6 +175,8 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
     from image_downloader.commands import workflow as command
 
     config_path, config = configuration(tmp_path)
+    with config_path.open("a", encoding="utf-8") as stream:
+        stream.write("workflow_history:\n  max_size_bytes: 1\n")
     run_ids = []
 
     async def check(url, context):
@@ -136,6 +191,9 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
 
         async def close():
             run_ids.append(WorkflowStateService(config.config).list_runs()[0].run_id)
+            logs = WorkflowLogMaintenance(resolve_paths(config.config)["profile"])
+            attempt = logs.prune(run_id=run_ids[0], before=None, dry_run=False)
+            assert attempt.busy and not attempt.files
             await original_close()
             raise {"storage": StorageSafetyError(), "cancel": asyncio.CancelledError(), "config": ConfigurationError()}[
                 failure
@@ -146,12 +204,17 @@ def test_cli_close_updates_same_history_run_and_preserves_exit_code(tmp_path, ca
 
     monkeypatch.setattr(command, "RuntimeComposer", composer)
     status = main(["workflow", URL, "--config", str(config_path), "--json"])
-    envelope = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    envelope = json.loads(captured.out)
     payload = envelope["execution"]["result"]
     assert status == {"storage": 1, "cancel": 130, "config": 2}[failure]
     assert envelope["execution"]["exit_code"] == 0
     assert payload["stop_error"] is None and payload["cancelled"] is False
     assert envelope["shutdown"]["result"]["history_saved"]
+    assert "state workflow prune " in envelope["shutdown"]["result"]["history_warning"]
+    assert "state workflow prune-logs " in envelope["shutdown"]["result"]["workflow_log_warning"]
+    assert captured.err.count("warning: workflow history:") == 1
+    assert captured.err.count("warning: workflow logs:") == 1
     runs = WorkflowStateService(config).list_runs()
     assert len(runs) == 1
     assert runs[0].run_id == run_ids[0] == payload["run_id"]

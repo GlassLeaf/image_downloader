@@ -18,7 +18,8 @@ from ..privacy.log_safety import safe_url
 from ..storage.filesystem import FileSystem
 from ..storage.source_identity import source_key
 from ..storage.transactions import settle_operation
-from ..storage.workflow_history import WorkflowHistoryStore
+from ..storage.workflow_history import RetentionStatus, WorkflowHistoryStore
+from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from .workflow_reporting import history_details
 
 SAVE_WARNING = "workflow history could not be saved; execution result is unchanged"
@@ -32,6 +33,50 @@ def warn_history(message: str) -> None:
         print(f"warning: {message}", file=sys.stderr)
     except Exception:
         pass
+
+
+def _retention_warning(label: str, status: RetentionStatus, command: str) -> str | None:
+    reasons = []
+    if status.expired:
+        reasons.append("records have reached the configured age limit")
+    if status.over_limit:
+        reasons.append("total size exceeds the configured limit")
+    if not reasons:
+        return None
+    return f"{label}: {' and '.join(reasons)}. Use the same configuration and data root to run {command}"
+
+
+def _history_advisory(config: AppConfig, status: RetentionStatus) -> str | None:
+    return _retention_warning(
+        "workflow history",
+        status,
+        f"image-downloader state workflow prune --profile={config.profile.default} --dry-run",
+    )
+
+
+async def check_workflow_log_retention(config: AppConfig, result: WorkflowResult) -> WorkflowResult:
+    try:
+        logs = WorkflowLogMaintenance(resolve_paths(config)["profile"])
+        status, oldest_run_id = await asyncio.to_thread(
+            logs.retention_status, config.workflow_history, now=datetime.now(UTC)
+        )
+    except Exception as error:
+        notice(error, "workflow_log_maintenance")
+        return result
+    if oldest_run_id is None:
+        return result
+    command = (
+        f"image-downloader state workflow prune-logs --profile={config.profile.default} "
+        f"--run-id {oldest_run_id} --dry-run"
+    )
+    return replace(result, workflow_log_warning=_retention_warning("workflow logs", status, command))
+
+
+def emit_retention_warnings(result: WorkflowResult) -> None:
+    if result.history_saved and result.history_warning:
+        warn_history(result.history_warning)
+    if result.workflow_log_warning:
+        warn_history(result.workflow_log_warning)
 
 
 async def record_result(
@@ -55,32 +100,31 @@ async def record_result(
             exit_code,
             history_details(result, output_root),
         )
-        oversized = False
+        warning: str | None = None
 
         def commit() -> None:
-            nonlocal oversized
-            oversized = store.save(record)
+            nonlocal warning
+            warning = _history_advisory(config, store.save(record))
 
         cancellation = await _settle(commit)
         if cancellation is not None:
             result = replace(result, cancelled=True, stop_error=None, history_saved=True)
 
             def finalize_cancel() -> None:
-                nonlocal oversized
-                oversized = store.revise(record.run_id, history_details(result, output_root), 130)
+                nonlocal warning
+                warning = _history_advisory(
+                    config, store.revise(record.run_id, history_details(result, output_root), 130)
+                )
 
             try:
                 await _settle(finalize_cancel)
             except (Exception, asyncio.CancelledError):
                 result = replace(result, history_saved=False, history_warning=SAVE_WARNING)
                 warn_history(SAVE_WARNING)
-            if oversized and result.history_saved:
-                warn_history(SIZE_WARNING)
-                result = replace(result, history_warning=SIZE_WARNING)
+            if result.history_saved:
+                result = replace(result, history_warning=warning)
             raise WorkflowCancelledError(result) from cancellation
-        if oversized:
-            warn_history(SIZE_WARNING)
-        return replace(result, history_saved=True, history_warning=SIZE_WARNING if oversized else None)
+        return replace(result, history_saved=True, history_warning=warning)
     except asyncio.CancelledError as exc:
         if isinstance(exc, WorkflowCancelledError):
             raise
@@ -105,11 +149,13 @@ async def revise_result(config: AppConfig, result: WorkflowResult, exit_code: in
     saved_run_id = result.run_id
     try:
         store = WorkflowHistoryStore(FileSystem(resolve_paths(config)["state"]), config.workflow_history)
-        oversized = False
+        warning: str | None = None
 
         def commit() -> None:
-            nonlocal oversized
-            oversized = store.revise(saved_run_id, history_details(result, output_root), exit_code)
+            nonlocal warning
+            warning = _history_advisory(
+                config, store.revise(saved_run_id, history_details(result, output_root), exit_code)
+            )
 
         cancellation = await _settle(commit)
         if cancellation is not None:
@@ -118,21 +164,18 @@ async def revise_result(config: AppConfig, result: WorkflowResult, exit_code: in
             assert run_id is not None
 
             def finalize_cancel() -> None:
-                nonlocal oversized
-                oversized = store.revise(run_id, history_details(result, output_root), 130)
+                nonlocal warning
+                warning = _history_advisory(config, store.revise(run_id, history_details(result, output_root), 130))
 
             try:
                 await _settle(finalize_cancel)
             except (Exception, asyncio.CancelledError):
                 result = replace(result, history_saved=False, history_warning=SAVE_WARNING)
                 warn_history(SAVE_WARNING)
-            if oversized and result.history_saved:
-                warn_history(SIZE_WARNING)
-                result = replace(result, history_warning=SIZE_WARNING)
+            if result.history_saved:
+                result = replace(result, history_warning=warning)
             raise WorkflowCancelledError(result) from cancellation
-        if oversized:
-            warn_history(SIZE_WARNING)
-        return replace(result, history_saved=True, history_warning=SIZE_WARNING if oversized else None)
+        return replace(result, history_saved=True, history_warning=warning)
     except asyncio.CancelledError as exc:
         if isinstance(exc, WorkflowCancelledError):
             raise

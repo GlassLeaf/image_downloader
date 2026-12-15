@@ -123,7 +123,9 @@ CONFIGURATION_KEYS = frozenset(
 DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "auth_binding_use_denied": ("authentication use is denied by the selected binding", (), None),
     "permission_approval_required": (
-        "authentication permission requires approval; configure allow or deny for unattended use", (), None
+        "authentication permission requires approval; configure allow or deny for unattended use",
+        (),
+        None,
     ),
     "permission_approver_contract": ("permission approver must return bool", (), None),
     "auth_cookie_import_scope": ("cookie import includes records outside the selected binding", (), None),
@@ -1467,6 +1469,12 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     ),
     # Current CLI conditions; retain the historical definitions for saved diagnostics.
     "cli_verify_workflow_requires_source_dir": ("verify workflow requires --source-dir", (), "missing_value"),
+    "cli_workflow_log_selector_required": ("prune-logs requires --run-id or --before", (), "missing_value"),
+    "cli_workflow_log_before_datetime": (
+        "--before requires an ISO 8601 datetime with an offset",
+        (),
+        "invalid_value",
+    ),
     "cli_choose_workflow_target_selector": (
         "choose TARGET_URL, --url-regex or --all-matching-targets",
         (),
@@ -1531,7 +1539,9 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "error_interprocess_lock_error": ("inter-process lock operation failed", (), None),
     "error_login_approval_required": ("login requires approval; configure auth_access for unattended use", (), None),
     "error_permission_approval_required": (
-        "authentication permission requires approval; configure allow or deny for unattended use", (), None
+        "authentication permission requires approval; configure allow or deny for unattended use",
+        (),
+        None,
     ),
     "error_login_denied": ("login or credential renewal is denied for this site", (), None),
     "error_output_allocation_error": ("could not allocate a unique output filename", (), None),
@@ -1613,6 +1623,7 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "notice_plugin_uninstall": ("plugin uninstall cleanup failed; commit result is unchanged", (), None),
     "notice_processor_chain": ("image processor cleanup failed", (), None),
     "notice_transaction": ("a transaction also failed while interruption was being settled", (), None),
+    "notice_workflow_log_maintenance": ("workflow log maintenance check could not be completed", (), None),
     "notice_workflow_logging": ("workflow progress log could not be written; downloads continue", (), None),
     "notice_workflow_recording": ("workflow history could not be saved; execution result is unchanged", (), None),
     "operation_cancelled": ("caller cancellation was observed while completing started work", (), None),

@@ -423,6 +423,7 @@ _TEXT_ENUMS = {
         "plugins",
         "processor_chain",
         "transaction",
+        "workflow_log_maintenance",
         "workflow_logging",
         "workflow_recording",
     },

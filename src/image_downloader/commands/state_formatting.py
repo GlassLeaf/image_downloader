@@ -35,10 +35,26 @@ def print_state(payload: Mapping[str, Any]) -> None:
             _print_run(run, detailed=False)
     elif "run" in payload:
         _print_run(payload["run"], detailed=True)
+    elif "prune_logs" in payload:
+        _print_log_prune(payload["prune_logs"])
     else:
         _print_prune(payload["prune"])
     if payload["action"] in {"list", "show", "history", "run"}:
         print(FIRST_RUN_NOTE)
+
+
+def _print_log_prune(result: Mapping[str, Any]) -> None:
+    if result["busy"]:
+        print(f"workflow logs are in use for profile {result['profile']}; no files deleted", file=sys.stderr)
+        return
+    print(f"workflow log prune ({result['profile']}): {'preview' if result['dry_run'] else 'completed'}")
+    for item in result["files"]:
+        reason = f" ({item['reason']})" if item["reason"] else ""
+        print(f"  {item['status'].replace('_', ' ')}: {item['path']}{reason}")
+    print(
+        f"  files: {result['file_count']}; size: {result['total_bytes']} bytes; "
+        f"deleted: {result['deleted_bytes']} bytes"
+    )
 
 
 def _print_feed(view: Mapping[str, Any], *, detailed: bool) -> None:

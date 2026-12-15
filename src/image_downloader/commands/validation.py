@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import re
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -193,8 +195,6 @@ def _check_verification_values(args: argparse.Namespace, command: str) -> None:
     if command == "verify logs":
         _check_verification_path(Path(args.target), "path")
     if command == "verify workflow":
-        from uuid import UUID
-
         try:
             if str(UUID(args.target)) != args.target:
                 raise ValueError
@@ -211,6 +211,41 @@ def _check_verification_values(args: argparse.Namespace, command: str) -> None:
                 {},
             )
         _check_verification_path(args.source_dir, "--source-dir")
+
+
+def _check_prune_logs_values(args: argparse.Namespace, command: str) -> None:
+    if command != "state workflow prune-logs":
+        return
+    if args.run_id is None and args.before is None:
+        raise classified(
+            argument_error("prune-logs requires --run-id or --before", "missing_value"),
+            "cli_workflow_log_selector_required",
+            {},
+        )
+    if args.run_id is not None:
+        try:
+            if str(UUID(args.run_id)) != args.run_id:
+                raise ValueError
+        except ValueError as exc:
+            raise classified(
+                argument_error("RUN_ID must be a canonical UUID", "invalid_value", option="--run-id"),
+                "core_run_id_must_be_a_canonical_uuid_bbfbca0b",
+                {},
+            ) from exc
+    if args.before is not None:
+        try:
+            before = datetime.fromisoformat(args.before)
+            if before.tzinfo is None:
+                raise ValueError
+            args.workflow_logs_before = before.astimezone(UTC)
+        except (ValueError, OverflowError) as exc:
+            raise classified(
+                argument_error(
+                    "--before requires an ISO 8601 datetime with an offset", "invalid_value", option="--before"
+                ),
+                "cli_workflow_log_before_datetime",
+                {},
+            ) from exc
 
 
 def _check_verification_path(path: Path, argument: str) -> None:
@@ -292,6 +327,7 @@ def _check_values(
     args: argparse.Namespace, command: str
 ) -> tuple[PluginConfigOverrides, PluginDownloadPolicyOverrides]:
     _check_verification_values(args, command)
+    _check_prune_logs_values(args, command)
     _check_workflow_target_values(args, command)
     if hasattr(args, "url") and not is_http_url(args.url):
         raise classified(

@@ -269,6 +269,7 @@ OPTION_HELP = {
         "Uses configuration",
     ),
     "limit": ("Display and limits", "Maximum number of saved runs to display; a positive integer.", "20"),
+    "run-id": ("Target selection and status", "Select one workflow execution by its canonical UUID.", "use --before"),
     "dry-run": ("Preview and confirmation", "Preview planned actions without applying them.", ""),
     "yes": ("Preview and confirmation", "Skip the confirmation prompt for this change.", "confirmation required"),
     "stdin": (

@@ -110,11 +110,17 @@ def _details(details: Any) -> dict[str, Any]:
     return HistoryDetails.model_validate(details).model_dump()
 
 
-def _cutoff(now: datetime, days: int) -> datetime:
+def retention_cutoff(now: datetime, days: int) -> datetime:
     try:
         return now - timedelta(days=days)
     except OverflowError:
         return datetime.min.replace(tzinfo=UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class RetentionStatus:
+    expired: bool
+    over_limit: bool
 
 
 class WorkflowHistoryStore:
@@ -155,29 +161,22 @@ class WorkflowHistoryStore:
                 phase="state_read",
             ) from exc
 
-    def visible(self, now: datetime | None = None) -> list[WorkflowRunRecord]:
+    def visible(self) -> list[WorkflowRunRecord]:
         with self.lock():
             records, _ = self._read()
-        cutoff = _cutoff(now or datetime.now(UTC), self.policy.max_age_days)
-        return [r for r in records if r.ended_at > cutoff]
+        return records
 
-    def _retain(
-        self, records: list[_EncodedRun], now: datetime, *, incoming: _EncodedRun | None = None
-    ) -> tuple[list[_EncodedRun], int]:
-        cutoff = _cutoff(now, self.policy.max_age_days)
+    def _retain(self, records: list[_EncodedRun], now: datetime) -> tuple[list[_EncodedRun], int]:
+        cutoff = retention_cutoff(now, self.policy.max_age_days)
         retained = [r for r in records if r.record.ended_at > cutoff]
         expired = len(records) - len(retained)
-        envelope_size = len(_assemble([]))
-        oversized = incoming is not None and envelope_size + len(incoming.payload) > self.policy.max_size_bytes
-        if not oversized:
-            sizes = [len(r.payload) for r in retained]
-            total = envelope_size + sum(sizes) + max(0, len(retained) - 1)
-            first = 0
-            while len(retained) - first > 1 and total > self.policy.max_size_bytes:
-                total -= sizes[first] + 1
-                first += 1
-            retained = retained[first:]
-        return retained, expired
+        sizes = [len(r.payload) for r in retained]
+        total = len(_assemble([])) + sum(sizes) + max(0, len(retained) - 1)
+        first = 0
+        while len(retained) - first > 1 and total > self.policy.max_size_bytes:
+            total -= sizes[first] + 1
+            first += 1
+        return retained[first:], expired
 
     def _write(self, payload: bytes) -> None:
         try:
@@ -190,23 +189,23 @@ class WorkflowHistoryStore:
                 phase="state_read",
             ) from exc
 
-    def _save_records(self, records: list[WorkflowRunRecord], incoming: WorkflowRunRecord, now: datetime) -> bool:
-        encoded = [_EncodedRun(record, _encode_record(record)) for record in records]
-        item = next(item for item in encoded if item.record.run_id == incoming.run_id)
-        retained, _ = self._retain(encoded, now, incoming=item)
-        payload = _assemble([item.payload for item in retained])
+    def _save_records(self, records: list[WorkflowRunRecord], now: datetime) -> RetentionStatus:
+        payload = encode_records(records)
         self._write(payload)
-        return len(payload) > self.policy.max_size_bytes
+        return RetentionStatus(
+            expired=records[0].ended_at <= retention_cutoff(now, self.policy.max_age_days),
+            over_limit=len(payload) > self.policy.max_size_bytes,
+        )
 
-    def save(self, record: WorkflowRunRecord, *, now: datetime | None = None) -> bool:
+    def save(self, record: WorkflowRunRecord, *, now: datetime | None = None) -> RetentionStatus:
         with self.lock():
             records, _ = self._read()
             records = [r for r in records if r.run_id != record.run_id]
             records.append(record)
             records.sort(key=lambda r: (r.ended_at, r.run_id))
-            return self._save_records(records, record, now or datetime.now(UTC))
+            return self._save_records(records, now or datetime.now(UTC))
 
-    def revise(self, run_id: str, details: dict[str, object], exit_code: int) -> bool:
+    def revise(self, run_id: str, details: dict[str, object], exit_code: int) -> RetentionStatus:
         with self.lock():
             records, _ = self._read()
             old = next((r for r in records if r.run_id == run_id), None)
@@ -220,7 +219,7 @@ class WorkflowHistoryStore:
             record = replace(old, details=details, exit_code=exit_code, ended_at=max(old.started_at, datetime.now(UTC)))
             records = [r for r in records if r.run_id != run_id] + [record]
             records.sort(key=lambda r: (r.ended_at, r.run_id))
-            return self._save_records(records, record, datetime.now(UTC))
+            return self._save_records(records, datetime.now(UTC))
 
     def prune(self, *, dry_run: bool = False, now: datetime | None = None) -> WorkflowPruneResult:
         with self.lock():

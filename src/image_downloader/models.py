@@ -991,6 +991,7 @@ class WorkflowResult:
     history_saved: bool | None = None
     history_warning: str | None = None
     workflow_log: WorkflowLogResult | None = None
+    workflow_log_warning: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "changes", tuple(self.changes))

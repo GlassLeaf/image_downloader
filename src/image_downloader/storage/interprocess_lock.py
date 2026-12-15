@@ -13,10 +13,11 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
+from ctypes import wintypes
 from functools import cache, partial
 from pathlib import Path
 from types import TracebackType
-from typing import BinaryIO, Protocol, cast
+from typing import BinaryIO, Literal, Protocol, cast
 
 from .._diagnostic import classified
 from .._numeric import _is_finite
@@ -29,6 +30,10 @@ class _LockOpenError(Exception):
     def __init__(self, cause: OSError, retry: Callable[[], BinaryIO] | None = None) -> None:
         super().__init__("verified lock sharing violation")
         self.cause, self.retry = cause, retry
+
+
+class LockTimeoutError(InterProcessLockError):
+    """A cooperating lock holder prevented acquisition before the deadline."""
 
 
 def _warn_cleanup_failure(resource: str) -> None:
@@ -186,6 +191,7 @@ class _LockBackend(Protocol):
 
 class _FcntlModule(Protocol):
     LOCK_EX: int
+    LOCK_SH: int
     LOCK_NB: int
     LOCK_UN: int
 
@@ -219,12 +225,70 @@ class _WindowsLockBackend:
         msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+if sys.platform == "win32":
+
+    class _Overlapped(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_size_t),
+            ("InternalHigh", ctypes.c_size_t),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    @cache
+    def _windows_lock_api() -> ctypes.WinDLL:
+        library = ctypes.WinDLL("kernel32", use_last_error=True)
+        library.UnlockFileEx.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.POINTER(_Overlapped),
+        ]
+        library.UnlockFileEx.restype = wintypes.BOOL
+        library.LockFileEx.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.POINTER(_Overlapped),
+        ]
+        library.LockFileEx.restype = wintypes.BOOL
+        return library
+
+    class _WindowsRangeLockBackend:
+        def __init__(self, shared: bool) -> None:
+            self.flags = 1 if shared else 3  # FAIL_IMMEDIATELY, optionally EXCLUSIVE_LOCK
+
+        def try_acquire(self, stream: BinaryIO) -> bool:
+            msvcrt = importlib.import_module("msvcrt")
+            handle = msvcrt.get_osfhandle(stream.fileno())
+            if _windows_lock_api().LockFileEx(handle, self.flags, 0, 1, 0, ctypes.byref(_Overlapped())):
+                return True
+            error = ctypes.get_last_error()
+            if error == 33:  # ERROR_LOCK_VIOLATION
+                return False
+            raise ctypes.WinError(error)
+
+        def release(self, stream: BinaryIO) -> None:
+            msvcrt = importlib.import_module("msvcrt")
+            handle = msvcrt.get_osfhandle(stream.fileno())
+            if not _windows_lock_api().UnlockFileEx(handle, 0, 1, 0, ctypes.byref(_Overlapped())):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+
 class _PosixLockBackend:
+    def __init__(self, shared: bool = False) -> None:
+        self.shared = shared
+
     def try_acquire(self, stream: BinaryIO) -> bool:
         fcntl = cast(_FcntlModule, importlib.import_module("fcntl"))
 
         try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            mode = fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX
+            fcntl.flock(stream.fileno(), mode | fcntl.LOCK_NB)
         except OSError as exc:
             if exc.errno in {errno.EACCES, errno.EAGAIN}:
                 return False
@@ -238,12 +302,18 @@ class _PosixLockBackend:
 
 
 class InterProcessFileLock:
-    """Exclusive file lock with identical timeout semantics on Windows and POSIX."""
+    """Timeout-bound file lock, with optional shared/exclusive coordination."""
 
     DEFAULT_TIMEOUT_SECONDS = 30.0
     POLL_INTERVAL_SECONDS = 0.1
 
-    def __init__(self, path: Path, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        mode: Literal["shared", "exclusive"] | None = None,
+    ) -> None:
         if not _is_finite(timeout_seconds) or timeout_seconds < 0:
             raise classified(
                 ValueError("lock timeout must be finite and nonnegative"),
@@ -252,7 +322,13 @@ class InterProcessFileLock:
             )
         self.path = path
         self.timeout_seconds = timeout_seconds
-        self._backend: _LockBackend = _WindowsLockBackend() if os.name == "nt" else _PosixLockBackend()
+        self._legacy = mode is None
+        self._timeout_error = InterProcessLockError if self._legacy else LockTimeoutError
+        self._backend: _LockBackend
+        if sys.platform == "win32":
+            self._backend = _WindowsLockBackend() if self._legacy else _WindowsRangeLockBackend(mode == "shared")
+        else:
+            self._backend = _PosixLockBackend(mode == "shared")
         self._stream: BinaryIO | None = None
 
     def acquire(self) -> None:
@@ -272,14 +348,15 @@ class InterProcessFileLock:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise classified(
-                        InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}"),
+                        self._timeout_error(f"timed out acquiring inter-process file lock: {self.path}"),
                         "core_timed_out_acquiring_inter_process_file_lock_18cbab79",
                         {},
                         phase="storage",
                     )
                 time.sleep(min(self.POLL_INTERVAL_SECONDS, remaining))
             acquired = True
-            self._ensure_lock_byte(stream)
+            if self._legacy:
+                self._ensure_lock_byte(stream)
             self._stream = stream
         except BaseException as exc:
             if stream is not None:
@@ -311,14 +388,15 @@ class InterProcessFileLock:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise classified(
-                        InterProcessLockError(f"timed out acquiring inter-process file lock: {self.path}"),
+                        self._timeout_error(f"timed out acquiring inter-process file lock: {self.path}"),
                         "core_timed_out_acquiring_inter_process_file_lock_18cbab79",
                         {},
                         phase="storage",
                     )
                 await asyncio.sleep(min(self.POLL_INTERVAL_SECONDS, remaining))
             acquired = True
-            self._ensure_lock_byte(stream)
+            if self._legacy:
+                self._ensure_lock_byte(stream)
             self._stream = stream
         except BaseException as exc:
             if stream is not None:
@@ -358,6 +436,27 @@ class InterProcessFileLock:
     def _open_stream(self) -> BinaryIO:
         if os.name == "nt":
             return self._open_windows_stream()
+        if not self._legacy:
+            path = self.path.absolute()
+            parent = _directory_state(path.parent)
+            expected = _file_state(path)
+            flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            stream = os.fdopen(os.open(path, flags, 0o600), "r+b", buffering=0)
+            try:
+                opened = os.fstat(stream.fileno())
+                _check_regular(opened)
+                current = _file_state(path)
+                _check_directory(path.parent, parent)
+                if (
+                    current is None
+                    or not _same_file(current, opened)
+                    or (expected and not _same_file(expected, opened))
+                ):
+                    raise OSError(errno.EIO, "inter-process lock file changed during open")
+            except BaseException:
+                stream.close()
+                raise
+            return stream
         return self.path.open("a+b", buffering=0)
 
     def _open_for_acquisition(self) -> BinaryIO:

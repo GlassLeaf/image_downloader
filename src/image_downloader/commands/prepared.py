@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field, fields
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol, cast
 
@@ -134,6 +135,8 @@ class StateArguments(ConfigurationArguments):
     plugin_id: str | None = None
     limit: int | None = None
     dry_run: bool = False
+    run_id: str | None = None
+    workflow_logs_before: datetime | None = None
     url_regex: str | None = None
     all_targets: bool = False
     filter_workflow_url: str | None = None

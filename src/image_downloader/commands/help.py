@@ -62,6 +62,11 @@ def _description(option: OptionDefinition, path: str) -> str:
             "Preview the first update-check selection without saving state or downloading images. "
             "Authentication and network requests may still occur."
         )
+    elif path == "state workflow prune-logs":
+        description = {
+            "before": "Select workflows started before this ISO 8601 datetime with an explicit time zone.",
+            "dry-run": "List the workflow files and total size without deleting them.",
+        }.get(option.name, description)
     elif option.name == "dry-run" and path.startswith("state"):
         description = "Show planned history pruning or status changes without prompting or saving them."
     elif option.name == "plugin-root" and path.split(" ", 1)[0] in {"cookie", "credential", "vault"}:
@@ -115,8 +120,10 @@ def _entry(option: OptionDefinition, path: str, *, inactive: bool = False) -> He
         omitted = "formatted inspection JSON"
     elif option.name == "host" and path == "config hosts set":
         omitted = "at least one --host is required"
+    elif path == "state workflow prune-logs" and option.name == "before":
+        omitted = ""
     return HelpEntry(
-        _label(option),
+        "--before ISO_DATETIME" if path == "state workflow prune-logs" and option.name == "before" else _label(option),
         option_details(
             description,
             choices=option.choices,
