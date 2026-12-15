@@ -4,7 +4,7 @@
     "publisher": "com.example",
     "version": "0.1.0",
     "kind": "site_plugin",
-    "capabilities": [],
+    "capabilities": ["updates"],
     "entry": {
       "file": "plugin.py",
       "class": "FlPlugin"

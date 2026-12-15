@@ -1,10 +1,11 @@
-"""Unimplemented API v3 hooks. See the project README before running."""
+"""Download comic chapters and check the magazine lineup for updates."""
 # 参照パスはimage-downloaderリポジトリのルート基準。
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from urllib.parse import urljoin
+from datetime import UTC, datetime
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -22,11 +23,15 @@ from image_downloader import (
     RequestResponse,
     RequestSpec,
     TransformContext,
+    UpdateCandidate,
+    UpdateSnapshot,
 )
 
 # devtools:imports:end
 
 HOST_NAME = 'host.jp'
+SITE_HOST = f'comic.{HOST_NAME}'
+LINEUP_URL = f'https://{SITE_HOST}/lineup_magazine/'
 
 class FlPlugin:
     # devtools:begin validate_config
@@ -51,19 +56,54 @@ class FlPlugin:
         return HOST_NAME in url
     # devtools:end matches
 
-    async def get_readable_episode_url(self, url: str, context: PluginExecutionContext):
-        episode_urls = []
+    async def get_readable_episode_url(self, url: str, context: PluginExecutionContext) -> list[str]:
         if re.search('magazine/(.+)/?.*', url):
-            response = await context.requests.execute(RequestSpec(url))
-            soup = BeautifulSoup(response.body, 'html.parser')
-            episode_links = soup.select('.cb-story-desc ~ .cb-story-links .cb-story-links__item > a')
-            episode_urls = [
-                urljoin(f'https://comic.{HOST_NAME}', link['href']) for link in episode_links if link.get('href')
-            ]
-            episode_urls = list(dict.fromkeys(episode_urls))
-        elif '/manga/' in url:
-            episode_urls = [url]
-        return episode_urls
+            return await self._get_episode_urls(url, context)
+        return [url] if '/manga/' in url else []
+
+    async def _get_episode_urls(self, work_url: str, context: PluginExecutionContext) -> list[str]:
+        response = await context.requests.execute(RequestSpec(work_url))
+        soup = BeautifulSoup(response.body, 'html.parser')
+        links = soup.select('.cb-story-desc ~ .cb-story-links .cb-story-links__item > a[href]')
+        episode_urls = {}
+        for link in links:
+            href = link.get('href', '').strip()
+            if not href:
+                continue
+            episode_url = urldefrag(urljoin(response.url, href)).url
+            episode = urlsplit(episode_url)
+            if episode.scheme not in {'http', 'https'} or episode.hostname != SITE_HOST:
+                continue
+            if episode.path.startswith('/manga/'):
+                episode_urls[episode_url] = None
+        return list(episode_urls)
+
+    # devtools:begin check_updates
+    async def check_updates(self, url: str, context: PluginExecutionContext) -> UpdateSnapshot:
+        response = await context.requests.execute(RequestSpec(LINEUP_URL))
+        soup = BeautifulSoup(response.body, 'html.parser')
+        if soup.select_one('.lineup-magazine__list') is None:
+            raise PluginError('Magazine lineup was not found.')
+
+        work_urls = {}
+        for link in soup.select('.lineup-magazine__list ul li a[href]'):
+            href = link.get('href', '').strip()
+            if not href or link.select_one('.lineup-magazine__list--label._end') is not None:
+                continue
+            work_url = urldefrag(urljoin(response.url, href)).url
+            work = urlsplit(work_url)
+            if work.scheme != 'https' or work.netloc != SITE_HOST:
+                continue
+            if re.fullmatch('/lineup_magazine/[^/]+/?', work.path):
+                work_urls[work_url] = None
+
+        episode_urls = {}
+        for work_url in work_urls:
+            episode_urls.update(dict.fromkeys(await self._get_episode_urls(work_url, context)))
+
+        candidates = tuple(UpdateCandidate(url=episode_url) for episode_url in episode_urls)
+        return UpdateSnapshot(source_url=url, candidates=candidates, checked_at=datetime.now(UTC))
+    # devtools:end check_updates
 
     async def get_chapter_info(self,url: str, context: PluginExecutionContext):
         response = await context.requests.execute(RequestSpec(url))
