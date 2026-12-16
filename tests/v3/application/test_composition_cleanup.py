@@ -417,7 +417,7 @@ def test_constructor_does_not_acquire_a_resource_before_its_local_lock(tmp_path,
         monkeypatch.setattr(httpx, "AsyncClient", acquire)
         construct = partial(gateway_module.RequestGateway, AppConfig())
     else:
-        monkeypatch.setattr(processor_module, "threading", SimpleNamespace(Lock=fail))
+        monkeypatch.setattr(processor_module, "threading", SimpleNamespace(Condition=fail))
         monkeypatch.setattr(processor_module, "ProcessPoolExecutor", acquire)
         construct = processor_module.ImageProcessor
     with pytest.raises(KeyboardInterrupt) as caught:

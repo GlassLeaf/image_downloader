@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http.cookiejar import CookieJar
-from typing import Unpack
+from typing import Any, Unpack
 from urllib.parse import urlparse
 from weakref import WeakSet
 
@@ -167,6 +167,7 @@ class RequestGateway:
         self._operations: WeakSet[OperationRequestGateway] = WeakSet()
         try:
             transport = _select_transport(network, transport_factory, limit_parent)
+            transport_options: dict[str, Any] = {"transport": transport} if transport is not None else {}
             self.client = httpx.AsyncClient(
                 http2=network.http2,
                 timeout=timeout,
@@ -179,7 +180,7 @@ class RequestGateway:
                 proxy=network.proxy if transport_factory is None and limit_parent is None else None,
                 headers=dict(network.headers),
                 cookies=cookie_jar,
-                transport=transport,
+                **transport_options,
             )
         except ConfigurationError:
             raise
