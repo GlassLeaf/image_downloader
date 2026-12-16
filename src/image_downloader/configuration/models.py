@@ -162,6 +162,7 @@ class Network(StrictModel):
     http2: StrictBool = True
     follow_redirects: StrictBool = True
     proxy: StrictStr | None = None
+    destination_policy: Literal["unrestricted", "public_only"] = "unrestricted"
     headers: Mapping[StrictStr, StrictStr] = Field(default_factory=lambda: {"User-Agent": "image-downloader/0.0.0.1b0"})
 
     @model_validator(mode="after")

@@ -61,6 +61,7 @@ site_plugins:
 #   http2: true
 #   follow_redirects: true
 #   proxy: null
+#   destination_policy: unrestricted # unrestricted or public_only; public_only requires direct connections
 #   headers:
 #     User-Agent: image-downloader/0.0.0.1b0
 # notification:

@@ -43,6 +43,7 @@ network:
   http2: true
   follow_redirects: true
   proxy: null
+  destination_policy: unrestricted
   headers:
     User-Agent: image-downloader/0.0.0.1b0
 notification:

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import io
 import threading
-from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -11,7 +11,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, TypeVar
 from urllib.parse import urlparse
 
-from .._diagnostic import _public, classified, from_wire, snapshot, snapshot_for, to_wire
+from .._diagnostic import _public, classified, from_wire, relate, snapshot, snapshot_for, to_wire
 from ..exceptions import (
     ConfigurationError,
     ImageDecodeError,
@@ -99,9 +99,10 @@ class ImageProcessor:
     """Run all Pillow work in one service-owned, long-lived worker process."""
 
     def __init__(self) -> None:
-        self._lifecycle_lock = threading.Lock()
+        self._lifecycle = threading.Condition()
         self._closed = False
-        self._executor = ProcessPoolExecutor(max_workers=1)
+        self._busy = False
+        self._executor: ProcessPoolExecutor | None = ProcessPoolExecutor(max_workers=1)
 
     def process(
         self,
@@ -130,11 +131,15 @@ class ImageProcessor:
         return self._submit(_describe_image, data, max_pixels)
 
     def close(self) -> None:
-        with self._lifecycle_lock:
+        with self._lifecycle:
             if self._closed:
                 return
             self._closed = True
-        self._executor.shutdown(wait=True, cancel_futures=True)
+            self._lifecycle.notify_all()
+            self._lifecycle.wait_for(lambda: not self._busy)
+            executor, self._executor = self._executor, None
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
 
     def __enter__(self) -> ImageProcessor:
         return self
@@ -148,50 +153,82 @@ class ImageProcessor:
         self.close()
 
     def _submit(self, operation: Callable[..., _ResultT], *args: object) -> _ResultT:
-        with self._lifecycle_lock:
-            if self._closed:
-                raise classified(
-                    ImageProcessorClosedError("image processor is closed"),
-                    "core_image_processor_is_closed_3203c68a",
-                    {},
-                    phase="image_processing",
-                )
-            try:
-                future = self._executor.submit(_worker_call, operation, args)
-            except BrokenProcessPool as exc:
-                raise classified(
-                    ImageWorkerError("image worker process failed"),
-                    "core_image_worker_process_failed_1fcdbe35",
-                    {},
-                    phase="image_processing",
-                ) from exc
+        # A broken pool fails every submitted future, including work the child
+        # never started. Keep waiting requests outside the pool.
+        with self._lifecycle:
+            self._lifecycle.wait_for(lambda: self._closed or not self._busy)
+            self._require_open()
+            self._busy = True
         try:
-            result = future.result()
-            if isinstance(result, _WorkerFailure):
-                diagnostic = from_wire(result.diagnostic)
-                constructors = {
-                    "ConfigurationError": ConfigurationError,
-                    "ImageDecodeError": ImageDecodeError,
-                    "ImageDimensionLimitError": ImageDimensionLimitError,
-                    "ImageWorkerError": ImageWorkerError,
-                }
-                error = (
-                    UnsupportedImageFormatError(result.image_format or "unknown")
-                    if result.exception == "UnsupportedImageFormatError"
-                    else constructors.get(result.exception, ImageDecodeError)(
-                        diagnostic.message if diagnostic is not None else "image worker operation failed"
-                    )
+            result = self._run(operation, args)
+        finally:
+            with self._lifecycle:
+                self._busy = False
+                self._lifecycle.notify_all()
+        if isinstance(result, _WorkerFailure):
+            diagnostic = from_wire(result.diagnostic)
+            constructors = {
+                "ConfigurationError": ConfigurationError,
+                "ImageDecodeError": ImageDecodeError,
+                "ImageDimensionLimitError": ImageDimensionLimitError,
+                "ImageWorkerError": ImageWorkerError,
+            }
+            error = (
+                UnsupportedImageFormatError(result.image_format or "unknown")
+                if result.exception == "UnsupportedImageFormatError"
+                else constructors.get(result.exception, ImageDecodeError)(
+                    diagnostic.message if diagnostic is not None else "image worker operation failed"
                 )
-                error._core_snapshot = diagnostic
-                raise error
-            return result
-        except BrokenProcessPool as exc:
+            )
+            error._core_snapshot = diagnostic
+            raise error
+        return result
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise classified(
+                ImageProcessorClosedError("image processor is closed"),
+                "core_image_processor_is_closed_3203c68a",
+                {},
+                phase="image_processing",
+            )
+
+    def _start(self, operation: Callable[..., _ResultT], args: tuple[object, ...]) -> Future[_ResultT | _WorkerFailure]:
+        with self._lifecycle:
+            self._require_open()
+            if self._executor is None:
+                self._executor = ProcessPoolExecutor(max_workers=1)
+            return self._executor.submit(_worker_call, operation, args)
+
+    def _run(self, operation: Callable[..., _ResultT], args: tuple[object, ...]) -> _ResultT | _WorkerFailure:
+        try:
+            try:
+                future = self._start(operation, args)
+            except BrokenProcessPool as error:
+                self._discard_worker(error)
+                # The first submit rejected the request before creating a future.
+                try:
+                    future = self._start(operation, args)
+                except ImageProcessorClosedError:
+                    raise error from None
+            return future.result()
+        except BrokenProcessPool as error:
+            self._discard_worker(error)
             raise classified(
                 ImageWorkerError("image worker process failed"),
                 "core_image_worker_process_failed_1fcdbe35",
                 {},
                 phase="image_processing",
-            ) from exc
+            ) from error
+
+    def _discard_worker(self, error: BrokenProcessPool) -> None:
+        with self._lifecycle:
+            executor, self._executor = self._executor, None
+        if executor is not None:
+            try:
+                executor.shutdown(wait=True, cancel_futures=True)
+            except Exception as cleanup_error:
+                relate(error, cleanup_error, phase="image_processing")
 
 
 def _initialize_worker() -> None:
@@ -212,49 +249,27 @@ def _process_image(
 ) -> tuple[bytes, str]:
     _validate(options)
     try:
-        from PIL import Image
-
-        _inspect_image(data, max_pixels)
-        with Image.open(io.BytesIO(data)) as image:
-            _check_dimensions(image.size, max_pixels)
-            detected = (image.format or "").upper()
-            requested = options.format.upper() if options.format else None
-            source_format = _format_from_locator(source_url) or _format_from_content_type(content_type)
-            # A locator suffix and Content-Type are hints; decoded bytes decide the final format.
-            target = requested or (source_format if source_format == detected else detected) or detected
-            if target not in _FORMAT_TO_EXTENSION:
-                raise UnsupportedImageFormatError(target)
-            extension = _extension_for(options, target)
-            if not requested and target == detected and extension == _FORMAT_TO_EXTENSION[target]:
-                return data, extension
-            if options.exif and target not in {"JPEG", "PNG", "WEBP", "TIFF"}:
-                raise classified(
-                    ConfigurationError(f"EXIF preservation is not supported for {target}"),
-                    "core_exif_preservation_is_not_supported_for_0b331cd3",
-                    {"format": target},
-                    phase="image_encode",
-                )
-            save_image, encoder_options = _encoding_frame(image, options, target)
-            if getattr(image, "n_frames", 1) > 1 and target in {"PNG", "WEBP", "TIFF", "GIF"}:
-                frames = [save_image]
-                durations = [image.info.get("duration", 0)]
-                loop = image.info.get("loop")
-                for index in range(1, getattr(image, "n_frames", 1)):
-                    image.seek(index)
-                    frame, _ = _encoding_frame(image, options, target)
-                    frames.append(frame)
-                    durations.append(image.info.get("duration", 0))
-                if target in {"PNG", "WEBP"}:
-                    frames = [frame.convert("RGBA") for frame in frames]
-                save_image = frames[0]
-                encoder_options.update(save_all=True, append_images=frames[1:])
-                if target != "TIFF":
-                    encoder_options["duration"] = durations
-                    if loop is not None:
-                        encoder_options["loop"] = loop
-            output = io.BytesIO()
-            save_image.save(output, format=target, **encoder_options)
-            return output.getvalue(), extension
+        with _open_verified(data, max_pixels) as image:
+            frames = _decoded_frames(image, max_pixels)
+            try:
+                detected = (image.format or "").upper()
+                requested = options.format.upper() if options.format else None
+                source_format = _format_from_locator(source_url) or _format_from_content_type(content_type)
+                # A locator suffix and Content-Type are hints; decoded bytes decide the final format.
+                target = requested or (source_format if source_format == detected else detected) or detected
+                if target not in _FORMAT_TO_EXTENSION:
+                    raise UnsupportedImageFormatError(target)
+                extension = _extension_for(options, target)
+                if requested or extension != _FORMAT_TO_EXTENSION[target]:
+                    return _encode_image(image, frames, options, target), extension
+            except Exception:
+                # Inspection used to finish before any encoding error surfaced.
+                for _ in frames:
+                    pass
+                raise
+            for _ in frames:
+                pass
+            return data, extension
     except (ConfigurationError, ImageDecodeError, ImageDimensionLimitError, UnsupportedImageFormatError):
         raise
     except Exception as exc:
@@ -263,12 +278,46 @@ def _process_image(
         ) from exc
 
 
+def _encode_image(image: Image.Image, frames: Iterator[None], options: ImageEncodingOptions, target: str) -> bytes:
+    if options.exif and target not in {"JPEG", "PNG", "WEBP", "TIFF"}:
+        raise classified(
+            ConfigurationError(f"EXIF preservation is not supported for {target}"),
+            "core_exif_preservation_is_not_supported_for_0b331cd3",
+            {"format": target},
+            phase="image_encode",
+        )
+    next(frames)
+    animated = getattr(image, "n_frames", 1) > 1 and target in {"PNG", "WEBP", "TIFF", "GIF"}
+    mode = "RGB" if target == "JPEG" else None
+    if animated and target in {"PNG", "WEBP"}:
+        mode = "RGBA"
+    save_image, encoder_options = _encoding_frame(image, options, target, mode)
+    if animated:
+        durations = [image.info.get("duration", 0)]
+        loop = image.info.get("loop")
+        additional_frames = []
+        for _ in frames:
+            frame, _ = _encoding_frame(image, options, target, mode)
+            additional_frames.append(frame)
+            durations.append(image.info.get("duration", 0))
+        encoder_options.update(save_all=True, append_images=additional_frames)
+        if target != "TIFF":
+            encoder_options["duration"] = durations
+            if loop is not None:
+                encoder_options["loop"] = loop
+    else:
+        for _ in frames:
+            pass
+    output = io.BytesIO()
+    save_image.save(output, format=target, **encoder_options)
+    return output.getvalue()
+
+
 def _encoding_frame(
-    image: Image.Image, options: ImageEncodingOptions, target: str
+    image: Image.Image, options: ImageEncodingOptions, target: str, mode: str | None
 ) -> tuple[Image.Image, dict[str, object]]:
     from PIL import ImageOps
 
-    image.load()
     encoder_options = _pillow_options(options, target)
     if options.exif:
         exif = image.getexif()
@@ -282,31 +331,52 @@ def _encoding_frame(
         save_image = oriented
         save_image.info.pop("exif", None)
         save_image.info.pop("Raw profile type exif", None)
-    if target == "JPEG":
-        save_image = save_image.convert("RGB")
+    if mode is not None:
+        save_image = save_image.convert(mode)
     return save_image, encoder_options
 
 
-def _inspect_image(data: bytes, max_pixels: int | None) -> str:
+def _open_verified(data: bytes, max_pixels: int | None) -> Image.Image:
     try:
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as image:
             _check_dimensions(image.size, max_pixels)
             image.verify()
-        with Image.open(io.BytesIO(data)) as image:
-            detected = Image.MIME.get(image.format or "", "application/octet-stream").lower()
-            for frame in range(getattr(image, "n_frames", 1)):
-                image.seek(frame)
-                _check_dimensions(image.size, max_pixels)
-                image.load()
-            return detected
+        return Image.open(io.BytesIO(data))
     except ImageDimensionLimitError:
         raise
     except Exception as exc:
-        raise classified(
-            ImageDecodeError("invalid image data"), "core_invalid_image_data_668f6d9f", {}, phase="image_inspect"
-        ) from exc
+        raise _inspection_error() from exc
+
+
+def _decoded_frames(image: Image.Image, max_pixels: int | None) -> Iterator[None]:
+    try:
+        for index in range(getattr(image, "n_frames", 1)):
+            image.seek(index)
+            _check_dimensions(image.size, max_pixels)
+            image.load()
+            yield
+    except ImageDimensionLimitError:
+        raise
+    except Exception as exc:
+        raise _inspection_error() from exc
+
+
+def _inspection_error() -> ImageDecodeError:
+    return classified(
+        ImageDecodeError("invalid image data"), "core_invalid_image_data_668f6d9f", {}, phase="image_inspect"
+    )
+
+
+def _inspect_image(data: bytes, max_pixels: int | None) -> str:
+    from PIL import Image
+
+    with _open_verified(data, max_pixels) as image:
+        detected = Image.MIME.get(image.format or "", "application/octet-stream").lower()
+        for _ in _decoded_frames(image, max_pixels):
+            pass
+        return detected
 
 
 def _describe_image(data: bytes, max_pixels: int | None) -> ImageDescription:

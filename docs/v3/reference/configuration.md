@@ -138,6 +138,7 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | `network.max_response_bytes` | 厳密な整数 `>=1`; `67108864` |
 | `network.http2`, `network.follow_redirects` | 厳密な真偽値; どちらも`true` |
 | `network.proxy` | `null`または 文字列。 `null` |
+| `network.destination_policy` | `unrestricted`, `public_only`; `unrestricted` |
 | `network.headers` | 文字列のマッピング; `{"User-Agent": "image-downloader/0.0.0.1b0"}` |
 | `notification.enabled` | 厳密な真偽値; `false` |
 | `notification.methods` | `desktop|email`の一覧; `[desktop]` |
@@ -162,6 +163,16 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | `plugin_settings.<id>.download_policy.image_concurrency_per_chapter` | `null`または 厳密な整数 `>=1`; 実効値は `download.image_concurrency_per_chapter` との最小値 |
 | `plugin_settings.<id>.download_policy.preserve_image_start_order` | 厳密な真偽値; `true` なら 章・画像の処理開始をmanifestの順に直列化する。既定値`false` |
 | `fallback.generic_html.enabled` | 厳密な真偽値; `true` |
+
+<a id="network-destination-policy"></a>
+
+`network.destination_policy: public_only` は、通信先を公開ユニキャストアドレスに限る直接接続モードです。
+初回要求と各リダイレクトの接続先に適用します。特別用途のアドレス範囲も拒否対象です。
+宛先の拒否は `destination_policy_error` として記録し、自動再試行の対象外とします。
+`network.proxy` との併用やカスタムトランスポートでの使用は設定エラーになります。
+環境や OS の設定からプロキシが選ばれる要求も拒否します。
+`NO_PROXY` が選んだ直接接続には、同じ公開宛先の制限を適用します。
+通常の CLI でローカルサイトや社内サイトに接続する場合は、既定の `unrestricted` を使用します。
 
 `download.allow_empty_chapter_manifest`は章一覧0件だけを制御し、各章の画像0件は制御しない。
 `false`はプラグインの`DownloadManifest.allow_empty_chapters=True`より優先して拒否する。
@@ -313,6 +324,9 @@ media:
 圧縮されたHTTP応答のサイズ制限は、展開後の画素メモリを制限しない。Pillowを別プロセスで実行しても、
 OSによるメモリ・CPU・処理時間の強制上限は設けていない。この値も全フレームの合計画素数や、
 加工プラグインが独自に確保するメモリの上限ではない。既存設定の`null`を自動変更しない。
+
+コア画像ワーカーが実行中に異常終了した画像は `image_worker_error` になります。
+操作が画像エラー後も継続する設定では、後続の画像を新しいワーカーで処理します。
 
 `content_type_mismatch: accept`が既定で、正常な画像の宣言MIMEと実体の不一致は許容する。
 `error`では宣言が`image/*`の場合にデコードを行って一致を確認する。形式未指定は不一致判定の対象外。

@@ -48,6 +48,8 @@ GET、HEAD、OPTIONS、TRACE は retry 対象である。429、500、502、503�
 
 redirect は hop ごとに policy を検査する。anonymous cross-origin redirect には Cookie、Referer、plugin-specific header、application header を引き継がない。response body は streaming で読み、宣言済みサイズと受信済みサイズのいずれも `network.max_response_bytes` を超えると `ResponseSizeLimitError` で止める。
 
+`network.destination_policy: public_only` では、トランスポートが名前解決後に許可した公開アドレスを使って TCP 接続する。HTTP のホスト名と TLS の検証名には要求 URL の名前を使う。接続プールを共有するセッションにも同じ制限が掛かる。詳しくは[設定リファレンス](configuration.md#network-destination-policy)を参照。
+
 ### 組込み汎用HTMLの自動Referer
 
 `core.generic-html`のクラス本体は、HTML解析と画像URL解決後に、最終ページURLから画像ごとの

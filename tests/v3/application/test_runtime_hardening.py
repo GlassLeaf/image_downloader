@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import threading
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -31,6 +33,7 @@ from image_downloader.configuration.models import PluginSettings
 from image_downloader.exceptions import (
     AuthenticationError,
     AuthScopeError,
+    ImageDecodeError,
     ImageDimensionLimitError,
     ImageProcessorClosedError,
     ImageWorkerError,
@@ -228,9 +231,19 @@ def test_auth_flow_boundary_rejects_an_incomplete_implementation() -> None:
     asyncio.run(scenario())
 
 
-def test_host_and_registrable_site_limiters_use_distinct_keys() -> None:
+@pytest.mark.parametrize("limit", [None, 8])
+def test_redundant_network_limiters_are_not_created(limit: int | None) -> None:
     async def scenario() -> None:
-        gateway = RequestGateway(AppConfig())
+        gateway = RequestGateway(
+            AppConfig.model_validate(
+                {
+                    "network": {
+                        "origin_request_concurrency": limit,
+                        "registrable_domain_request_concurrency": limit,
+                    }
+                }
+            )
+        )
         await gateway.client.aclose()
         gateway.client = httpx.AsyncClient(
             transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"ok", request=request))
@@ -238,8 +251,8 @@ def test_host_and_registrable_site_limiters_use_distinct_keys() -> None:
         try:
             await gateway.execute(RequestSpec("https://a.example.com/one", auth=AuthMode.NONE))
             await gateway.execute(RequestSpec("https://b.example.com/two", auth=AuthMode.NONE))
-            assert set(gateway._hosts) == {"https://a.example.com:443", "https://b.example.com:443"}
-            assert set(gateway._sites) == {"example.com"}
+            assert gateway._origin_limits is None
+            assert gateway._site_limits is None
         finally:
             await gateway.close()
 
@@ -270,18 +283,65 @@ def test_image_processor_close_is_idempotent_and_rejects_new_work() -> None:
         processor.inspect(_png(1, 1))
 
 
-def test_image_worker_failure_is_reported_as_image_worker_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    processor = ImageProcessor()
-
+def test_broken_idle_image_worker_is_replaced_on_submit(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail_submit(*_args: object) -> None:
         raise BrokenProcessPool("worker stopped")
 
-    monkeypatch.setattr(processor._executor, "submit", fail_submit)
-    try:
+    with ImageProcessor() as processor:
+        previous = processor._executor
+        monkeypatch.setattr(previous, "submit", fail_submit)
+        assert processor.inspect(_png(1, 1)) == "image/png"
+        assert processor._executor is not previous
+        replacement = processor._executor
+        with pytest.raises(ImageDecodeError):
+            processor.inspect(b"invalid image")
+        assert processor._executor is replacement
+
+
+@pytest.mark.parametrize("closing", [False, True])
+def test_image_worker_failure_settles_current_image_and_releases_waiters(monkeypatch, closing):
+    submitted = threading.Event()
+    waiting = threading.Event()
+    result = Future()
+    data = _png(1, 1)
+
+    def submit(*_args):
+        submitted.set()
+        return result
+
+    with ImageProcessor() as processor, ThreadPoolExecutor(max_workers=3) as callers:
+        previous = processor._executor
+        monkeypatch.setattr(previous, "submit", submit)
+        wait_for = processor._lifecycle.wait_for
+
+        def observe_wait(predicate, timeout=None):
+            if not predicate():
+                waiting.set()
+            return wait_for(predicate, timeout)
+
+        monkeypatch.setattr(processor._lifecycle, "wait_for", observe_wait)
+        failing = callers.submit(processor.inspect, data)
+        cleanup = None
+        try:
+            assert submitted.wait(timeout=5)
+            following = callers.submit(processor.describe, data)
+            assert waiting.wait(timeout=5)
+            if closing:
+                cleanup = callers.submit(processor.close)
+                with processor._lifecycle:
+                    assert wait_for(lambda: processor._closed, timeout=5)
+        finally:
+            result.set_exception(BrokenProcessPool("worker stopped"))
         with pytest.raises(ImageWorkerError, match="image worker process failed"):
-            processor.inspect(_png(1, 1))
-    finally:
-        processor.close()
+            failing.result(timeout=10)
+        if cleanup is None:
+            assert following.result(timeout=10).format == "PNG"
+            assert processor._executor is not previous
+        else:
+            with pytest.raises(ImageProcessorClosedError):
+                following.result(timeout=10)
+            cleanup.result(timeout=10)
+            assert processor._executor is None
 
 
 def test_legacy_shortening_is_opt_in_but_native_overflow_is_always_fitted(

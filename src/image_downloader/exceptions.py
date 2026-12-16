@@ -167,6 +167,14 @@ class HttpTransportError(RequestError):
     reason = "HTTP transport failed"
 
 
+class DestinationPolicyError(RequestError):
+    code = "destination_policy_error"
+    reason = "HTTP destination rejected by the public-only policy"
+
+    def __init__(self) -> None:
+        super().__init__(self.reason)
+
+
 class HttpStatusError(RequestError):
     code = "http_status_error"
     reason = "HTTP server returned an error response"
@@ -419,6 +427,7 @@ ERROR_CATALOG: Final[tuple[ErrorCatalogEntry, ...]] = (
     ErrorCatalogEntry(VaultError),
     ErrorCatalogEntry(RequestError),
     ErrorCatalogEntry(HttpTransportError),
+    ErrorCatalogEntry(DestinationPolicyError),
     ErrorCatalogEntry(HttpStatusError, ("status", "response_url")),
     ErrorCatalogEntry(RedirectPolicyError, ("request_url", "redirect_url", "response_url", "http_status")),
     ErrorCatalogEntry(ResponseSizeLimitError, ("response_url", "http_status", "limit_bytes")),

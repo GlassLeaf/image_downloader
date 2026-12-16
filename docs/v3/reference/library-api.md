@@ -233,6 +233,7 @@ service snapshot 後の plugin filesystem 変更は既存 service に再発見�
 | `HttpTransportError` | `http_transport_error` | HTTP transport failed | — |
 | `HttpStatusError` | `http_status_error` | HTTP server returned an error response | `status`, `response_url` |
 | `RedirectPolicyError` | `redirect_policy_error` | HTTP redirect violates the configured policy | `request_url`, `redirect_url`, `response_url`, `http_status` |
+| `DestinationPolicyError` | `destination_policy_error` | HTTP destination rejected by the public-only policy |  |
 | `ResponseSizeLimitError` | `response_size_limit_error` | HTTP response exceeds the configured byte limit | `response_url`, `http_status`, `limit_bytes` |
 | `ImageProcessingError` | `image_processing_error` | image processing failed | — |
 | `ImageDecodeError` | `image_decode_error` | image data cannot be decoded | — |

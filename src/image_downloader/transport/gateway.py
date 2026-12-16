@@ -6,13 +6,13 @@ import asyncio
 import random
 import sys
 import time
-from collections import defaultdict
 from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http.cookiejar import CookieJar
-from typing import Any, Unpack
+from typing import Unpack
 from urllib.parse import urlparse
 from weakref import WeakSet
 
@@ -20,10 +20,11 @@ import httpx
 
 from .._diagnostic import classified, relate, snapshot, snapshot_for
 from ..configuration.hosts import normalize_host, registrable_domain
-from ..configuration.models import AppConfig, PluginConnections, PluginSettings
+from ..configuration.models import AppConfig, Network, PluginConnections, PluginSettings
 from ..credentials.access import CommandAuthAccess, ResolvedAuthAccess
 from ..exceptions import (
     AuthScopeError,
+    ConfigurationError,
     HttpTransportError,
     RedirectPolicyError,
     ResponseSizeLimitError,
@@ -37,6 +38,7 @@ from ..models import (
 from ..observability.logging import DownloadLogger
 from ..plugins.plugin_invoker import PluginInvoker
 from .cookie_scope import COOKIE_ORIGINS
+from .destination_policy import PublicHTTPTransport
 from .metadata import (
     _GatewayLogFields,
     _request_metadata,
@@ -44,6 +46,33 @@ from .metadata import (
     _TransportTrace,
 )
 from .operation import OperationRequestGateway
+
+
+@dataclass(slots=True)
+class _LimitEntry:
+    semaphore: asyncio.Semaphore
+    users: int = 0
+
+
+class _KeyedLimiter:
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._entries: dict[str, _LimitEntry] = {}
+
+    @asynccontextmanager
+    async def hold(self, key: str) -> AsyncIterator[None]:
+        entry = self._entries.get(key)
+        if entry is None:
+            entry = self._entries[key] = _LimitEntry(asyncio.Semaphore(self.limit))
+        # Waiters must retain the same semaphore as requests already using it.
+        entry.users += 1
+        try:
+            async with entry.semaphore:
+                yield
+        finally:
+            entry.users -= 1
+            if entry.users == 0:
+                del self._entries[key]
 
 
 class _SharedTransport(httpx.AsyncBaseTransport):
@@ -54,6 +83,30 @@ class _SharedTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         return await self.client._transport_for_url(request.url).handle_async_request(request)
+
+
+def _select_transport(
+    network: Network,
+    factory: Callable[[], httpx.AsyncBaseTransport] | None,
+    parent: RequestGateway | None,
+) -> httpx.AsyncBaseTransport | None:
+    if parent is not None and network.destination_policy != parent.config.network.destination_policy:
+        raise classified(
+            ConfigurationError("a shared HTTP client must use its owner's destination policy"),
+            "shared_http_destination_policy",
+            phase="http_client_initialization",
+        )
+    if network.destination_policy == "public_only":
+        if factory is not None or network.proxy is not None:
+            raise classified(
+                ConfigurationError("the public-only destination policy requires the built-in direct transport"),
+                "public_destination_direct_transport",
+                phase="http_client_initialization",
+            )
+        return PublicHTTPTransport(network) if parent is None else _SharedTransport(parent.client)
+    if factory is not None:
+        return factory()
+    return _SharedTransport(parent.client) if parent is not None else None
 
 
 class RequestGateway:
@@ -80,11 +133,15 @@ class RequestGateway:
             pool=network.pool_timeout_seconds or network.request_timeout_seconds,
         )
         self._global = asyncio.Semaphore(network.request_concurrency)
-        self._hosts: defaultdict[str, asyncio.Semaphore] = defaultdict(
-            lambda: asyncio.Semaphore(network.origin_request_concurrency or network.request_concurrency)
+        origin_limit = network.origin_request_concurrency
+        site_limit = network.registrable_domain_request_concurrency
+        self._origin_limits = (
+            _KeyedLimiter(origin_limit)
+            if origin_limit is not None and origin_limit < network.request_concurrency
+            else None
         )
-        self._sites: defaultdict[str, asyncio.Semaphore] = defaultdict(
-            lambda: asyncio.Semaphore(network.registrable_domain_request_concurrency or network.request_concurrency)
+        self._site_limits = (
+            _KeyedLimiter(site_limit) if site_limit is not None and site_limit < network.request_concurrency else None
         )
         self._interval_lock = asyncio.Lock()
         self._last_request = [0.0]
@@ -96,16 +153,20 @@ class RequestGateway:
         self.cookies_loaded = cookie_loader is None
         self.cookie_baseline: dict = {}
         if limit_parent is not None:
-            for name in ("_global", "_hosts", "_sites", "_interval_lock", "_last_request", "_connections"):
+            for name in (
+                "_global",
+                "_origin_limits",
+                "_site_limits",
+                "_interval_lock",
+                "_last_request",
+                "_connections",
+            ):
                 setattr(self, name, getattr(limit_parent, name))
-            limit_parent._children.add(self)
         self._logger = logger
         self.transport_factory = transport_factory
         self._operations: WeakSet[OperationRequestGateway] = WeakSet()
-        transport_options: dict[str, Any] = {"transport": transport_factory()} if transport_factory is not None else {}
-        if limit_parent is not None and transport_factory is None:
-            transport_options["transport"] = _SharedTransport(limit_parent.client)
         try:
+            transport = _select_transport(network, transport_factory, limit_parent)
             self.client = httpx.AsyncClient(
                 http2=network.http2,
                 timeout=timeout,
@@ -118,8 +179,10 @@ class RequestGateway:
                 proxy=network.proxy if transport_factory is None and limit_parent is None else None,
                 headers=dict(network.headers),
                 cookies=cookie_jar,
-                **transport_options,
+                transport=transport,
             )
+        except ConfigurationError:
+            raise
         except Exception as error:
             kind = "http_client_initialization"
             if isinstance(error, ValueError) and network.proxy is not None:
@@ -132,6 +195,8 @@ class RequestGateway:
             dependency = snapshot("dependency_" + module.split(".")[0]) if type(module) is str else None
             classified(error, dependency.kind if dependency is not None else kind, phase="http_client_initialization")
             raise
+        if limit_parent is not None:
+            limit_parent._children.add(self)
 
     def _wrap_transports(self, wrapper: Callable[[httpx.AsyncBaseTransport], httpx.AsyncBaseTransport]) -> None:
         """Observe the configured pools without changing proxy routing or limits.
@@ -389,7 +454,9 @@ class RequestGateway:
         parsed = urlparse(url)
         normalized_host, is_ip = normalize_host(parsed.hostname or "")
         site = normalized_host if is_ip else registrable_domain(normalized_host)
-        async with self._global, self._hosts[origin], self._sites[site], self._connections:
+        origin_slot = self._origin_limits.hold(origin) if self._origin_limits is not None else nullcontext()
+        site_slot = self._site_limits.hold(site) if self._site_limits is not None else nullcontext()
+        async with self._global, origin_slot, site_slot, self._connections:
             async with self._interval_lock:
                 remaining = self.config.network.global_request_interval_seconds - (
                     time.monotonic() - self._last_request[0]

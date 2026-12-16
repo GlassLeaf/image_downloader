@@ -91,7 +91,6 @@ def test_allowlisted_authenticated_redirect_and_same_origin_hops_keep_auth() -> 
                 ("https://origin.test/middle", "credential"),
                 ("https://cdn.test/image", "credential"),
             ]
-            assert set(gateway._hosts) == {"https://origin.test:443", "https://cdn.test:443"}
         finally:
             await gateway.close()
 
@@ -326,5 +325,70 @@ def test_redirected_host_uses_its_own_concurrency_limit() -> None:
             await asyncio.gather(first, second)
             await gateway.close()
         assert target_calls == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("scope", ["origin", "site"])
+def test_shared_destination_limit_releases_active_and_waiting_requests(scope):
+    first_url = "https://a.example.com/first"
+    second_host = "a.example.com" if scope == "origin" else "b.example.com"
+    second_url = f"https://{second_host}/second"
+    key = "https://a.example.com:443" if scope == "origin" else "example.com"
+    field = "origin_request_concurrency" if scope == "origin" else "registrable_domain_request_concurrency"
+    config = AppConfig.model_validate({"network": {"request_concurrency": 3, field: 1}})
+
+    async def scenario():
+        reading = asyncio.Event()
+        closed = asyncio.Event()
+        sent = []
+
+        class BlockingBody(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                reading.set()
+                await asyncio.Future()
+                yield b""
+
+            async def aclose(self):
+                closed.set()
+
+        async def handle(request):
+            sent.append(str(request.url))
+            if str(request.url) == first_url:
+                return httpx.Response(200, stream=BlockingBody())
+            return httpx.Response(200, content=b"ok")
+
+        gateway = RequestGateway(config, transport_factory=lambda: httpx.MockTransport(handle))
+        fork = RequestGateway(AppConfig(), transport_factory=gateway.transport_factory, limit_parent=gateway)
+        limiter = gateway._origin_limits if scope == "origin" else gateway._site_limits
+        assert limiter is not None
+        first = asyncio.create_task(gateway.execute(RequestSpec(first_url, auth=AuthMode.NONE)))
+        waiting = None
+        try:
+            await asyncio.wait_for(reading.wait(), 5)
+            waiting = asyncio.create_task(fork.execute(RequestSpec(second_url, auth=AuthMode.NONE)))
+            async with asyncio.timeout(5):
+                while limiter._entries[key].users != 2:
+                    await asyncio.sleep(0)
+            assert sent == [first_url]
+            waiting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiting
+            await fork.close()
+            assert limiter._entries[key].users == 1
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            assert closed.is_set()
+            assert (await gateway.execute(RequestSpec(second_url, auth=AuthMode.NONE))).body == b"ok"
+            for index in range(12):
+                await gateway.execute(RequestSpec(f"https://example{index}.test/image", auth=AuthMode.NONE))
+            assert not limiter._entries
+        finally:
+            tasks = [first] if waiting is None else [first, waiting]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await gateway.close()
 
     asyncio.run(scenario())

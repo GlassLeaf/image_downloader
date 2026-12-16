@@ -31,6 +31,7 @@ CONFIGURATION_KEYS = frozenset(
         "default",
         "defaults",
         "desktop",
+        "destination_policy",
         "directory_format",
         "download",
         "download_policy",
@@ -1525,6 +1526,7 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "error_authentication_error": ("authentication failed", (), None),
     "error_configuration_error": ("configuration is invalid", (), None),
     "error_credential_access_denied": ("credential delivery is denied for this site", (), None),
+    "error_destination_policy_error": ("HTTP destination rejected by the public-only policy", (), None),
     "error_existing_file_conflict": ("output file already exists and existing-file=error prevents overwrite", (), None),
     "error_http_status_error": ("HTTP server returned an error response", (), None),
     "error_http_transport_error": ("HTTP transport failed", (), None),
@@ -2014,6 +2016,7 @@ PUBLIC_ERROR_CODES = frozenset(
         "authentication_error",
         "configuration_error",
         "credential_access_denied",
+        "destination_policy_error",
         "existing_file_conflict",
         "http_status_error",
         "http_transport_error",
@@ -2076,6 +2079,7 @@ PUBLIC_EXCEPTION_NAMES = frozenset(
         "AuthenticationError",
         "ConfigurationError",
         "CredentialAccessDeniedError",
+        "DestinationPolicyError",
         "ExistingFileConflictError",
         "HttpStatusError",
         "HttpTransportError",
@@ -2428,5 +2432,10 @@ DEFINITIONS.update(
         "http_client_initialization": ("HTTP client initialization failed", (), None),
         "http_proxy_scheme": ("HTTP proxy scheme is unsupported", (), None),
         "http_proxy_dependency": ("SOCKS proxy requires the socksio package", (), None),
+        "public_destination_direct_transport": (
+            "the public-only destination policy requires the built-in direct transport", (), None
+        ),
+        "public_destination_proxy": ("the public-only destination policy cannot use the selected proxy", (), None),
+        "shared_http_destination_policy": ("a shared HTTP client must use its owner's destination policy", (), None),
     }
 )

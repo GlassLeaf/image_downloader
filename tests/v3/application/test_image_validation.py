@@ -22,6 +22,7 @@ from image_downloader.exceptions import (
 )
 from image_downloader.media import ImageProcessor, TransformExecutor
 from image_downloader.media.artifact_pipeline import ArtifactPipeline
+from image_downloader.media.image_processor import ImageEncodingOptions, _process_image
 from image_downloader.media.pipeline_binding import PreparedPipelineBinding
 from image_downloader.media.processor_chain import PreparedProcessor
 from image_downloader.models import Chapter, DownloadManifest, ImageArtifact, ImageResource
@@ -205,6 +206,35 @@ def test_inspection_reads_later_frames(core):
             image.load()
     with pytest.raises(ImageDecodeError):
         core.inspect(data)
+    with pytest.raises(ImageDecodeError) as error:
+        core.process(
+            data,
+            source_url="https://example.test/image.gif",
+            content_type="image/gif",
+            options=ImageEncodingOptions(format="JPEG"),
+        )
+    assert error.value._core_snapshot is not None
+    assert dict(error.value._core_snapshot.context)["phase"] == "image_inspect"
+
+
+def test_reencoding_decodes_source_pixels_once(monkeypatch):
+    data = _image_bytes()
+    load = ImageFile.ImageFile.load
+    decoded = []
+
+    def count_load(image):
+        if image.tile:
+            decoded.append(image.format)
+        return load(image)
+
+    monkeypatch.setattr(ImageFile.ImageFile, "load", count_load)
+    output, extension = _process_image(
+        data, "https://example.test/image.png", "image/png", ImageEncodingOptions(format="JPEG"), None
+    )
+    assert decoded == ["PNG"]
+    assert extension == ".jpeg"
+    with Image.open(io.BytesIO(output)) as image:
+        assert image.size == (16, 16)
 
 
 def test_worker_rejects_truncation_without_changing_parent_settings(core, monkeypatch):
