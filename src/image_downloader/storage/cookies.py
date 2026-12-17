@@ -20,15 +20,17 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from .._diagnostic import classified
 from .._numeric import _is_finite
 from ..credentials.profile_store import ProfileCredentialStore
-from ..credentials.vault_crypto import FILE_LIMIT
+from ..credentials.vault_crypto import FILE_LIMIT, backup_key, encode, seal, unseal
 from ..credentials.vault_files import private_directory
-from ..exceptions import AuthenticationError, StorageError
+from ..exceptions import AuthenticationError, StorageError, VaultError
 from .cookie_selection import BrowserCookieSelection
 from .filesystem import FileSystem, atomic_write
 from .interprocess_lock import InterProcessFileLock
 from .path_safety import canonical_path, existing_directory
 
-_FORMAT = 1
+_EXPORT_KIND = "image-downloader-cookie-export"
+_EXPORT_CIPHER = "AES-256-GCM"
+_EXPORT_V2 = {"format": 2, "kind": _EXPORT_KIND, "cipher": _EXPORT_CIPHER, "kdf": "scrypt-17-8-1"}
 CookieKey = tuple[str, str, str]
 CookieSnapshot = dict[CookieKey, dict[str, object]]
 
@@ -110,15 +112,28 @@ class CookieStore:
                 phase="cookie_storage",
             )
         salt = secrets.token_bytes(16)
-        container = _encrypt(_serialize(self.load()).encode("utf-8"), _derive(passphrase, salt))
-        container.update({"kind": "image-downloader-cookie-export", "kdf": "scrypt", "salt": _b64(salt)})
+        header = {**_EXPORT_V2, "salt": _b64(salt)}
+        key = backup_key(passphrase, salt)
+        data = seal(_serialize(self.load()).encode("utf-8"), key, encode(header))
+        payload = encode({**header, "data": data})
+        if len(payload) > FILE_LIMIT:
+            raise classified(
+                AuthenticationError("cookie export exceeds the maximum import size"),
+                "cookie_export_size",
+                phase="cookie_storage",
+            )
         try:
-            atomic_write(path, json.dumps(container, separators=(",", ":")).encode("utf-8"))
+            atomic_write(path, payload, overwrite=False)
+        except FileExistsError:
+            raise classified(
+                AuthenticationError("cookie export destination already exists"),
+                "cookie_export_destination_exists",
+                phase="cookie_storage",
+            ) from None
         except OSError as exc:
             raise classified(
-                AuthenticationError("could not write cookie export"),
-                "core_could_not_write_cookie_export_40b4d331",
-                {},
+                AuthenticationError("could not safely create cookie export. Choose another output path."),
+                "cookie_export_publication_failed",
                 phase="cookie_storage",
             ) from exc
 
@@ -141,10 +156,8 @@ class CookieStore:
                 phase="cookie_storage",
             ) from exc
         try:
-            source = json.loads(payload)
-            salt = _export_salt(source)
-            imported = _deserialize(_decrypt(source, _derive(passphrase, salt)).decode("utf-8"))
-        except (ValueError, TypeError, RecursionError, json.JSONDecodeError, InvalidTag):
+            imported = _deserialize(_open_export(json.loads(payload), passphrase).decode("utf-8"))
+        except (ValueError, TypeError, RecursionError, InvalidTag, VaultError):
             raise classified(
                 AuthenticationError("cookie import cannot be decrypted"),
                 "core_cookie_import_cannot_be_decrypted_68f24acc",
@@ -278,23 +291,6 @@ def _normalize_browser_cookies(imported: CookieJar) -> CookieJar:
     return normalized
 
 
-def _encrypt(value: bytes, key: bytes | None) -> dict[str, object]:
-    if key is None:
-        raise classified(
-            AuthenticationError("cookie encryption key is missing"),
-            "core_cookie_encryption_key_is_missing_800569d7",
-            {},
-            phase="cookie_storage",
-        )
-    nonce = secrets.token_bytes(12)
-    return {
-        "format": _FORMAT,
-        "cipher": "AES-256-GCM",
-        "nonce": _b64(nonce),
-        "ciphertext": _b64(AESGCM(key).encrypt(nonce, value, None)),
-    }
-
-
 def _object(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise classified(ValueError("cookie data must be an object"), "core_constraint_f3c8c0568dfc", phase="storage")
@@ -308,27 +304,28 @@ def _binary_field(value: dict[str, object], name: str) -> bytes:
     return _unb64(encoded)
 
 
-def _export_salt(value: object) -> bytes:
+def _open_export(value: object, passphrase: str) -> bytes:
     container = _object(value)
-    if container.get("kind") != "image-downloader-cookie-export" or container.get("kdf") != "scrypt":
+    version = container.get("format")
+    if type(version) is not int or container.get("kind") != _EXPORT_KIND or container.get("cipher") != _EXPORT_CIPHER:
         raise classified(ValueError("unsupported cookie export"), "core_constraint_b31074d44495", phase="storage")
     salt = _binary_field(container, "salt")
     if len(salt) != 16:
         raise classified(ValueError("invalid cookie export salt"), "core_constraint_28f6a98e9547", phase="storage")
-    return salt
+    if version == 1 and container.get("kdf") == "scrypt":
+        return _open_v1_export(container, passphrase, salt)
+    header = {**_EXPORT_V2, "salt": _b64(salt)}
+    if set(container) != {*header, "data"} or any(container.get(name) != item for name, item in header.items()):
+        raise classified(ValueError("unsupported cookie export"), "core_constraint_b31074d44495", phase="storage")
+    return unseal(container["data"], backup_key(passphrase, salt), encode(header))
 
 
-def _decrypt(value: object, key: bytes) -> bytes:
-    container = _object(value)
-    if type(container.get("format")) is not int or container.get("format") != _FORMAT:
-        raise classified(ValueError("unsupported cookie format"), "core_constraint_71da6b737f80", phase="storage")
-    if container.get("cipher") != "AES-256-GCM":
-        raise classified(ValueError("unsupported cookie cipher"), "core_constraint_084d5e2da74f", phase="storage")
+def _open_v1_export(container: dict[str, object], passphrase: str, salt: bytes) -> bytes:
     nonce = _binary_field(container, "nonce")
     ciphertext = _binary_field(container, "ciphertext")
     if len(nonce) != 12 or len(ciphertext) < 16:
         raise classified(ValueError("invalid cookie encrypted data"), "core_constraint_8a323a245bc8", phase="storage")
-    return AESGCM(key).decrypt(nonce, ciphertext, None)
+    return AESGCM(_derive(passphrase, salt)).decrypt(nonce, ciphertext, None)
 
 
 def _derive(passphrase: str, salt: bytes) -> bytes:

@@ -70,6 +70,7 @@ def test_legacy_export_import_requires_an_explicit_compatible_binding(tmp_path):
     other = httpx.Cookies(legacy.load())
     other.set("outside", "must-not-import", domain="other.test", path="/")
     legacy.save(other.jar)
+    export = tmp_path / "out-of-scope.export"
     legacy.export_file(export, "test-only-passphrase")
     with pytest.raises(AuthScopeError):
         selected.import_file(export, "test-only-passphrase")

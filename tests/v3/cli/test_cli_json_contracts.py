@@ -62,7 +62,18 @@ def test_profile_initialization_json_reports_when_it_created_main_config(tmp_pat
     }
 
 
-def test_cookie_json_never_exposes_passphrases_or_cookie_records(monkeypatch, tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize(
+    ("answers", "failure_kind"),
+    [
+        (("test-first-passphrase", "test-first-passphrase"), None),
+        (("test-first-passphrase", "test-second-passphrase"), "cookie_export_passphrases_do_not_match"),
+        (("",), "core_cookie_export_passphrase_is_required_3d1a78e9"),
+        (("test-first-passphrase", EOFError()), "cookie_export_passphrase_input_interrupted"),
+    ],
+)
+def test_cookie_json_never_exposes_passphrases_or_cookie_records(
+    monkeypatch, tmp_path: Path, capsys, answers, failure_kind
+) -> None:
     calls: list[tuple[str, str, str | None]] = []
 
     class Store:
@@ -102,18 +113,34 @@ def test_cookie_json_never_exposes_passphrases_or_cookie_records(monkeypatch, tm
     )
     monkeypatch.setattr(cookie_command, "_resolved_config_for", lambda *_args, **_kwargs: configured)
     monkeypatch.setattr(cookie_command, "_persist_initial_user_config", lambda *_args: None)
-    monkeypatch.setattr(cookie_command.getpass, "getpass", lambda *_args: "never-print-this-passphrase")
+    responses = iter(answers)
+    prompts = []
+
+    def prompt(label):
+        prompts.append(label)
+        answer = next(responses)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(cookie_command.getpass, "getpass", prompt)
 
     destination = tmp_path / "cookies.export"
-    args = cli.build_parser().parse_args(
-        ["cookie", "export", str(destination), "--plugin", "com.example.gallery", "--binding", "main", "--json"]
-    )
-    assert asyncio.run(cli.run(args)) == cli.EXIT_SUCCESS
-
-    assert calls == [("export", str(destination), "never-print-this-passphrase")]
-    payload = json.loads(capsys.readouterr().out)["execution"]["result"]
-    assert payload == {"operation": "cookie", "action": "export", "target": str(destination)}
-    assert "passphrase" not in json.dumps(payload)
+    command = ["cookie", "export", str(destination), "--plugin", "com.example.gallery", "--binding", "main", "--json"]
+    if failure_kind is not None:
+        destination.write_bytes(b"existing-export")
+    assert cli.main(command) == (cli.EXIT_SUCCESS if failure_kind is None else cli.EXIT_AUTHENTICATION)
+    output = capsys.readouterr().out
+    execution = json.loads(output)["execution"]
+    assert "test-first-passphrase" not in output and "test-second-passphrase" not in output
+    assert prompts == ["Passphrase: ", "Confirm passphrase: "][: len(answers)]
+    if failure_kind is None:
+        assert calls == [("export", str(destination), "test-first-passphrase")]
+        assert execution["result"] == {"operation": "cookie", "action": "export", "target": str(destination)}
+    else:
+        assert calls == []
+        assert destination.read_bytes() == b"existing-export"
+        assert execution["error"]["details"]["kind"] == failure_kind
 
 
 def test_json_error_omits_unavailable_optional_fields(capsys) -> None:

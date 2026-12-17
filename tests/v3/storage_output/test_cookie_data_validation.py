@@ -12,6 +12,7 @@ import pytest
 from support.vault import cookie_store
 
 from image_downloader import AuthenticationError, StorageSafetyError
+from image_downloader.credentials.vault_crypto import seal
 from image_downloader.exceptions import VaultError, error_info_for
 from image_downloader.storage import cookies
 
@@ -29,7 +30,7 @@ def store(tmp_path, monkeypatch):
 
 
 def envelope(payload):
-    return cookies._encrypt(payload, b"k" * 32)
+    return {"format": 1, "cipher": "AES-256-GCM", **seal(payload, b"k" * 32, b"")}
 
 
 def export(value):

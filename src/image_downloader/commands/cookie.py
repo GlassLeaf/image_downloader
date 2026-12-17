@@ -5,11 +5,16 @@ from __future__ import annotations
 import asyncio
 import getpass
 import sys
+import warnings
+from functools import partial
 from pathlib import Path
 
+from .._diagnostic import classified
 from ..configuration.documents import document_error
 from ..credentials.vault import CredentialVault
+from ..exceptions import AuthenticationError
 from ..storage.auth_sessions import BindingCookieStore
+from ..storage.transactions import finish_transaction
 from .constants import EXIT_SUCCESS
 from .context import execution_context
 from .outcome import CommandOutcome
@@ -18,6 +23,33 @@ from .setup import (
     _persist_initial_user_config,
     _resolved_config_for,
 )
+
+
+def _confirmed_export_passphrase() -> str:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            passphrase = getpass.getpass("Passphrase: ")
+            if not passphrase:
+                raise classified(
+                    AuthenticationError("cookie export passphrase is required"),
+                    "core_cookie_export_passphrase_is_required_3d1a78e9",
+                    phase="cookie_storage",
+                )
+            confirmation = getpass.getpass("Confirm passphrase: ")
+    except (EOFError, getpass.GetPassWarning):
+        raise classified(
+            AuthenticationError("cookie export passphrase input was interrupted"),
+            "cookie_export_passphrase_input_interrupted",
+            phase="cookie_storage",
+        ) from None
+    if confirmation != passphrase:
+        raise classified(
+            AuthenticationError("cookie export passphrases do not match"),
+            "cookie_export_passphrases_do_not_match",
+            phase="cookie_storage",
+        )
+    return passphrase
 
 
 class CookieCommandHandler:
@@ -42,7 +74,8 @@ class CookieCommandHandler:
             credentials, binding.session_id(resolved.selected_profile, args.plugin_id), binding.site.origins
         )
         if action == "export":
-            await asyncio.to_thread(cookie_store.export_file, Path(value), getpass.getpass("Passphrase: "))
+            passphrase = _confirmed_export_passphrase()
+            await finish_transaction(partial(cookie_store.export_file, Path(value), passphrase))
         elif action == "import":
             await asyncio.to_thread(cookie_store.import_file, Path(value), getpass.getpass("Passphrase: "))
         else:

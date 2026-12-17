@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import multiprocessing
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.cookiejar import Cookie, CookieJar
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +16,7 @@ import pytest
 from support.vault import cookie_store
 
 from image_downloader.exceptions import AuthenticationError, InterProcessLockError
+from image_downloader.storage import cookies
 from image_downloader.storage.cookies import CookieStore
 from image_downloader.storage.interprocess_lock import InterProcessFileLock
 
@@ -92,6 +96,9 @@ def test_cookie_store_round_trip_export_and_legacy_preservation(
 
     exported = tmp_path / "cookies.export"
     source.export_file(exported, "passphrase")
+    envelope = json.loads(exported.read_bytes())
+    assert envelope["format"] == 2
+    assert envelope["kdf"] == "scrypt-17-8-1"
     target = _store(tmp_path, "target")
     target.filesystem.write_bytes_atomic(Path("cookies.enc"), b"damaged")
     target.import_file(exported, "passphrase")
@@ -99,6 +106,76 @@ def test_cookie_store_round_trip_export_and_legacy_preservation(
 
     with pytest.raises(AuthenticationError, match="cannot be decrypted|cannot be authenticated"):
         target.import_file(exported, "wrong passphrase")
+
+    before = target.path.read_bytes()
+    envelope["salt"] = "AAECAwQFBgcICQoLDA0ODw=="
+    exported.write_text(json.dumps(envelope), encoding="utf-8")
+    with pytest.raises(AuthenticationError, match="cannot be decrypted"):
+        target.import_file(exported, "passphrase")
+    assert target.path.read_bytes() == before
+
+
+def test_import_accepts_original_v1_export(tmp_path: Path) -> None:
+    # Generated with the format 1 writer and its original fixed scrypt profile.
+    legacy = tmp_path / "legacy.export"
+    legacy.write_text(
+        json.dumps(
+            {
+                "format": 1,
+                "cipher": "AES-256-GCM",
+                "nonce": "/Nv1s002LXq66w3C",
+                "ciphertext": (
+                    "qllle09YA5qsC2c+6zvPoUY1c1reOqie1uDIxG3pDEG0dRsjdDUbCqui37hfhjs78joJnciQsLRpxkVeZ"
+                    "F/UGKwmeYpnq7k+Txf3sBgNAKqtH1MTX0t2vgZQiQ=="
+                ),
+                "kind": "image-downloader-cookie-export",
+                "kdf": "scrypt",
+                "salt": "AAECAwQFBgcICQoLDA0ODw==",
+            }
+        ),
+        encoding="utf-8",
+    )
+    target = _store(tmp_path, "target")
+    target.import_file(legacy, "test-only legacy export")
+    assert [(cookie.name, cookie.value) for cookie in target.load()] == [("legacy-session", "fixture-value")]
+
+
+def test_cookie_export_concurrent_publication_preserves_the_first_file(tmp_path: Path, monkeypatch) -> None:
+    source = _store(tmp_path, "source")
+    jar = CookieJar()
+    jar.set_cookie(_cookie("session", "fixture-value"))
+    source.save(jar)
+    export = tmp_path / "one.export"
+    ready = threading.Barrier(2)
+    atomic_write = cookies.atomic_write
+
+    def publish(path, data, *, overwrite):
+        ready.wait(timeout=30)
+        atomic_write(path, data, overwrite=overwrite)
+
+    def run_export():
+        try:
+            source.export_file(export, "test-only competing export")
+        except AuthenticationError as error:
+            assert str(error) == "cookie export destination already exists"
+            return False
+        return True
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(cookies, "atomic_write", publish)
+        if sys.platform == "win32":
+            scoped.setattr("os.link", lambda *_args, **_kwargs: pytest.fail("Windows export must work without links"))
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            assert sorted(executor.map(lambda _: run_export(), range(2))) == [False, True]
+
+    published = export.read_bytes()
+    with pytest.raises(AuthenticationError, match="destination already exists"):
+        source.export_file(export, "another test passphrase")
+    assert export.read_bytes() == published
+    assert not tuple(tmp_path.glob(".id-*"))
+    restored = _store(tmp_path, "restored")
+    restored.import_file(export, "test-only competing export")
+    assert [(cookie.name, cookie.value) for cookie in restored.load()] == [("session", "fixture-value")]
 
 
 def test_cookie_store_empty_jar_is_persisted_and_validated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

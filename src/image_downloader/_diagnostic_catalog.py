@@ -705,8 +705,17 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
         (),
         "invalid_value",
     ),
-    "core_cookie_encryption_key_is_missing_800569d7": ("cookie encryption key is missing", (), None),
     "core_cookie_export_passphrase_is_required_3d1a78e9": ("cookie export passphrase is required", (), None),
+    "core_cookie_encryption_key_is_missing_800569d7": ("cookie encryption key is missing", (), None),
+    "cookie_export_destination_exists": ("cookie export destination already exists", (), None),
+    "cookie_export_passphrase_input_interrupted": ("cookie export passphrase input was interrupted", (), None),
+    "cookie_export_passphrases_do_not_match": ("cookie export passphrases do not match", (), None),
+    "cookie_export_publication_failed": (
+        "could not safely create cookie export. Choose another output path.",
+        (),
+        None,
+    ),
+    "cookie_export_size": ("cookie export exceeds the maximum import size", (), None),
     "core_cookie_import_cannot_be_decrypted_68f24acc": ("cookie import cannot be decrypted", (), None),
     "core_cookie_import_passphrase_is_required_7bebc56a": ("cookie import passphrase is required", (), None),
     "core_core_generic_html_accepts_only_auth_access_and_host_gro_1133f009": (
@@ -2433,7 +2442,9 @@ DEFINITIONS.update(
         "http_proxy_scheme": ("HTTP proxy scheme is unsupported", (), None),
         "http_proxy_dependency": ("SOCKS proxy requires the socksio package", (), None),
         "public_destination_direct_transport": (
-            "the public-only destination policy requires the built-in direct transport", (), None
+            "the public-only destination policy requires the built-in direct transport",
+            (),
+            None,
         ),
         "public_destination_proxy": ("the public-only destination policy cannot use the selected proxy", (), None),
         "shared_http_destination_policy": ("a shared HTTP client must use its owner's destination policy", (), None),

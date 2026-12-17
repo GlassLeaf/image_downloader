@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import stat
+import sys
 import tempfile
 import unicodedata
 from pathlib import Path, PurePath
@@ -381,7 +382,7 @@ def _remove_temporary(path: str) -> bool:
     return removed
 
 
-def atomic_write(path: Path, data: bytes) -> None:
+def atomic_write(path: Path, data: bytes, *, overwrite: bool = True) -> None:
     with _path_errors(path.parent, creating=True):
         path.parent.mkdir(parents=True, exist_ok=True)
     with _path_errors(path.parent / ".id-temporary", creating=True):
@@ -392,8 +393,15 @@ def atomic_write(path: Path, data: bytes) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         with _path_errors(path, creating=True):
-            os.replace(temporary, path)
-    except Exception:
+            if overwrite:
+                os.replace(temporary, path)
+            elif sys.platform == "win32":
+                # Windows rename refuses an existing destination and works without hard links.
+                os.rename(temporary, path)
+            else:
+                os.link(temporary, path)
+                os.unlink(temporary)
+    except BaseException:
         try:
             os.unlink(temporary)
         except (OSError, ValueError):
