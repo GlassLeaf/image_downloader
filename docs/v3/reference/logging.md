@@ -181,6 +181,10 @@ OS I/O停止によって記録処理も無期限に待つ可能性があり、�
 
 基底クラスの`LogSink.write()`は`NotImplementedError`を送出します。独自の出力先では、両方の非同期メソッドを実装し、並行する書込みに対応してください。`ChapterFileSink`は、`path`も`filesystem`と`relative_path`の組合せも指定しない構築を`ValueError`で拒否します。出力先を直接操作すると、ファイルシステムやストリームの例外が発生する場合があります。失敗の分離は、`DownloadLogger`が管理下の出力先へ配送・終了する際に適用します。その場合は安全な診断警告を記録し、すでに確定した主結果を維持します。
 
+通常の診断では、URL・locator・自由文の入力が4,096文字を超える場合に、解析前に定型表示へ置き換えます。取得に使うURLとlocatorはそのまま処理します。`error_detail()` は分類済みのコードや診断を記録します。
+
+プラグインの標準 `logging` メッセージは、既定で伏字処理して `debug.log` に記録します。自由文の伏字処理は最善努力です。資格情報はメッセージの引数にも含めないでください。通常 CLI は HTTPX の INFO 以下を抑えます。組み込み環境では元のレコードがホストのハンドラにも伝播し得るため、ホスト側でロガーのレベルやハンドラのフィルタを設定してください。
+
 ## 権限の承認結果
 
 新形式のaskを評価した場合、debugログへ`event=auth_permission_decided module=auth`を記録します。actionは`credential_access_approved`・`credential_access_denied`・`auth_use_approved`・`auth_use_denied`・`login_approved`・`login_denied`です。秘密値、Cookie値、保管庫参照名は出力しません。同じ承認キーの再利用では記録を重複させません。

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import threading
 from collections import Counter
 from dataclasses import replace
@@ -9,21 +10,25 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from PIL import Image
 from support.errors import expect_workflow_error
 from support.synchronization import managed_task, wait_until_started
-from support.workflow import FEED, A, B, compose
+from support.workflow import FEED, A, B, Gallery, compose
 from support.workflow_retry import RetryGallery, manifest, transport
 
 from image_downloader import (
     AuthenticationError,
+    AuthMode,
     Chapter,
     ConfigurationError,
     DownloadManifest,
+    DownloadRequest,
     ImageDecodeError,
     ImageResource,
     ImageSaveOptions,
     InterProcessLockError,
     PluginError,
+    RequestSpec,
     StorageError,
     StorageSafetyError,
     UpdateCandidate,
@@ -37,7 +42,44 @@ from image_downloader.config import Notification
 from image_downloader.models import ImageOutcome, ImageOutcomeKind
 from image_downloader.observability.events import EventName
 from image_downloader.output.output_allocator import OutputAllocation
+from image_downloader.privacy.url_safety import MAX_DIAGNOSTIC_TEXT, OMITTED_DIAGNOSTIC_TEXT
 from image_downloader.storage.workflow import WorkflowState
+
+
+def test_large_image_download_uses_the_original_locator_when_diagnostics_omit_it(tmp_path):
+    locator = "gallery-page:" + "ordinary-label-" * MAX_DIAGNOSTIC_TEXT
+    size = (2400, 1600)
+    encoded = io.BytesIO()
+    Image.new("RGB", size, "blue").save(encoded, "PNG", compress_level=0)
+
+    class GalleryWithOpaqueLocator(Gallery):
+        async def inspect(self, url, context):
+            return manifest(ImageResource(locator, index=1))
+
+        async def create_image_request(self, image, context):
+            assert image.url == locator
+            return RequestSpec("https://example.test/assets/large.png", auth=AuthMode.NONE)
+
+    async def scenario():
+        async with compose(tmp_path, GalleryWithOpaqueLocator()) as service:
+            await service.gateway.client.aclose()
+            service.gateway.client = httpx.AsyncClient(
+                transport=httpx.MockTransport(
+                    lambda request: httpx.Response(
+                        200, content=encoded.getvalue(), headers={"content-type": "image/png"}
+                    )
+                )
+            )
+            result = await service.download(DownloadRequest(url=A.url))
+        assert len(result.saved_files) == 1 and not result.failures
+        path = Path(result.saved_files[0])
+        with Image.open(path) as saved:
+            assert saved.size == size
+        log = (path.parent / "log.log").read_text(encoding="utf-8")
+        assert "download: locator:" + OMITTED_DIAGNOSTIC_TEXT in log
+        assert locator not in log
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("scope", ["all", "updated"])

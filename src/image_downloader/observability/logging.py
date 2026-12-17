@@ -9,7 +9,8 @@ from collections.abc import Awaitable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from .._diagnostic import classified, notice
+from .._diagnostic import classified, notice, snapshot_for
+from ..exceptions import error_reason_for_code
 from ..privacy.log_safety import (
     _safe_text,
     mask_log_text,
@@ -19,6 +20,7 @@ from ..privacy.log_safety import (
     safe_url,
 )
 from ..privacy.log_safety import safe_log_text as safe_log_text
+from ..privacy.sensitive_values import is_sensitive_field_name
 from .chapter_header import header_key_order, is_extra_header_key
 from .diagnostic_safety import warn_diagnostic_failure
 from .log_sinks import ChapterFailureRecord as ChapterFailureRecord
@@ -108,18 +110,19 @@ class _CapturedPythonLogHandler(logging.Handler):
         if _CAPTURE_OWNER.get() is not self.owner:
             return
         try:
-            message = record.getMessage()
+            message = safe_log_text(record.getMessage())
             self.records.put_nowait(
                 LogRecord(
                     " ".join(
                         (
                             "event=python_log",
-                            f"level={record.levelname}",
-                            f"logger={record.name}",
-                            f"message={message[:4096]}",
+                            f"level={safe_log_text(record.levelname, maximum=32)}",
+                            f"logger={safe_log_text(record.name, maximum=256)}",
+                            f"message={message}",
                         )
                     ),
                     metadata={"module": "plugin"},
+                    trusted=True,
                 )
             )
         except Exception:
@@ -217,7 +220,8 @@ class DownloadLogger:
 
         Plugins keep their capability-reduced context, but may use
         ``logging.getLogger(__name__)`` for diagnostics. The records are written
-        only to the masked debug sink when :meth:`flush_python_log_capture` runs.
+        to this service's debug sink when :meth:`flush_python_log_capture` runs.
+        Host handlers still follow their standard logging configuration.
         """
         if self._python_log_handler is not None:
             raise classified(
@@ -369,8 +373,8 @@ class DownloadLogger:
             lines.append(f"subtitle: {_safe_text(mask_log_text(subtitle), 1024)}")
         for key in sorted(fields, key=header_key_order):
             if fields[key]:
-                value = mask_log_text(f"{key}: {fields[key]}").partition(": ")[2]
-                lines.append(f"{key}: {_safe_text(value, 1024)}")
+                value = "[REDACTED]" if is_sensitive_field_name(key) else safe_log_text(fields[key], maximum=1024)
+                lines.append(f"{key}: {value}")
         lines.append("---")
         await self._write_chapter(chapter_id, "\n".join(lines))
 
@@ -441,19 +445,19 @@ class DownloadLogger:
         module: str = "download",
         url_is_locator: bool = False,
     ) -> None:
-        """Write a masked error body to chapter and debug files, never to console/events."""
+        """Write classified error information to the chapter and debug files."""
         parts = [f"error={safe_exception_name(error)}"]
         if url is not None:
             parts.append("url=" + (self.safe_locator(url) if url_is_locator else self.safe_url(url)))
         if path is not None:
             parts.append("path=" + safe_relative_path(path, self._output_root))
-        detail = mask_log_text(
-            str(error),
-            safe_query_parameters=self._safe_query_parameters,
-            safe_fragment_parameters=self._safe_fragment_parameters,
-        )
-        if detail:
-            parts.append("detail=" + _safe_text(detail, 4096))
+        code = getattr(error, "code", None)
+        reason = error_reason_for_code(code) if type(code) is str else None
+        if reason is not None:
+            parts.append(f"code={code}")
+        diagnostic = snapshot_for(error)
+        detail = diagnostic.message if diagnostic is not None else reason or "operation failed"
+        parts.append("detail=" + safe_log_text(detail))
         record = LogRecord(" ".join(parts), chapter_id, {"module": module}, trusted=True)
         targets: list[LogSink] = []
         if chapter_id is not None and chapter_id in self._chapter_sinks:

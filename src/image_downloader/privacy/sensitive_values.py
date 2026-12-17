@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 
 REDACTED = "<redacted>"
@@ -25,8 +24,6 @@ SENSITIVE_NAME_TERMS = (
     "passwd",
     "pwd",
 )
-SENSITIVE_TERM_PATTERN = "|".join(re.escape(term) for term in SENSITIVE_NAME_TERMS)
-
 # These names contain a broad sensitive term but their values are documented,
 # non-secret application settings.  Keep this exception narrow: diagnostics
 # must still redact arbitrary plugin fields such as ``refresh_token``.

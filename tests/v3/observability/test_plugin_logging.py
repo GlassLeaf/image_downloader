@@ -5,6 +5,9 @@ import io
 import logging
 from pathlib import Path
 
+from image_downloader import bootstrap
+from image_downloader.commands import dispatch
+from image_downloader.exceptions import PluginError
 from image_downloader.models import (
     Chapter,
     DownloadManifest,
@@ -16,8 +19,26 @@ from image_downloader.models import (
 )
 from image_downloader.observability.log_sinks import ConsoleSink, DebugFileSink
 from image_downloader.observability.logging import DownloadLogger
+from image_downloader.privacy.url_safety import MAX_DIAGNOSTIC_TEXT, OMITTED_DIAGNOSTIC_TEXT
 from image_downloader.runtime import ChapterReporter
 from image_downloader.storage import FileSystem
+
+
+def test_standalone_cli_limits_httpx_logging_to_warnings(caplog, monkeypatch) -> None:
+    httpx_logger = logging.getLogger("httpx")
+
+    def run(_argv):
+        httpx_logger.info("transport request")
+        httpx_logger.warning("transport warning")
+        logging.getLogger("library.example").info("other diagnostic record")
+        return 0
+
+    monkeypatch.setattr(dispatch, "_main", run)
+    with caplog.at_level(logging.INFO):
+        assert bootstrap.main([]) == 0
+        httpx_logger.info("host request")
+
+    assert caplog.messages == ["transport warning", "other diagnostic record", "host request"]
 
 
 def test_chapter_reporter_uses_logger_for_ordering_masking_and_sink_lifecycle(tmp_path: Path) -> None:
@@ -103,6 +124,7 @@ def test_plugin_capture_does_not_modify_root_logger_and_ignores_other_namespaces
         logger.begin_python_log_capture([namespace])
         assert tuple(root.handlers) == root_handlers
         plugin_logger.warning("selected-marker token=private-value")
+        plugin_logger.error("%s", "ordinary diagnostic text " * MAX_DIAGNOSTIC_TEXT)
         unrelated_logger.warning("unrelated-marker")
         await logger.flush_python_log_capture()
         logger.end_python_log_capture()
@@ -113,6 +135,27 @@ def test_plugin_capture_does_not_modify_root_logger_and_ignores_other_namespaces
         assert "selected-marker" in detail
         assert "private-value" not in detail
         assert "unrelated-marker" not in detail
+        assert f"level=ERROR logger={plugin_logger.name} message={OMITTED_DIAGNOSTIC_TEXT}" in detail
+
+    asyncio.run(scenario())
+
+
+def test_error_detail_uses_classified_information_without_formatting_exception(tmp_path: Path) -> None:
+    class DiagnosticFormattingError(PluginError):
+        def __str__(self) -> str:
+            raise AssertionError("exception text should not be formatted")
+
+    async def scenario() -> None:
+        path = tmp_path / "debug.log"
+        console = io.StringIO()
+        logger = DownloadLogger([DebugFileSink(path), ConsoleSink(console)])
+        await logger.error_detail(DiagnosticFormattingError("artificial private diagnostic value"))
+        await logger.close()
+
+        detail = path.read_text(encoding="utf-8")
+        assert "code=plugin_error" in detail
+        assert "artificial private diagnostic value" not in detail
+        assert console.getvalue() == ""
 
     asyncio.run(scenario())
 

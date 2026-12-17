@@ -73,8 +73,9 @@ class ChapterFileSink(LogSink):
 
     async def write(self, record: LogRecord) -> None:
         async with self._lock:
-            self._stream.write(record.formatted())
-            if not record.message.endswith("\n"):
+            message = record.formatted()
+            self._stream.write(message)
+            if not message.endswith("\n"):
                 self._stream.write("\n")
             self._stream.flush()
 
@@ -102,7 +103,8 @@ class ConsoleSink(LogSink):
 
     async def write(self, record: LogRecord) -> None:
         async with self._lock:
-            self.stream.write(record.formatted())
-            if not record.message.endswith("\n"):
+            message = record.formatted()
+            self.stream.write(message)
+            if not message.endswith("\n"):
                 self.stream.write("\n")
             self.stream.flush()

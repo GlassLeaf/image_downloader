@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from importlib import import_module
 from typing import cast
 
@@ -86,4 +88,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         implementation = import_module(".commands.dispatch", __package__)
     except Exception as error:
         return _startup_failure(error, source)
-    return cast(Callable[[Sequence[str]], int], implementation._main)(source)
+    cli_logging = ContextVar("cli_httpx_logging", default=False)
+    cli_logging.set(True)
+
+    def allow_httpx_record(record: logging.LogRecord) -> bool:
+        return not cli_logging.get() or record.levelno >= logging.WARNING
+
+    httpx_logger = logging.getLogger("httpx")
+    httpx_logger.addFilter(allow_httpx_record)
+    try:
+        return cast(Callable[[Sequence[str]], int], implementation._main)(source)
+    finally:
+        httpx_logger.removeFilter(allow_httpx_record)

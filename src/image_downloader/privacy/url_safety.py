@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from urllib.parse import parse_qsl, urlsplit
 
+MAX_DIAGNOSTIC_TEXT = 4096
+OMITTED_DIAGNOSTIC_TEXT = "[REDACTED: too long]"
+
 _SAFE_PARAMETERS = {
     "page",
     "offset",
@@ -27,6 +30,8 @@ def safe_url(
 ) -> str:
     """Render a URL without credentials while retaining approved diagnostics."""
     try:
+        if len(value) > MAX_DIAGNOSTIC_TEXT or value == OMITTED_DIAGNOSTIC_TEXT:
+            return OMITTED_DIAGNOSTIC_TEXT
         # Accept our own redacted userinfo on a second projection (for example,
         # after reading history) without treating its brackets as an IPv6 host.
         parsed = urlsplit(value.replace("://userinfo=[REDACTED]@", "://userinfo@", 1))
@@ -51,7 +56,7 @@ def safe_url(
                 _SAFE_PARAMETERS | (safe_fragment_parameters or set()),
                 "#",
             )
-        return rendered
+        return rendered if len(rendered) <= MAX_DIAGNOSTIC_TEXT else OMITTED_DIAGNOSTIC_TEXT
     except Exception:
         return "[REDACTED]"
 
