@@ -47,7 +47,8 @@ def aggregate_save_options(values: list[ImageSaveOptions]) -> ImageSaveOptions:
             if current is None:
                 continue
             if item.name in {"min_width", "min_height", "quality"}:
-                current = max(current, combined.get(item.name, current))
+                previous = cast(int, combined.get(item.name, current))
+                current = max(cast(int, current), previous)
             elif item.name == "lossless":
                 current = bool(current or combined.get(item.name))
             combined[item.name] = current
