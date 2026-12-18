@@ -5,58 +5,37 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import lru_cache
-from importlib.resources import files
-from typing import Any
 from urllib.parse import urlsplit
 
 from .._diagnostic import classified
 from ..exceptions import ConfigurationError
+from . import public_suffix
 from .host_groups import EMPTY_HOST_GROUPS, HOST_GROUP_REFERENCE, HostGroupError, resolve_host_group
 from .hosts import normalize_host
-
-try:
-    from publicsuffix2 import PublicSuffixList
-except ImportError:
-    PublicSuffixList = None
 
 _TOKEN = re.compile(r"\$\{([^{}]+)\}")
 _CONFIG_REFERENCE = re.compile(r"config\.[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*")
 _OPERATION_NAMES = frozenset({"origin", "host", "site_domain", "scheme", "port"})
 
 
-@lru_cache(maxsize=1)
-def _suffix_list() -> Any:
-    if PublicSuffixList is None:
-        return None
-    try:
-        with (
-            files("image_downloader.configuration").joinpath("public_suffix_list.dat").open(encoding="utf-8") as stream
-        ):
-            return PublicSuffixList(stream)
-    except (OSError, UnicodeError, ValueError):
-        return None
-
-
 def site_domain(host: str) -> str:
     """Resolve an authentication boundary with the packaged ICANN and PRIVATE PSL."""
     normalized, is_ip = normalize_host(host)
-    psl = _suffix_list()
+    psl = public_suffix.packaged_suffix_list()
     if is_ip or psl is None:
         raise classified(
             ValueError("site_domain requires a DNS host and the packaged Public Suffix List"),
             "core_constraint_610bf7945415",
             phase="configuration",
         )
-    suffix = psl.get_tld(normalized, strict=True)
-    domain = psl.get_sld(normalized, strict=True)
-    if not suffix or not domain or domain == suffix:
+    domain = public_suffix.registrable_dns_domain(psl, normalized)
+    if domain is None:
         raise classified(
             ValueError("site_domain cannot determine a registrable domain from the packaged Public Suffix List"),
             "core_constraint_bd48dc19c74f",
             phase="configuration",
         )
-    return str(domain)
+    return domain
 
 
 @dataclass(frozen=True, slots=True)

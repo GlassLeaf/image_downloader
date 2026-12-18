@@ -5,8 +5,9 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from image_downloader import Endpoint
-from image_downloader.configuration import endpoint_origins
-from image_downloader.configuration.endpoint_origins import OriginPattern, expand_origins
+from image_downloader.configuration import public_suffix
+from image_downloader.configuration.endpoint_origins import OriginPattern, expand_origins, site_domain
+from image_downloader.configuration.hosts import registrable_domain
 from image_downloader.configuration.models import EndpointSettings, PluginConnections
 from image_downloader.exceptions import ConfigurationError
 from image_downloader.transport.endpoint_rules import EndpointRules, expand_connections
@@ -120,12 +121,61 @@ def test_indeterminate_site_domain_fails_only_when_referenced(url):
 
 
 def test_psl_unavailable_never_uses_a_heuristic_fallback(monkeypatch):
-    monkeypatch.setattr(endpoint_origins, "_suffix_list", lambda: None)
+    monkeypatch.setattr(public_suffix, "packaged_suffix_list", lambda: None)
+    assert registrable_domain("www.example.com") == "www.example.com"
     assert expand_origins("${operation.origin}", {}, "https://www.example.com/page") == ("https://www.example.com:443",)
     with pytest.raises(ValueError, match="Public Suffix List"):
         expand_origins("https://cdn.${operation.site_domain}", {}, "https://www.example.com/page")
     with pytest.raises(ValueError, match="Public Suffix List"):
         OriginPattern.parse("https://*.example.com")
+
+
+@pytest.mark.parametrize(
+    ("host", "domain"),
+    [
+        ("IMG.EXAMPLE.NE.JP.", "example.ne.jp"),
+        ("shop.example.com.tr", "example.com.tr"),
+        ("www.tenant.pages.dev", "tenant.pages.dev"),
+        ("www.tenant.vercel.app", "tenant.vercel.app"),
+        ("cdn.tenant.github.io", "tenant.github.io"),
+        ("www.city.kawasaki.jp", "city.kawasaki.jp"),
+        ("foo.bar.kawasaki.jp", "foo.bar.kawasaki.jp"),
+        ("cdn.BÜCHER.de.", "xn--bcher-kva.de"),
+    ],
+)
+def test_network_and_auth_use_the_same_packaged_suffix_boundaries(host, domain):
+    assert registrable_domain(host) == site_domain(host) == domain
+
+
+@pytest.mark.parametrize(
+    ("host", "normalized"),
+    [
+        ("www.example.test", "www.example.test"),
+        ("A.Host.Internal.", "a.host.internal"),
+        ("localhost", "localhost"),
+        ("pages.dev", "pages.dev"),
+        ("co.jp", "co.jp"),
+        ("127.0.0.1", "127.0.0.1"),
+        ("2001:0DB8:0::1", "2001:db8::1"),
+    ],
+)
+def test_unknown_and_nonregistrable_hosts_use_exact_network_keys(host, normalized):
+    assert registrable_domain(host) == normalized
+    with pytest.raises(ValueError, match="site_domain"):
+        site_domain(host)
+
+
+def test_incomplete_packaged_list_is_unavailable(tmp_path, monkeypatch):
+    (tmp_path / "public_suffix_list.dat").write_text("// ===BEGIN ICANN DOMAINS===\ncom\n", encoding="utf-8")
+    public_suffix.packaged_suffix_list.cache_clear()
+    try:
+        monkeypatch.setattr(public_suffix, "files", lambda _package: tmp_path)
+        assert public_suffix.packaged_suffix_list() is None
+        assert registrable_domain("www.example.com") == "www.example.com"
+        with pytest.raises(ValueError, match="Public Suffix List"):
+            site_domain("www.example.com")
+    finally:
+        public_suffix.packaged_suffix_list.cache_clear()
 
 
 def test_nested_config_and_one_array_expand_and_deduplicate():

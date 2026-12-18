@@ -68,6 +68,12 @@ Python APIと作者YAMLでは従来の`${host_groups.*}`を維持し、ファイ
 
 mapping は再帰 merge、scalar/list/`null` は高い layer が置換する。IDNA、registrable domain、IPv4/IPv6 filename の正規化、検討した layer、値の origin は `config explain --json` で確認する。
 
+登録可能ドメインは同梱のPublic Suffix List（ICANN・PRIVATEを含む）から判定する。IP・localhost・未知サフィックス・公開サフィックス自体、またはPSLが利用できない場合は、サイト共通レイヤーと正規化済みの完全なホスト名のレイヤーを適用する。
+
+同じ判定を`network.registrable_domain_request_concurrency`の集約にも使う。例えば`img.alice.pages.dev`と`api.alice.pages.dev`は`alice.pages.dev`として集約し、`bob.pages.dev`は独立する。`a.example.test`と`b.example.test`のようにPSLで登録可能ドメインを確定できない場合はそれぞれの完全なホスト名で制限する。
+
+従来のPSLで`sites/pages.dev/app.yaml`などの広いレイヤーを利用していた場合は、`config explain --host img.alice.pages.dev --json`で新しい適用順序と値の由来を確認し、必要な設定だけを`sites/alice.pages.dev/app.yaml`やプロファイル内の相当レイヤーに移す。移行元の旧形式を`config migrate`で比較するときは、その旧形式の従来のドメイン判定を使うため、新形式との実効設定が一致しない場合は変換を拒否する。
+
 | レイヤーの役割 | `profile` | `storage` | `plugins` | `security` |
 | --- | --- | --- | --- | --- |
 | 同梱の基準設定 / メインの`app.yaml` | 許可 | 許可 | 許可 | 許可 |

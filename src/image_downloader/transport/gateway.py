@@ -19,7 +19,7 @@ from weakref import WeakSet
 import httpx
 
 from .._diagnostic import classified, relate, snapshot, snapshot_for
-from ..configuration.hosts import normalize_host, registrable_domain
+from ..configuration.hosts import registrable_domain
 from ..configuration.models import AppConfig, Network, PluginConnections, PluginSettings
 from ..credentials.access import CommandAuthAccess, ResolvedAuthAccess
 from ..exceptions import (
@@ -452,11 +452,12 @@ class RequestGateway:
     async def _send_one_hop(self, request: httpx.Request) -> AsyncIterator[httpx.Response]:
         url = str(request.url)
         origin = _request_origin(url)
-        parsed = urlparse(url)
-        normalized_host, is_ip = normalize_host(parsed.hostname or "")
-        site = normalized_host if is_ip else registrable_domain(normalized_host)
         origin_slot = self._origin_limits.hold(origin) if self._origin_limits is not None else nullcontext()
-        site_slot = self._site_limits.hold(site) if self._site_limits is not None else nullcontext()
+        site_slot = (
+            self._site_limits.hold(registrable_domain(urlparse(url).hostname or ""))
+            if self._site_limits is not None
+            else nullcontext()
+        )
         async with self._global, origin_slot, site_slot, self._connections:
             async with self._interval_lock:
                 remaining = self.config.network.global_request_interval_seconds - (

@@ -43,9 +43,11 @@ SLH-DSA-SHA2-256sは、ML-DSA-65との併用、およびEd448を加えた3種併
 
 <a id="release-psl"></a>
 
-## 認証用Public Suffix Listの更新
+## Public Suffix Listの更新
 
-endpointのワイルドカードと `operation.site_domain` は、`src/image_downloader/configuration/public_suffix_list.dat` の公式PSLスナップショットを使う。依存publicsuffix2の古い内蔵リストや、通信制限用の簡易フォールバックは使わない。アプリ実行時にデータを取得しない。
+endpointのワイルドカード、`operation.site_domain`、Cookieの公開サフィックス判定、サイト設定レイヤーと登録可能ドメイン別の通信制限は、`src/image_downloader/configuration/public_suffix_list.dat` の公式PSLスナップショットを共有する。アプリの実行時にはオフラインで利用する。`config migrate`の旧形式の実効設定の比較には、旧形式で使われていた判定を維持する。
+
+CIのUbuntu／Python 3.11では`python tools/update_public_suffix_list.py --check`を実行する。ファイルをオフラインで検証し、VERSIONの日付から90日以上経過すると警告を出す。有効な古いスナップショットは使用できるため、警告だけでCIを失敗にしない。
 
 リリース準備時、ネットワークを利用できる環境で次を実行する。公式配布元に対する取得は一日一回以下にする。
 

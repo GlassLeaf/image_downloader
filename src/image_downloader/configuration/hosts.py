@@ -7,23 +7,8 @@ import re
 
 from .._diagnostic import classified
 from ..exceptions import ConfigurationError
+from . import public_suffix
 
-try:  # The package ships its PSL data; no network lookup is ever performed.
-    from publicsuffix2 import get_sld as _public_suffix_get_sld
-except ImportError:  # Source-only development remains deterministic.
-    _public_suffix_get_sld = None
-
-
-# Bundled PSL rules. The resolver implements exact matching locally and never
-# downloads suffix data while loading configuration.
-_PSL_RULES = frozenset(
-    (
-        "ac ae app au be biz br ca ch cn co co.jp co.kr co.nz co.uk com "
-        "com.au com.br com.cn de dev edu es fr gov gr hk id in info io it "
-        "jp kr me mil mx net net.au net.br net.cn nl no org org.au org.br "
-        "org.cn org.uk pl ru se sg tech uk us xyz za github.io"
-    ).split()
-)
 _HOST_NAME = re.compile(
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
     r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
@@ -60,15 +45,14 @@ def normalize_host(host: str) -> tuple[str, bool]:
 
 
 def registrable_domain(host: str) -> str:
-    if _public_suffix_get_sld is not None:
-        value = _public_suffix_get_sld(host, strict=False)
-        if value:
-            return str(value).lower()
-    labels = host.split(".")
-    public_count = max(
-        (len(rule.split(".")) for rule in _PSL_RULES if labels[-len(rule.split(".")) :] == rule.split(".")), default=1
-    )
-    return host if len(labels) <= public_count else ".".join(labels[-(public_count + 1) :])
+    """Group known registrable domains, otherwise use the exact normalized host."""
+    normalized, is_ip = normalize_host(host)
+    if is_ip:
+        return normalized
+    psl = public_suffix.packaged_suffix_list()
+    if psl is None:
+        return normalized
+    return public_suffix.registrable_dns_domain(psl, normalized) or normalized
 
 
 def site_file_name(host: str) -> str:

@@ -177,7 +177,7 @@ def test_unsafe_wildcards_remain_invalid(origin):
 
 
 def test_wildcard_validation_fails_closed_without_psl(monkeypatch):
-    monkeypatch.setattr("image_downloader.configuration.endpoint_origins._suffix_list", lambda: None)
+    monkeypatch.setattr("image_downloader.configuration.public_suffix.packaged_suffix_list", lambda: None)
     with pytest.raises(ValidationError, match="registrable base"):
         policy("https://*.example.com")
     assert policy("https://example.com").sites["shared"].origins == ("https://example.com:443",)

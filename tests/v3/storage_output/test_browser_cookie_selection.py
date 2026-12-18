@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from support.vault import cookie_store
 
+from image_downloader.configuration import public_suffix
 from image_downloader.storage.browser_cookies import _load
 from image_downloader.storage.cookie_selection import BrowserCookieSelection
 from image_downloader.storage.cookies import _cookie
@@ -32,6 +33,9 @@ from image_downloader.storage.cookies import _cookie
         ("images.tenant.github.io", ".tenant.github.io", True, True),
         ("images.tenant.github.io", ".github.io", True, False),
         ("images.tenant.github.io", ".other.github.io", True, False),
+        ("images.tenant.pages.dev", ".tenant.pages.dev", True, True),
+        ("images.tenant.pages.dev", ".pages.dev", True, False),
+        ("images.tenant.vercel.app", ".other.vercel.app", True, False),
         ("images.example.co.uk", ".example.co.uk", True, True),
         ("images.example.co.uk", ".co.uk", True, False),
         ("gallery.example.test", ".example.test", True, False),
@@ -48,6 +52,14 @@ def test_domain_cookie_and_host_only_scopes(host, domain, domain_cookie, expecte
     before = vars(cookie).copy()
     assert BrowserCookieSelection.for_host(host).accepts(cookie) is expected
     assert vars(cookie) == before
+
+
+def test_cookie_selection_uses_exact_host_when_shared_psl_is_unavailable(monkeypatch):
+    monkeypatch.setattr(public_suffix, "packaged_suffix_list", lambda: None)
+    selection = BrowserCookieSelection.for_host("gallery.example.com")
+    assert selection.query_host == "gallery.example.com"
+    assert selection.accepts(_cookie("own", "artificial", domain="gallery.example.com"))
+    assert not selection.accepts(_cookie("parent", "artificial", domain=".example.com", domain_specified=True))
 
 
 @pytest.mark.parametrize("explicit", [False, True])

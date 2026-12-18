@@ -232,7 +232,12 @@ def test_auth_flow_boundary_rejects_an_incomplete_implementation() -> None:
 
 
 @pytest.mark.parametrize("limit", [None, 8])
-def test_redundant_network_limiters_are_not_created(limit: int | None) -> None:
+def test_redundant_network_limiters_are_not_created(limit: int | None, monkeypatch) -> None:
+    def unexpected_domain_lookup(_host):
+        pytest.fail("registrable domain must not be computed when the site limiter is disabled")
+
+    monkeypatch.setattr("image_downloader.transport.gateway.registrable_domain", unexpected_domain_lookup)
+
     async def scenario() -> None:
         gateway = RequestGateway(
             AppConfig.model_validate(

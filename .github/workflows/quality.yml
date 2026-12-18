@@ -37,6 +37,9 @@ jobs:
           }))
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev,parser,pqc]"
+      - name: Check packaged PSL freshness
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        run: python tools/update_public_suffix_list.py --check
       - run: python -m pip check
       - run: python -m ruff check .
       - run: python -m mypy src/image_downloader

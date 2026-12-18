@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import tomllib
+from datetime import date, timedelta
 from pathlib import Path
+from runpy import run_path
 from shlex import split
 
 import yaml
@@ -33,6 +35,11 @@ def test_quality_workflow_covers_supported_python_and_operating_system_matrix(re
     assert "python -m pip check" in commands
     assert "python -m ruff check ." in commands
     assert "python -m mypy src/image_downloader" in commands
+    freshness = next(
+        step for step in workflow["jobs"]["test"]["steps"] if step.get("name") == "Check packaged PSL freshness"
+    )
+    assert freshness["run"] == "python tools/update_public_suffix_list.py --check"
+    assert freshness["if"] == "matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'"
     pytest_commands = [split(command) for command in commands if split(command)[:3] == ["python", "-m", "pytest"]]
     assert len(pytest_commands) == 1
     arguments = pytest_commands[0][3:]
@@ -42,6 +49,19 @@ def test_quality_workflow_covers_supported_python_and_operating_system_matrix(re
     assert "--junitxml=.runtime/ci/junit.xml" in arguments
     test_step = next(step for step in workflow["jobs"]["test"]["steps"] if "pytest" in step.get("run", ""))
     assert test_step.get("continue-on-error", "false") == "false"
+
+
+def test_psl_freshness_warns_at_ninety_days(repository_root: Path, capsys) -> None:
+    tool = run_path(str(repository_root / "tools/update_public_suffix_list.py"))
+    version, published = tool["validate_snapshot"](
+        (repository_root / "src/image_downloader/configuration/public_suffix_list.dat").read_bytes()
+    )
+    assert version.startswith("// VERSION:")
+    assert isinstance(published, date)
+    tool["warn_if_stale"](published, published + timedelta(days=89))
+    assert capsys.readouterr().out == ""
+    tool["warn_if_stale"](published, published + timedelta(days=90))
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_ci_reports_are_preserved_on_failure_without_uploading_the_workspace(repository_root: Path) -> None:

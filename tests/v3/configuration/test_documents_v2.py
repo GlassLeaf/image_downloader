@@ -70,6 +70,32 @@ def test_three_families_interleave_host_layers_and_preserve_partial_author_polic
     assert setting.authentication.model_dump(exclude_unset=True) == {"verify_before_request": True}
 
 
+def test_site_layers_use_private_suffix_boundaries_and_exact_unknown_hosts(tmp_path):
+    path = main(tmp_path)
+    for host, headers in (
+        ("pages.dev", {"X-Broad": "excluded"}),
+        ("alice.pages.dev", {"X-Tenant": "alice"}),
+        ("cdn.alice.pages.dev", {"X-Host": "cdn"}),
+        ("example.test", {"X-Local": "exact"}),
+    ):
+        write(tmp_path / "sites" / host / "app.yaml", {"network": {"headers": headers}})
+    write(
+        tmp_path / "profiles/default/sites/alice.pages.dev/app.yaml",
+        {"network": {"headers": {"X-Profile": "alice"}}},
+    )
+    alice = resolve_application_config(path, site="cdn.alice.pages.dev").config.network.headers
+    assert {key: alice[key] for key in ("X-Tenant", "X-Host", "X-Profile")} == {
+        "X-Tenant": "alice",
+        "X-Host": "cdn",
+        "X-Profile": "alice",
+    }
+    assert "X-Broad" not in alice
+    bob = resolve_application_config(path, site="bob.pages.dev").config.network.headers
+    assert not {"X-Broad", "X-Tenant", "X-Host", "X-Profile"}.intersection(bob)
+    assert resolve_application_config(path, site="example.test").config.network.headers["X-Local"] == "exact"
+    assert "X-Local" not in resolve_application_config(path, site="cdn.example.test").config.network.headers
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -293,6 +319,18 @@ def test_migration_refuses_host_grants_existing_dest_and_source_changes(tmp_path
     (tmp_path / "new").mkdir()
     with pytest.raises(ConfigurationError, match="must not exist"):
         plan_migration(source, tmp_path / "new")
+
+
+def test_migration_checks_historical_parent_layers_before_public_suffix_change(tmp_path):
+    source = write(tmp_path / "old/app.yaml", {})
+    write(source.parent / "sites/pages.dev.yaml", {"network": {"headers": {"X-Legacy": "parent"}}})
+    write(source.parent / "sites/alice.pages.dev.yaml", {"network": {"max_attempts": 4}})
+    original = {path: path.read_bytes() for path in source.parent.rglob("*.yaml")}
+    destination = tmp_path / "new"
+    with pytest.raises(ConfigurationError, match="static configuration equivalence failed"):
+        plan_migration(source, destination)
+    assert not destination.exists()
+    assert {path: path.read_bytes() for path in source.parent.rglob("*.yaml")} == original
 
 
 def test_incomplete_output_refused_and_diagnostic_redacts_proxy_headers_references(tmp_path, capsys):

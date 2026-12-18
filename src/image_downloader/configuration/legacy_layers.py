@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 import yaml
+from publicsuffix2 import get_sld
 from pydantic import ValidationError
 
 from image_downloader.configuration.legacy_normalization import (
@@ -23,7 +24,7 @@ from image_downloader.configuration.provenance import _flatten, _merge_layer
 from ..diagnostics import Diagnostic, configuration_error, configuration_source, diagnostic_for, validation_diagnostic
 from ..exceptions import ConfigurationError
 from ..storage.path_safety import canonical_path, existing_directory, existing_regular_file
-from .hosts import normalize_host, registrable_domain, site_file_name
+from .hosts import normalize_host, site_file_name
 from .legacy_models import AppConfig as LegacyAppConfig
 from .legacy_plugin_layers import partial_plugin_layer
 from .models import AppConfig
@@ -158,7 +159,10 @@ def _site_layers(root: Path, profile: str, host: str | None) -> tuple[Path, ...]
     if is_ip:
         names: tuple[str, ...] = (normalized,)
     else:
-        labels, parent = normalized.split("."), registrable_domain(normalized)
+        # Preserve the historical effective layers for config migrate's source comparison.
+        # All current configuration and network operations use the packaged PSL.
+        labels = normalized.split(".")
+        parent = str(get_sld(normalized, strict=False) or normalized).lower()
         start = len(labels) - len(parent.split("."))
         names = tuple(".".join(labels[index:]) for index in range(start, -1, -1))
     for name in names:

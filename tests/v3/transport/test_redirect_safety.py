@@ -329,12 +329,17 @@ def test_redirected_host_uses_its_own_concurrency_limit() -> None:
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("scope", ["origin", "site"])
-def test_shared_destination_limit_releases_active_and_waiting_requests(scope):
-    first_url = "https://a.example.com/first"
-    second_host = "a.example.com" if scope == "origin" else "b.example.com"
+@pytest.mark.parametrize(
+    ("scope", "first_host", "second_host", "key"),
+    [
+        ("origin", "a.example.com", "a.example.com", "https://a.example.com:443"),
+        ("site", "a.example.com", "b.example.com", "example.com"),
+        ("site", "a.tenant.pages.dev", "b.tenant.pages.dev", "tenant.pages.dev"),
+    ],
+)
+def test_shared_destination_limit_releases_active_and_waiting_requests(scope, first_host, second_host, key):
+    first_url = f"https://{first_host}/first"
     second_url = f"https://{second_host}/second"
-    key = "https://a.example.com:443" if scope == "origin" else "example.com"
     field = "origin_request_concurrency" if scope == "origin" else "registrable_domain_request_concurrency"
     config = AppConfig.model_validate({"network": {"request_concurrency": 3, field: 1}})
 
@@ -390,5 +395,41 @@ def test_shared_destination_limit_releases_active_and_waiting_requests(scope):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await gateway.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("first_host", "second_host"),
+    [("alice.pages.dev", "bob.pages.dev"), ("a.example.test", "b.example.test")],
+)
+def test_independent_sites_do_not_share_destination_limit(first_host, second_host):
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def handle(request):
+            if request.url.host == first_host:
+                started.set()
+                await release.wait()
+            return httpx.Response(200, content=b"ok")
+
+        config = AppConfig.model_validate(
+            {"network": {"request_concurrency": 2, "registrable_domain_request_concurrency": 1}}
+        )
+        gateway = RequestGateway(config, transport_factory=lambda: httpx.MockTransport(handle))
+        first = asyncio.create_task(gateway.execute(RequestSpec(f"https://{first_host}/", auth=AuthMode.NONE)))
+        try:
+            await asyncio.wait_for(started.wait(), 5)
+            other = await asyncio.wait_for(
+                gateway.execute(RequestSpec(f"https://{second_host}/", auth=AuthMode.NONE)), 5
+            )
+            assert other.body == b"ok"
+            assert not first.done()
+        finally:
+            release.set()
+            await asyncio.gather(first, return_exceptions=True)
+            await gateway.close()
+        assert gateway._site_limits is not None and not gateway._site_limits._entries
 
     asyncio.run(scenario())

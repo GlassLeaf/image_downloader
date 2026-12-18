@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from http.cookiejar import Cookie, CookieJar
 
-from ..configuration.endpoint_origins import _suffix_list, site_domain
+from ..configuration import public_suffix
+from ..configuration.endpoint_origins import site_domain
 from ..configuration.hosts import normalize_host
 from ..exceptions import ConfigurationError
 
@@ -36,7 +37,7 @@ class BrowserCookieSelection:
             return False
         if not cookie.domain_specified or self.is_ip or is_ip:
             return domain == self.host
-        psl = _suffix_list()
+        psl = public_suffix.packaged_suffix_list()
         if psl is not None and psl.get_tld(domain, strict=True) == domain:
             return False
         if domain == self.host:
