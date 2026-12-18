@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from image_downloader.application.log_verification import verify_logs
+from image_downloader.application import log_verification
+from image_downloader.application.log_verification import MAX_LOG_LINE_BYTES, verify_logs
 from image_downloader.exceptions import StorageSafetyError
 from image_downloader.observability.log_sinks import ChapterFailureRecord, DebugFileSink
 from image_downloader.observability.logging import DownloadLogger
@@ -15,6 +17,78 @@ from image_downloader.storage.filesystem import FileSystem
 from image_downloader.storage.reading import stable_file
 
 HEADER = "---\nurl: https://example.test/gallery\ntitle: error in a title\n---\n"
+DEBUG_RECORD = b"2026-10-01T12:00:00+00:00 [-] plugin event=python_log level=INFO logger=test message="
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b""])
+@pytest.mark.parametrize("bom", [b"", b"\xef\xbb\xbf"])
+def test_verify_accepts_exact_byte_limit_including_bom_and_newline(tmp_path, newline, bom):
+    path = tmp_path / "debug.log"
+    prefix = bom + DEBUG_RECORD
+    path.write_bytes(prefix + b"x" * (MAX_LOG_LINE_BYTES - len(prefix) - len(newline)) + newline)
+    assert verify_logs(path)["status"] == "passed"
+
+
+def test_verify_discards_whole_long_lines_and_continues_with_bounded_reads(tmp_path, monkeypatch):
+    path = tmp_path / "debug.log"
+    content = (
+        DEBUG_RECORD
+        + b"ordinary\n"
+        + DEBUG_RECORD
+        + ("大" * MAX_LOG_LINE_BYTES).encode("utf-8")
+        + b"\r\n"
+        + DEBUG_RECORD.replace(b"level=INFO", b"level=ERROR")
+        + b"later error\n"
+        + DEBUG_RECORD
+        + b"x" * (MAX_LOG_LINE_BYTES + 1)
+    )
+    path.write_bytes(content)
+    reads = []
+
+    class BoundedReader:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def readline(self, size):
+            assert 0 < size <= MAX_LOG_LINE_BYTES + 1
+            reads.append(size)
+            return self.stream.readline(size)
+
+    @contextmanager
+    def checked_stream(filesystem, relative):
+        with stable_file(filesystem, relative) as stream:
+            yield BoundedReader(stream)
+
+    monkeypatch.setattr(log_verification, "stable_file", checked_stream)
+    result = verify_logs(path)
+    assert len(reads) > 4
+    assert result["status"] == "indeterminate"
+    assert result["summary"] == {"files": 1, "errors": 1, "indeterminate": 2}
+    assert [(item["code"], item["line"]) for item in result["files"][0]["indeterminate"]] == [
+        ("log_line_too_long", 2),
+        ("log_line_too_long", 4),
+    ]
+    assert result["files"][0]["errors"][0]["line"] == 3
+    assert "大" not in str(result)
+    assert path.read_bytes() == content
+
+
+def test_oversized_header_is_invalid_and_next_chapter_is_still_checked(tmp_path):
+    path = tmp_path / "log.log"
+    path.write_bytes(
+        b"---\nurl: https://example.test/gallery\ntitle: "
+        + b"x" * MAX_LOG_LINE_BYTES
+        + b"\n---\n"
+        + HEADER.encode()
+        + b"error: image_fetch_failed (count=1)\ndone\n"
+    )
+    result = verify_logs(path)
+    assert result["status"] == "indeterminate"
+    assert [(item["code"], item["line"]) for item in result["files"][0]["indeterminate"]] == [
+        ("log_line_too_long", 3),
+        ("invalid_header", 1),
+    ]
+    assert result["files"][0]["errors"][0]["line"] == 9
 
 
 def test_all_history_preserves_errors_without_keyword_false_positives(tmp_path):

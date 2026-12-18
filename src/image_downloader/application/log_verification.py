@@ -28,6 +28,7 @@ _FAILURE_EVENTS = frozenset(
 )
 _ERROR = re.compile(r"^error=[A-Za-z_][A-Za-z0-9_.]*(?:\s|$)")
 _GROUP = re.compile(r"^error: [a-z_]+ \(count=\d+\)$")
+MAX_LOG_LINE_BYTES = 64 * 1024
 
 
 def issue(
@@ -60,6 +61,14 @@ class _LogParser:
 
     def problem(self, code: str, line: int | None = None, *, error: BaseException | None = None) -> None:
         self.unknown.append(issue(code, path=self.relative, line=line, error=error))
+
+    def oversized_line(self, number: int) -> None:
+        self.nonempty = True
+        self.problem("log_line_too_long", number)
+        if self.header:
+            # The discarded line may have held a mandatory header field.
+            # Keep the header open until its real closing delimiter.
+            self.header.append((number, ""))
 
     def feed(self, text: str, number: int) -> None:
         self.nonempty = self.nonempty or bool(text.strip())
@@ -145,7 +154,14 @@ def _scan(filesystem: FileSystem, relative: Path) -> dict[str, Any]:
     parser = _LogParser(relative)
     try:
         with stable_file(filesystem, relative) as stream:
-            for number, raw in enumerate(stream, 1):
+            number = 0
+            while raw := stream.readline(MAX_LOG_LINE_BYTES + 1):
+                number += 1
+                if len(raw) > MAX_LOG_LINE_BYTES:
+                    parser.oversized_line(number)
+                    while raw and not raw.endswith(b"\n"):
+                        raw = stream.readline(MAX_LOG_LINE_BYTES + 1)
+                    continue
                 text = raw.decode("utf-8-sig" if number == 1 else "utf-8").rstrip("\r\n")
                 parser.feed(text, number)
         parser.finish()

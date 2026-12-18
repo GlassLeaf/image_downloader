@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from image_downloader.application.log_verification import MAX_LOG_LINE_BYTES
 from image_downloader.application.workflow_reporting import history_details
 from image_downloader.cli import main
 from image_downloader.configuration.models import AppConfig
@@ -36,16 +37,22 @@ def test_logs_json_options_and_no_side_effects(tmp_path, capsys, monkeypatch, pl
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-def test_error_indeterminate_precedence_and_human_display(tmp_path, capsys):
+@pytest.mark.parametrize("unknown", ["incomplete", "oversized"])
+def test_error_indeterminate_precedence_and_human_display(tmp_path, capsys, unknown):
     path = tmp_path / "log.log"
     path.write_text(HEADER + "error: image_save_failed (count=1)\ndone\n", encoding="utf-8")
     assert main(["verify", "logs", str(path)]) == 1
     assert "log.log:5" in capsys.readouterr().out
-    path.write_text(HEADER + "error: image_save_failed (count=1)\n", encoding="utf-8")
+    content = HEADER + "error: image_save_failed (count=1)\n"
+    if unknown == "oversized":
+        content += "x" * (MAX_LOG_LINE_BYTES + 1) + "\ndone\n"
+    path.write_text(content, encoding="utf-8")
     assert main(["verify", "logs", str(path), "--json"]) == 5
     payload = json.loads(capsys.readouterr().out)["execution"]["result"]
     assert payload["logs"]["summary"]["errors"] == 1
     assert payload["logs"]["summary"]["indeterminate"] == 1
+    if unknown == "oversized":
+        assert payload["logs"]["files"][0]["indeterminate"][0]["code"] == "log_line_too_long"
 
 
 @pytest.mark.parametrize("extra", [["--profile", "test"], ["--existing-file", "skip"], ["--config", "absent"]])
