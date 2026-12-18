@@ -51,4 +51,4 @@ def test_close_failure_keeps_cli_error_code_and_json(tmp_path, monkeypatch, caps
     assert payload["error"]["exception"] == error_type.__name__
     assert "service cleanup failed" in output.err
     assert "secret" not in output.out + output.err
-    assert service.gateway.client.is_closed and service.image_processor._closed
+    assert service.gateway.client.is_closed and service.image_processor._worker_manager._closed

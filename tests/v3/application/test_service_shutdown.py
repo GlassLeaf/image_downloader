@@ -67,7 +67,7 @@ def test_context_exit_keeps_primary_exception_and_partial_result(tmp_path, monke
         if hasattr(primary, "cause"):
             assert primary.__cause__ is primary.cause
         assert service.gateway.client.is_closed
-        assert service.image_processor._closed
+        assert service.image_processor._worker_manager._closed
         assert not service._operation_lock.locked()
         await service.close()
 
@@ -196,7 +196,7 @@ def test_shutdown_runs_all_resources_and_preserves_failure_priority(tmp_path, mo
         with pytest.raises(type(expected)) as caught:
             await service.close()
         assert caught.value is expected
-        assert service.gateway.client.is_closed and service.image_processor._closed
+        assert service.gateway.client.is_closed and service.image_processor._worker_manager._closed
         await service.close()
 
     asyncio.run(scenario())
@@ -278,7 +278,7 @@ def test_logger_close_failure_stays_diagnostic(tmp_path, monkeypatch, capsys):
             assert before is not None and before.exit_code == 0
         assert history.get_run(result.run_id) == before
         assert all(item.status == "success" for item in result.items)
-        assert service.gateway.client.is_closed and service.image_processor._closed
+        assert service.gateway.client.is_closed and service.image_processor._worker_manager._closed
 
     asyncio.run(scenario())
     output = capsys.readouterr()

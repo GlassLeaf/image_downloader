@@ -66,7 +66,9 @@ class Gallery:
         self.cleanups += 1
 
 
-def compose(tmp_path: Path, gallery: Gallery, *, download=None, network=None, workflow_logging=None, **output):
+def compose(
+    tmp_path: Path, gallery: Gallery, *, download=None, network=None, media=None, workflow_logging=None, **output
+):
     config = AppConfig.model_validate(
         {
             "storage": {"data_root": str((tmp_path / "data").resolve())},
@@ -75,6 +77,7 @@ def compose(tmp_path: Path, gallery: Gallery, *, download=None, network=None, wo
             "output": output,
             "download": download or {},
             "network": network or {},
+            "media": media or {},
             "workflow_logging": workflow_logging or {},
         }
     )

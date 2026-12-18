@@ -20,6 +20,7 @@ media:
   input_validation: both
   content_type_mismatch: accept
   max_image_pixels: null
+  worker_timeout_seconds: null
 logging:
   console:
     enabled: true

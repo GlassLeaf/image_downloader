@@ -112,6 +112,9 @@ DTO は frozen で、JSON-like mapping は read-only mapping、sequence は tupl
 `ImageProcessor.inspect()`は構造検査後に全フレームの画素を読み込み、各フレームの画素数上限を
 検査する。読込み不能・切り詰めは`ImageDecodeError`、画素数上限超過は`ImageDimensionLimitError`になる。
 再エンコードは行わない。`ImageProcessor.process()`も変換／バイト保持の前に同じ全フレーム検査を行う。
+`ImageProcessor(timeout_seconds=None)`は既定で無期限の常駐ワーカーを再利用する。設定済みの期限超過と
+実行中の画像処理のキャンセルでは該当ワーカーを回収し、必要時に新しいワーカーを生成する。
+待機中の処理がキャンセルされた場合は実行中のワーカーに影響しない。
 `DownloadService`の既定はMIMEと実体の両方を検査する`both`であり、
 ORIGINAL保存も対象になる。設定の許可範囲と既存設定の変更手順は
 [保存前の画像検査](configuration.md#image-input-validation)を参照する。
@@ -173,6 +176,10 @@ service snapshot 後の plugin filesystem 変更は既存 service に再発見�
 `_RuntimeDependencies`は高度な依存構築向けの安定DTOです。`outputs`、`logs`、`state`、`events`、`logger`、`notifications`、`cookie_store`、`credentials`、`cookie_baseline`、`gateway`、`image_processor`、`output_locks`には、互いに互換性があり利用可能な依存を渡す必要があります。`credentials`と`cookie_store`には同じデータルート・プロファイルの保管庫を使います。`DownloadService`へ渡すと、サービスが終了処理を所有します。正確なコンストラクターフィールドはシグネチャの契約で固定し、サービスの構築に失敗した場合は、直接呼び出した側が所有権を保ちます。通常は`RuntimeComposer`を使用してください。
 
 `close()`は、操作の終了を待ってからCookie保存、HTTPゲートウェイ、画像ワーカー、プラグイン登録、ログ処理の順に後始末します。同時に呼ぶと同じ終了タスクを待ち、終了後の再呼び出しは何もしません。待機側をキャンセルしても、開始済みの終了処理は中断せず、ワーカースレッドも含めて完了してからキャンセルを伝えます。終了失敗も生じた場合はその失敗を優先し、通常の終了失敗が複数あれば最初のものを返します。重大例外は通常例外へ変換しません。ログの通常終了例外は、最初の通常終了失敗を返す規則の対象外です。固定の診断警告に留め、成功結果・CLI終了コード・履歴を変更しません。キャンセルや重大例外は、この通常例外の抑制対象ではありません。
+
+実行中の操作を中断する場合は、その操作タスクをキャンセルする。コアの画像ワーカーで実行中の処理は
+該当プロセスを回収してからキャンセルを伝播し、まだ投入していない処理は取り消す。
+プラグイン加工スレッド・確定中のファイル保存には従来の完了待ち規則を適用する。
 
 `async with`の本体、またはdownload・inspect CLIが既に失敗・キャンセルしている場合は、その主原因を保持します。終了処理の失敗は秘密値を含まない固定の警告に留め、workflow専用例外の`result`と原因チェーンを置き換えません。workflow CLIは、既存どおり確定結果に基づいて終了状態と履歴を訂正します。
 

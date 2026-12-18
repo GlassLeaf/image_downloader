@@ -24,6 +24,7 @@ import image_downloader.observability.log_sinks as log_sinks_module
 import image_downloader.observability.logging as logging_module
 import image_downloader.transport.gateway as gateway_module
 from image_downloader import AppConfig, AuthenticationError, RuntimeComposer
+from image_downloader.media import _image_worker as worker_module
 from image_downloader.plugins import source_loader
 from image_downloader.plugins.runtime import PluginRuntime
 from image_downloader.storage import FileSystem
@@ -85,7 +86,6 @@ def resources(monkeypatch):
     closed = []
     loops = []
     close_errors = {}
-    workers = []
     client_class = httpx.AsyncClient
     persist = Mock()
     notify = AsyncMock()
@@ -100,12 +100,8 @@ def resources(monkeypatch):
         httpx, "AsyncClient", lambda **kwargs: client_class(**kwargs, transport=httpx.MockTransport(unexpected_request))
     )
 
-    def executor(**kwargs):
-        value = Mock()
-        workers.append(value)
-        return value
-
-    monkeypatch.setattr(processor_module, "ProcessPoolExecutor", executor)
+    workers = Mock(side_effect=AssertionError("composition must not start an image worker"))
+    monkeypatch.setattr(worker_module, "_Worker", workers)
 
     def capture(name, constructor):
         def create(*args, **kwargs):
@@ -210,11 +206,12 @@ def _assert_released(resources):
             elif name == "gateway":
                 assert value.client.is_closed
             elif name == "processor":
-                assert value._closed
+                assert value._worker_manager._closed
+                assert value._worker_manager._worker is None
+                assert value._worker_manager._monitor is None
             elif name == "registry":
                 assert value.loader._closed
-    for worker in resources.workers:
-        worker.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+    resources.workers.assert_not_called()
     assert all(loop.is_closed() for loop in resources.loops)
     assert not any(thread.name == "image-downloader-initialization-cleanup" for thread in threading.enumerate())
     resources.persist.assert_not_called()
@@ -377,7 +374,7 @@ def test_success_transfers_ownership_and_keeps_normal_close(tmp_path, resources,
         service = getattr(composer, method)()
         assert resources.closed == []
         assert not service.gateway.client.is_closed
-        assert not service.image_processor._closed
+        assert not service.image_processor._worker_manager._closed
         assert service._persist_cookies_on_close is (method != "_compose_for_workflow_plan")
         await service.close()
         closed = list(resources.closed)
@@ -417,8 +414,8 @@ def test_constructor_does_not_acquire_a_resource_before_its_local_lock(tmp_path,
         monkeypatch.setattr(httpx, "AsyncClient", acquire)
         construct = partial(gateway_module.RequestGateway, AppConfig())
     else:
-        monkeypatch.setattr(processor_module, "threading", SimpleNamespace(Condition=fail))
-        monkeypatch.setattr(processor_module, "ProcessPoolExecutor", acquire)
+        monkeypatch.setattr(worker_module, "threading", SimpleNamespace(Condition=fail))
+        monkeypatch.setattr(worker_module, "_Worker", acquire)
         construct = processor_module.ImageProcessor
     with pytest.raises(KeyboardInterrupt) as caught:
         construct()

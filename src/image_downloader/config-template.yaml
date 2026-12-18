@@ -38,6 +38,7 @@ site_plugins:
 #   input_validation: both           # content_type, decode, both; decode/both load every frame
 #   content_type_mismatch: accept    # accept, error
 #   max_image_pixels: null           # null or integer >= 1
+#   worker_timeout_seconds: null     # null or finite number > 0, per worker call
 # logging:
 #   console:
 #     enabled: true

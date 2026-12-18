@@ -1,25 +1,23 @@
 from __future__ import annotations
 
 import io
-import threading
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from types import TracebackType
 from typing import TYPE_CHECKING, TypeVar
 from urllib.parse import urlparse
 
-from .._diagnostic import _public, classified, from_wire, relate, snapshot, snapshot_for, to_wire
+from .._diagnostic import _public, classified, from_wire, snapshot, snapshot_for, to_wire
+from .._numeric import _is_finite
 from ..exceptions import (
     ConfigurationError,
     ImageDecodeError,
     ImageDimensionLimitError,
-    ImageProcessorClosedError,
     ImageWorkerError,
     UnsupportedImageFormatError,
 )
+from ._image_worker import WorkerManager
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -98,11 +96,20 @@ def _worker_call(operation: Callable[..., _ResultT], args: tuple[object, ...]) -
 class ImageProcessor:
     """Run all Pillow work in one service-owned, long-lived worker process."""
 
-    def __init__(self) -> None:
-        self._lifecycle = threading.Condition()
-        self._closed = False
-        self._busy = False
-        self._executor: ProcessPoolExecutor | None = ProcessPoolExecutor(max_workers=1)
+    def __init__(self, *, timeout_seconds: float | None = None) -> None:
+        if timeout_seconds is not None and (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not _is_finite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise classified(
+                ConfigurationError("image worker timeout must be a positive finite number"),
+                "image_worker_timeout_configuration",
+                {},
+                phase="configuration",
+            )
+        self._worker_manager = WorkerManager(_worker_call, timeout_seconds)
 
     def process(
         self,
@@ -131,15 +138,7 @@ class ImageProcessor:
         return self._submit(_describe_image, data, max_pixels)
 
     def close(self) -> None:
-        with self._lifecycle:
-            if self._closed:
-                return
-            self._closed = True
-            self._lifecycle.notify_all()
-            self._lifecycle.wait_for(lambda: not self._busy)
-            executor, self._executor = self._executor, None
-        if executor is not None:
-            executor.shutdown(wait=True, cancel_futures=True)
+        self._worker_manager.close()
 
     def __enter__(self) -> ImageProcessor:
         return self
@@ -153,18 +152,7 @@ class ImageProcessor:
         self.close()
 
     def _submit(self, operation: Callable[..., _ResultT], *args: object) -> _ResultT:
-        # A broken pool fails every submitted future, including work the child
-        # never started. Keep waiting requests outside the pool.
-        with self._lifecycle:
-            self._lifecycle.wait_for(lambda: self._closed or not self._busy)
-            self._require_open()
-            self._busy = True
-        try:
-            result = self._run(operation, args)
-        finally:
-            with self._lifecycle:
-                self._busy = False
-                self._lifecycle.notify_all()
+        result = self._worker_manager.call(operation, args)
         if isinstance(result, _WorkerFailure):
             diagnostic = from_wire(result.diagnostic)
             constructors = {
@@ -183,52 +171,6 @@ class ImageProcessor:
             error._core_snapshot = diagnostic
             raise error
         return result
-
-    def _require_open(self) -> None:
-        if self._closed:
-            raise classified(
-                ImageProcessorClosedError("image processor is closed"),
-                "core_image_processor_is_closed_3203c68a",
-                {},
-                phase="image_processing",
-            )
-
-    def _start(self, operation: Callable[..., _ResultT], args: tuple[object, ...]) -> Future[_ResultT | _WorkerFailure]:
-        with self._lifecycle:
-            self._require_open()
-            if self._executor is None:
-                self._executor = ProcessPoolExecutor(max_workers=1)
-            return self._executor.submit(_worker_call, operation, args)
-
-    def _run(self, operation: Callable[..., _ResultT], args: tuple[object, ...]) -> _ResultT | _WorkerFailure:
-        try:
-            try:
-                future = self._start(operation, args)
-            except BrokenProcessPool as error:
-                self._discard_worker(error)
-                # The first submit rejected the request before creating a future.
-                try:
-                    future = self._start(operation, args)
-                except ImageProcessorClosedError:
-                    raise error from None
-            return future.result()
-        except BrokenProcessPool as error:
-            self._discard_worker(error)
-            raise classified(
-                ImageWorkerError("image worker process failed"),
-                "core_image_worker_process_failed_1fcdbe35",
-                {},
-                phase="image_processing",
-            ) from error
-
-    def _discard_worker(self, error: BrokenProcessPool) -> None:
-        with self._lifecycle:
-            executor, self._executor = self._executor, None
-        if executor is not None:
-            try:
-                executor.shutdown(wait=True, cancel_futures=True)
-            except Exception as cleanup_error:
-                relate(error, cleanup_error, phase="image_processing")
 
 
 def _initialize_worker() -> None:

@@ -131,6 +131,7 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | `media.input_validation` | `content_type|decode|both`; `both` |
 | `media.content_type_mismatch` | `accept|error`; `accept` |
 | `media.max_image_pixels` | `null`または 厳密な整数 `>=1`; `null` |
+| `media.worker_timeout_seconds` | `null`（無期限）または 有限の数値 `>0`; `null` |
 | `logging.console.enabled` | 厳密な真偽値; `true` |
 | `logging.safe_query_parameters`, `logging.safe_fragment_parameters` | 重複のない非秘密の識別子一覧; `[]` |
 | `network.request_concurrency` | 厳密な整数 `>=1`; `8` |
@@ -328,11 +329,26 @@ media:
 ```
 
 圧縮されたHTTP応答のサイズ制限は、展開後の画素メモリを制限しない。Pillowを別プロセスで実行しても、
-OSによるメモリ・CPU・処理時間の強制上限は設けていない。この値も全フレームの合計画素数や、
+OSによるメモリ・CPUの強制上限は設けていない。この値も全フレームの合計画素数や、
 加工プラグインが独自に確保するメモリの上限ではない。既存設定の`null`を自動変更しない。
 
 コア画像ワーカーが実行中に異常終了した画像は `image_worker_error` になります。
 操作が画像エラー後も継続する設定では、後続の画像を新しいワーカーで処理します。
+
+`media.worker_timeout_seconds`はコアの画像検査・寸法取得・変換を実行する常駐単一ワーカーの
+1回の処理に対する時間上限です。既定の`null`では無期限です。例えば120秒に制限するには
+次のように設定します。
+
+```yaml
+media:
+  worker_timeout_seconds: 120
+```
+
+開始許可後のワーカー起動・画像データ送受信・Pillow処理を計測し、他の画像の処理完了を待つ
+時間は含めません。期限超過時は該当のワーカーを終了・回収し、`image_worker_error`として
+タイムアウトの診断を記録します。後続処理は新たなワーカーを利用し、対象画像の再試行は
+既存のワークフロー再試行設定に従います。キャンセルされた処理に対するワーカー回収は
+上限設定が`null`でも行います。HTTPやプラグイン加工フックには別の実行規則を適用します。
 
 `content_type_mismatch: accept`が既定で、正常な画像の宣言MIMEと実体の不一致は許容する。
 `error`では宣言が`image/*`の場合にデコードを行って一致を確認する。形式未指定は不一致判定の対象外。

@@ -112,6 +112,7 @@ class Media(StrictModel):
     content_type_mismatch: Literal["accept", "error"] = "accept"
     # Opt-in only: arbitrary image dimensions remain accepted by default.
     max_image_pixels: StrictInt | None = Field(None, ge=1)
+    worker_timeout_seconds: FiniteNumber | None = Field(None, gt=0)
 
 
 class ConsoleLogging(StrictModel):

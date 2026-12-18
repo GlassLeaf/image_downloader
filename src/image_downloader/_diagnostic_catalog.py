@@ -117,6 +117,7 @@ CONFIGURATION_KEYS = frozenset(
         "verify_on_start",
         "workflow_history",
         "workflow_logging",
+        "worker_timeout_seconds",
         "write_timeout_seconds",
     }
 )
@@ -896,6 +897,8 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     ),
     "core_image_save_options_must_be_callable_68a9d688": ("image_save_options must be callable", (), None),
     "core_image_worker_process_failed_1fcdbe35": ("image worker process failed", (), None),
+    "image_worker_timeout": ("image worker processing timed out", (), None),
+    "image_worker_timeout_configuration": ("image worker timeout must be a positive finite number", (), None),
     "core_initialize_must_not_send_requests_use_login_refresh_or__ad49efc2": (
         "initialize must not send requests; use login/refresh or verify",
         (),

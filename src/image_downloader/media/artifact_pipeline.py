@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from dataclasses import replace
 from pathlib import PurePosixPath
@@ -33,6 +32,7 @@ from ..plugins.plugin_manifest import PluginConfigOverrides
 from ..plugins.runtime import PluginRuntime
 from ..ports import SitePlugin, TransformContext
 from ..privacy.log_safety import safe_url
+from ._image_worker import run_worker_call
 from .save_policy import FORMAT_MIMES, aggregate_save_options, resolve_save_plan
 
 _SAFE_EXTENSION = re.compile(r"\.?([A-Za-z0-9]{1,16})\Z")
@@ -164,7 +164,7 @@ class ArtifactPipeline:
             chapter_id=chapter_id,
             executor=self.transform_executor,
         )
-        await asyncio.to_thread(self._validate_input, transformed)
+        await run_worker_call(self._validate_input, transformed)
         current = transformed
         providers: list[tuple[object, PluginInvoker, TransformContext]] = [(plugin, self.invoker, context)]
         for binding in self.processors:
@@ -199,7 +199,7 @@ class ArtifactPipeline:
             )
             providers.append((binding.instance, PluginInvoker(binding.plugin_id, self.logger), processor_context))
         if current.data is not transformed.data or current.content_type != transformed.content_type:
-            await asyncio.to_thread(self._validate_input, current)
+            await run_worker_call(self._validate_input, current)
         requirements = []
         for provider, invoker, save_context in providers:
             options = await invoker.image_save_options(
@@ -239,7 +239,7 @@ class ArtifactPipeline:
         )
         if needs_info:
             try:
-                info = await asyncio.to_thread(
+                info = await run_worker_call(
                     self.core.describe, artifact.data, max_pixels=self.binding.max_image_pixels
                 )
             except ImageDecodeError:
@@ -330,7 +330,7 @@ class ArtifactPipeline:
         options: ImageEncodingOptions,
         history: str,
     ) -> ImageArtifact:
-        data, extension = await asyncio.to_thread(
+        data, extension = await run_worker_call(
             self.core.process,
             artifact.data,
             source_url=artifact.source_url,

@@ -383,7 +383,7 @@ def test_cancellation_during_history_correction_preserves_close_failure(tmp_path
         run = WorkflowStateService(service.config).list_runs()[0]
         assert run.exit_code == 1 and not run.details["cancelled"]
         assert not service._operation_lock.locked()
-        assert service.gateway.client.is_closed and service.image_processor._closed
+        assert service.gateway.client.is_closed and service.image_processor._worker_manager._closed
 
     asyncio.run(scenario())
 

@@ -4,9 +4,9 @@ import asyncio
 import hashlib
 import io
 import threading
+import time
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -288,65 +288,73 @@ def test_image_processor_close_is_idempotent_and_rejects_new_work() -> None:
         processor.inspect(_png(1, 1))
 
 
-def test_broken_idle_image_worker_is_replaced_on_submit(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail_submit(*_args: object) -> None:
-        raise BrokenProcessPool("worker stopped")
-
+def test_broken_idle_image_worker_is_replaced_on_submit() -> None:
     with ImageProcessor() as processor:
-        previous = processor._executor
-        monkeypatch.setattr(previous, "submit", fail_submit)
         assert processor.inspect(_png(1, 1)) == "image/png"
-        assert processor._executor is not previous
-        replacement = processor._executor
+        previous = processor._worker_manager._worker
+        assert previous is not None
+        previous.process.kill()
+        previous.process.join(10)
+        assert processor.inspect(_png(1, 1)) == "image/png"
+        assert processor._worker_manager._worker is not previous
+        replacement = processor._worker_manager._worker
         with pytest.raises(ImageDecodeError):
             processor.inspect(b"invalid image")
-        assert processor._executor is replacement
+        assert processor._worker_manager._worker is replacement
+
+
+def _block_image_worker(started: Path) -> None:
+    started.touch()
+    time.sleep(60)
+
+
+def _wait_for_worker_marker(path: Path) -> None:
+    deadline = time.monotonic() + 10
+    while not path.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
 
 
 @pytest.mark.parametrize("closing", [False, True])
-def test_image_worker_failure_settles_current_image_and_releases_waiters(monkeypatch, closing):
-    submitted = threading.Event()
+def test_image_worker_failure_settles_current_image_and_releases_waiters(monkeypatch, closing, tmp_path):
+    submitted = tmp_path / "started"
     waiting = threading.Event()
-    result = Future()
     data = _png(1, 1)
-
-    def submit(*_args):
-        submitted.set()
-        return result
-
     with ImageProcessor() as processor, ThreadPoolExecutor(max_workers=3) as callers:
-        previous = processor._executor
-        monkeypatch.setattr(previous, "submit", submit)
-        wait_for = processor._lifecycle.wait_for
+        manager = processor._worker_manager
+        processor.inspect(data)
+        previous = manager._worker
+        assert previous is not None
+        wait_for = manager._condition.wait_for
 
         def observe_wait(predicate, timeout=None):
             if not predicate():
                 waiting.set()
             return wait_for(predicate, timeout)
 
-        monkeypatch.setattr(processor._lifecycle, "wait_for", observe_wait)
-        failing = callers.submit(processor.inspect, data)
+        monkeypatch.setattr(manager._condition, "wait_for", observe_wait)
+        failing = callers.submit(processor._submit, _block_image_worker, submitted)
         cleanup = None
         try:
-            assert submitted.wait(timeout=5)
+            _wait_for_worker_marker(submitted)
             following = callers.submit(processor.describe, data)
             assert waiting.wait(timeout=5)
             if closing:
                 cleanup = callers.submit(processor.close)
-                with processor._lifecycle:
-                    assert wait_for(lambda: processor._closed, timeout=5)
+                with manager._condition:
+                    assert wait_for(lambda: manager._closed, timeout=5)
         finally:
-            result.set_exception(BrokenProcessPool("worker stopped"))
+            previous.process.kill()
         with pytest.raises(ImageWorkerError, match="image worker process failed"):
             failing.result(timeout=10)
         if cleanup is None:
             assert following.result(timeout=10).format == "PNG"
-            assert processor._executor is not previous
+            assert manager._worker is not previous
         else:
             with pytest.raises(ImageProcessorClosedError):
                 following.result(timeout=10)
             cleanup.result(timeout=10)
-            assert processor._executor is None
+            assert manager._worker is None
 
 
 def test_legacy_shortening_is_opt_in_but_native_overflow_is_always_fitted(

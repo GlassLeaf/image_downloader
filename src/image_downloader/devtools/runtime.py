@@ -257,7 +257,7 @@ class DevelopmentSession:
             runtime_configuration=self.runtime_configuration,
             auth_sessions=AuthSessionStore(self.credentials) if self.runtime_configuration is not None else None,
             gateway=self.gateway,
-            image_processor=ImageProcessor(),
+            image_processor=ImageProcessor(timeout_seconds=self.config.media.worker_timeout_seconds),
             transform_executor=TransformExecutor(self.config.media.transform_workers),
             output_locks=OutputDirectoryLocks(
                 FileSystem(paths["state"]), timeout_seconds=self.config.output.lock_timeout_seconds, logger=self.logger

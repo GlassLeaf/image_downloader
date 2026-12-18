@@ -139,7 +139,7 @@ class RuntimeComposer:
         )
         guard.async_callback("http", gateway.close)
         cookie_baseline = gateway.cookie_baseline
-        image_processor = ImageProcessor()
+        image_processor = ImageProcessor(timeout_seconds=self.config.media.worker_timeout_seconds)
         guard.callback("image", image_processor.close)
         transform_executor = TransformExecutor(self.config.media.transform_workers)
         guard.async_callback("image", transform_executor.close)

@@ -87,7 +87,7 @@ PROBE = textwrap.dedent(
             assert caught is primary, (type(caught).__name__, type(primary).__name__)
             if service is not None:
                 assert service.gateway.client.is_closed
-                assert service.image_processor._closed
+                assert service.image_processor._worker_manager._closed
                 assert not service._operation_lock.locked()
             if mode in {"bounded", "factory"}:
                 assert events == ["sibling"], events
