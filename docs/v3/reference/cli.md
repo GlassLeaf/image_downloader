@@ -564,6 +564,8 @@ skipped_urls、skipped_records、unchanged_records、changed_records、dry_run�
 `workflow.json`のschema_versionは1のまま、レコードのcompletedをstatusへ置き換えた。
 旧形式の自動変換はなく、旧形式を読み込むと再作成を案内するエラーになる。
 既存ファイルを自動削除せず、表示用JSONのcompletedはstatusから算出して維持する。
+状態や履歴が破損した場合の原本退避・バックアップ復元・再作成については
+[ワークフロー状態・履歴が破損したときの復旧](../how-to/faq.md#workflow-state-recovery)を参照する。
 
 ```powershell
 image-downloader state workflow targets "https://example.test/work/123"
