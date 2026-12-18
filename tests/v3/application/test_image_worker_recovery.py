@@ -46,13 +46,15 @@ async def _wait_marker(path: Path) -> None:
             await asyncio.sleep(0.01)
 
 
-def _stalled_reader(connection, _handler, *, marker: Path) -> None:
+def _stalled_reader(connection, _handler, *, marker: Path, ready) -> None:
     with connection:
+        ready.set()
         _hold(marker)
 
 
-def _stalled_response(connection, _handler, *, marker: Path) -> None:
+def _stalled_response(connection, _handler, *, marker: Path, ready) -> None:
     with connection:
+        ready.set()
         _image_worker._receive(connection)
         connection.sendall((16 * 1024 * 1024).to_bytes(8, "big"))
         connection.sendall(b"x" * (8 * 1024 * 1024))
@@ -87,14 +89,19 @@ def test_timeout_clears_worker_and_releases_next_call(tmp_path):
 def test_timeout_interrupts_blocked_socket_transfer(monkeypatch, tmp_path, stage):
     marker = tmp_path / stage
     target = _stalled_reader if stage == "send" else _stalled_response
+    ready = multiprocessing.get_context("spawn").Event()
     with ImageProcessor(timeout_seconds=5) as processor:
         with monkeypatch.context() as patch:
-            patch.setattr(_image_worker, "_worker_main", partial(target, marker=marker))
-            payload = b"x" * (16 * 1024 * 1024) if stage == "send" else _png()
-            with pytest.raises(ImageWorkerError, match="timed out"):
-                processor.inspect(payload)
+            patch.setattr(_image_worker, "_worker_main", partial(target, marker=marker, ready=ready))
+            manager = processor._worker_manager
+            # Isolate the transport timeout from variable process startup time.
+            manager._worker = _image_worker._Worker(manager._handler)
+        assert ready.wait(30)
+        payload = b"x" * (16 * 1024 * 1024) if stage == "send" else _png()
+        with pytest.raises(ImageWorkerError, match="timed out"):
+            processor.inspect(payload)
         assert marker.exists()
-        assert processor._worker_manager._worker is None
+        assert manager._worker is None
         assert processor.inspect(_png()) == "image/png"
 
 
