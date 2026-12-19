@@ -40,6 +40,7 @@ from ..ports import (
     is_auth_flow,
 )
 from . import plugin_validation as validation
+from .hook_monitor import monitor_hook, observer
 
 _T = TypeVar("_T")
 _OUTPUT_FORMAT_KEY = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
@@ -108,7 +109,10 @@ class PluginInvoker:
 
     async def _invoke_async(self, hook: str, callback: Callable[[], Awaitable[_T]]) -> _T:
         try:
-            return await callback()
+            if observer.get() is None:
+                return await callback()
+            with monitor_hook(self.plugin_id, hook):
+                return await callback()
         except ImageDownloaderError as error:
             self._context(error, hook)
             raise
@@ -119,7 +123,10 @@ class PluginInvoker:
 
     def _invoke_sync(self, hook: str, callback: Callable[[], _T]) -> _T:
         try:
-            return callback()
+            if observer.get() is None:
+                return callback()
+            with monitor_hook(self.plugin_id, hook):
+                return callback()
         except ImageDownloaderError as error:
             self._context(error, hook)
             raise
@@ -337,8 +344,11 @@ class PluginInvoker:
 
     def auth_flow(self, plugin: SitePlugin, context: PluginExecutionContext) -> AuthFlow | None:
         hook = "auth_flow"
-        value = self._invoke_sync(hook, lambda: plugin.auth_flow(context))
-        if value is not None and not is_auth_flow(value):
+
+        def invoke() -> AuthFlow | None:
+            value = plugin.auth_flow(context)
+            if value is None or is_auth_flow(value):
+                return value
             raise classified(
                 self._error(
                     hook,
@@ -349,7 +359,8 @@ class PluginInvoker:
                 {},
                 phase="plugin_hook",
             )
-        return value
+
+        return self._invoke_sync(hook, invoke)
 
     async def create_image_request(
         self,
@@ -479,6 +490,10 @@ class PluginInvoker:
 
     async def cleanup_after_use(self, plugin: object) -> None:
         """Run an optional hook after runtime has finished using one plugin instance."""
+        with monitor_hook(self.plugin_id, "cleanup_after_use"):
+            await self._cleanup_after_use(plugin)
+
+    async def _cleanup_after_use(self, plugin: object) -> None:
         hook = "cleanup_after_use"
         callback = getattr(plugin, hook, None)
         if callback is None:

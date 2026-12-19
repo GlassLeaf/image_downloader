@@ -7,6 +7,9 @@ storage:
   data_root: null
 plugins:
   root: null
+  execution_mode: in_process
+  hook_timeout_seconds: null
+  transform_timeout_seconds: null
 output:
   directory_format: '%CHAPTER_NUMBER%_%CONTENT_TITLE%_%CHAPTER_TITLE%'
   filename_format: '%IMAGE_INDEX%.%EXT%'

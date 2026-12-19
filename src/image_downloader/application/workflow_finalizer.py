@@ -20,14 +20,14 @@ from .workflow_recording import (
     revise_result,
 )
 from .workflow_reporting import stopped_status, workflow_outcome, workflow_status
-from .workflow_runtime import WorkflowRuntime
+from .workflow_runtime import WorkflowExecutionRuntime
 
 if TYPE_CHECKING:
     from .workflow import _WorkflowExecution
 
 
 class WorkflowFinalizer:
-    def __init__(self, runtime: WorkflowRuntime) -> None:
+    def __init__(self, runtime: WorkflowExecutionRuntime) -> None:
         self.runtime = runtime
 
     async def finish(

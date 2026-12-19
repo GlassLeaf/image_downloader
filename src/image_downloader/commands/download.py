@@ -47,7 +47,7 @@ class DownloadCommandHandler:
         _persist_initial_user_config(source)
         custom_output_root = None if args.refresh_update_snapshot else _output_root(args)
         output_root = custom_output_root or resolve_paths(config)["downloads"]
-        service = RuntimeComposer(
+        composer = RuntimeComposer(
             apply_runtime_overrides(
                 resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
             ),
@@ -56,9 +56,16 @@ class DownloadCommandHandler:
             output_root=custom_output_root,
             plugin_verification_override=args.plugin_verification_override,
             **execution_context().runtime_options,
-        ).compose()
+        )
+        supervised = config.plugins.execution_mode == "supervised" and not args.refresh_update_snapshot
+        if supervised:
+            from ..application.supervised import compose_cli_service
+
+            service = compose_cli_service(composer, json_output=outcome.json_output)
+        else:
+            service = composer.compose()
         status = EXIT_FAILURE
-        async with outcome.closing(service.close):
+        async with outcome.closing(service.close, interruptible_close=supervised):
             if args.refresh_update_snapshot:
                 with outcome.diagnostics():
                     update_result = await service.check_updates(

@@ -15,7 +15,7 @@ from .._diagnostic import DiagnosticSnapshot, NoticeCollector, current_notices, 
 from ..application.shutdown import warn_shutdown_failure
 from ..bootstrap import output_failure
 from ..exceptions import error_info_for
-from ..storage.transactions import settle_operation
+from ..storage.transactions import capture_result, settle_operation
 from .errors import _error_payload, _exit_status
 
 PhaseStatus = Literal["success", "failed", "cancelled", "interrupted", "not_required", "not_started"]
@@ -120,14 +120,17 @@ class CommandOutcome:
             warn_shutdown_failure()
 
     @asynccontextmanager
-    async def closing(self, close: Callable[[], Awaitable[None]], *, handled: bool = False) -> AsyncIterator[None]:
+    async def closing(
+        self, close: Callable[[], Awaitable[None]], *, handled: bool = False, interruptible_close: bool = False
+    ) -> AsyncIterator[None]:
         try:
             yield
         except BaseException as error:
             self.fail(error)
         finally:
-            # Shield cleanup only: the command body must remain cancellable.
-            settled = await settle_operation(close())
+            # A supervised runtime handles cancellation itself, reaps its
+            # worker and finishes its parent-owned resource cleanup.
+            settled = await capture_result(close) if interruptible_close else await settle_operation(close())
             close_error = settled.error if settled.error is not None else settled.cancellation
             try:
                 settled.raise_interruption()

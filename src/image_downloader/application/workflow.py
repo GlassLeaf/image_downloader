@@ -38,14 +38,13 @@ from ..storage.workflow import WorkflowState, finish_transaction
 from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from ..storage.workflow_logging import WorkflowLogWriter, item_summary
 from .requests import DownloadRequest, UpdateCheckRequest, WorkflowRequest
-from .site_operation import SiteSelection
 from .workflow_finalizer import WorkflowFinalizer
 from .workflow_retry import ImageLedger
-from .workflow_runtime import WorkflowRuntime
+from .workflow_runtime import SelectedOperation, WorkflowExecutionRuntime, WorkflowRuntime
 
 
 class _WorkflowExecution:
-    def __init__(self, runtime: WorkflowRuntime, request: WorkflowRequest) -> None:
+    def __init__(self, runtime: WorkflowExecutionRuntime, request: WorkflowRequest) -> None:
         self.runtime, self.url, self.scope = runtime, request.url, request.download_scope
         self.overrides = request.plugin_overrides
         self.auth_access = request.plugin_auth_access_overrides
@@ -121,11 +120,11 @@ class _WorkflowExecution:
         async with self.runtime.operations.selection(
             self.url, self.overrides, self.fallback, self.plugin_id, self.force_plugin
         ) as selected:
-            self.feed_plugin_id = selected.record.id
+            self.feed_plugin_id = selected.plugin_id
             return await self._run_selected(selected)
 
-    async def _run_selected(self, selected: SiteSelection) -> WorkflowResult:
-        lock = self.state.feed_lock(selected.record.id, self.url)
+    async def _run_selected(self, selected: SelectedOperation) -> WorkflowResult:
+        lock = self.state.feed_lock(selected.plugin_id, self.url)
         await lock.acquire_async()
         try:
             await finish_transaction(self.state.validate)
@@ -180,7 +179,7 @@ class _WorkflowExecution:
             lock.release()
         return self.result()
 
-    async def check(self, selected_plugin: SiteSelection) -> tuple[UpdateResult, UpdateSnapshot]:
+    async def check(self, selected_plugin: SelectedOperation) -> tuple[UpdateResult, UpdateSnapshot]:
         runtime = self.runtime
         async with OperationDiagnosticsScope(
             runtime.logger, lambda: runtime.notifications.flush(source_url=self.url)
@@ -188,7 +187,7 @@ class _WorkflowExecution:
             await runtime.events.emit(EventName.UPDATE_CHECK_STARTED, EventPayload(url=self.url))
             try:
                 self.reported = True
-                update, snapshot = await runtime.updates.execute(
+                update, snapshot = await runtime.operations.check(
                     UpdateCheckRequest(
                         url=self.url,
                         plugin_overrides=self.overrides,
@@ -201,7 +200,7 @@ class _WorkflowExecution:
                         plugin_download_policy_overrides=self.policies,
                     ),
                     diagnostics,
-                    selected_plugin=selected_plugin,
+                    selected_plugin,
                 )
             finally:
                 await runtime.events.emit(EventName.UPDATE_CHECK_FINISHED, EventPayload(url=self.url))
@@ -273,7 +272,7 @@ class _WorkflowExecution:
             self.log.event("target_removed", {"url": url, "round_number": number, "download_again": False})
         return selected
 
-    async def round(self, number: int, selected_plugin: SiteSelection) -> None:
+    async def round(self, number: int, selected_plugin: SelectedOperation) -> None:
         try:
             await finish_transaction(
                 partial(
@@ -289,7 +288,7 @@ class _WorkflowExecution:
                 async with self.runtime.operations.selection(
                     self.url, self.overrides, self.fallback, self.plugin_id, self.force_plugin
                 ) as fresh:
-                    if fresh.record.id != selected_plugin.record.id:
+                    if fresh.plugin_id != selected_plugin.plugin_id:
                         raise classified(
                             ConfigurationError("workflow feed plugin changed while its lock was held"),
                             "core_workflow_feed_plugin_changed_while_its_lock_was_held_03018890",
@@ -315,7 +314,7 @@ class _WorkflowExecution:
                 self.rounds.append(WorkflowRoundResult(number, None, status="stopped", error=error))
             raise
 
-    async def _execute_round(self, number: int, selected_plugin: SiteSelection) -> None:
+    async def _execute_round(self, number: int, selected_plugin: SelectedOperation) -> None:
         update, snapshot = await self.check(selected_plugin)
         selected = await finish_transaction(partial(self.prepare, update.plugin_id, snapshot, number))
         for url, reasons in selected.items():
@@ -367,7 +366,7 @@ class _WorkflowExecution:
                 with runtime.notifications.defer_download():
                     try:
                         await runtime.events.emit(EventName.BEFORE_DOWNLOAD, EventPayload(url=item.url))
-                        await runtime.download.execute(
+                        await runtime.operations.download(
                             DownloadRequest(
                                 url=item.url,
                                 plugin_overrides=self.overrides,
@@ -428,7 +427,7 @@ class _WorkflowExecution:
         return result
 
 
-async def execute_workflow(runtime: WorkflowRuntime, request: WorkflowRequest) -> WorkflowResult:
+async def execute_workflow(runtime: WorkflowExecutionRuntime, request: WorkflowRequest) -> WorkflowResult:
     maintenance = WorkflowLogMaintenance(resolve_paths(runtime.config)["profile"])
     async with maintenance.writer() as owns_finalization:
         execution = _WorkflowExecution(runtime, request)
@@ -448,7 +447,7 @@ async def execute_workflow(runtime: WorkflowRuntime, request: WorkflowRequest) -
         return await WorkflowFinalizer(runtime).finish(execution, failure, check_retention=owns_finalization)
 
 
-async def _report_workflow_failure(runtime: WorkflowRuntime, url: str, error: Exception) -> None:
+async def _report_workflow_failure(runtime: WorkflowExecutionRuntime, url: str, error: Exception) -> None:
     info = error_info_for(error)
     event = (
         EventName.CONFIG_FAILED
@@ -478,8 +477,8 @@ async def _report_workflow_failure(runtime: WorkflowRuntime, url: str, error: Ex
 class WorkflowExecutor:
     """Coordinate workflow rounds through explicit application capabilities."""
 
-    def __init__(self, runtime: WorkflowRuntime) -> None:
-        self.runtime = runtime
+    def __init__(self, runtime: WorkflowRuntime | WorkflowExecutionRuntime) -> None:
+        self.runtime = WorkflowExecutionRuntime.local(runtime) if isinstance(runtime, WorkflowRuntime) else runtime
 
     async def execute(self, request: WorkflowRequest) -> WorkflowResult:
         return await execute_workflow(self.runtime, request)

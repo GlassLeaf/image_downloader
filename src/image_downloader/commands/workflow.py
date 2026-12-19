@@ -215,7 +215,7 @@ class WorkflowCommandHandler:
         root = output_root or resolve_paths(config)["downloads"]
         log_root = resolve_paths(config)["profile"]
         async with WorkflowLogMaintenance(log_root).writer():
-            service = RuntimeComposer(
+            composer = RuntimeComposer(
                 apply_runtime_overrides(
                     resolved, auth_replacements=command.auth_replacements, auth_patches=command.auth_patches
                 ),
@@ -224,9 +224,16 @@ class WorkflowCommandHandler:
                 output_root=output_root,
                 plugin_verification_override=args.plugin_verification_override,
                 **execution_context().runtime_options,
-            ).compose()
+            )
+            supervised = config.plugins.execution_mode == "supervised"
+            if supervised:
+                from ..application.supervised import compose_cli_service
+
+                service = compose_cli_service(composer, json_output=outcome.json_output)
+            else:
+                service = composer.compose()
             result: WorkflowResult | None = None
-            async with outcome.closing(service.close, handled=True):
+            async with outcome.closing(service.close, handled=True, interruptible_close=supervised):
                 try:
                     result = await service.workflow(
                         WorkflowRequest(

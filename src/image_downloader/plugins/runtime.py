@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -107,6 +107,7 @@ class PluginRuntime:
         self.diagnostics = list(discovery.diagnostics)
         self._verified: dict[str, PluginRecord] = {}
         self._approval_snapshots: dict[str, object] = {}
+        self._verification_observer: Callable[[str, str, object], None] | None = None
         self._active: dict[str, int] = {}
         self._discard_on_release: set[str] = set()
         self.verification_source = "configuration"
@@ -142,6 +143,8 @@ class PluginRuntime:
                 phase="plugin_policy",
             )
         pin, hashes = _verify_manifest_with_tree(manifest, catalog, mode=self.mode)
+        if self._verification_observer is not None:
+            self._verification_observer(record.id, manifest.digest, snapshot)
         fresh = _bind_record_sources(_record_with_settings(manifest, pin, hashes), hashes)
         self._verified[record.id] = fresh
         self._approval_snapshots[record.id] = snapshot
@@ -586,8 +589,11 @@ class PluginRuntime:
         self._active[record.id] = self._active.get(record.id, 0) + 1
         instance: object | None = None
         try:
-            instance = self.loader.construct(record)
-            plugin = self.loader.validate_site_instance(instance, record)
+            from .hook_monitor import monitor_hook
+
+            with monitor_hook(record.id, "load_plugin"):
+                instance = self.loader.construct(record)
+                plugin = self.loader.validate_site_instance(instance, record)
             app_settings = safe_app_settings(self.config)
             config = self.effective_config(record, overrides)
             _validate_plugin_config(record.id, plugin, config, app_settings)
@@ -633,8 +639,11 @@ class PluginRuntime:
         self._active[record.id] = self._active.get(record.id, 0) + 1
         instance: object | None = None
         try:
-            instance = self.loader.construct(record)
-            plugin = self.loader.validate_processor_instance(instance)
+            from .hook_monitor import monitor_hook
+
+            with monitor_hook(record.id, "load_plugin"):
+                instance = self.loader.construct(record)
+                plugin = self.loader.validate_processor_instance(instance)
             _validate_plugin_config(
                 record.id,
                 plugin,

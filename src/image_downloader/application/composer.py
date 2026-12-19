@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from image_downloader.observability.log_sinks import ConsoleSink, DebugFileSink, LogSink
@@ -108,14 +108,9 @@ class RuntimeComposer:
         state = UpdateState(FileSystem(paths["state"]))
         logger_sinks: list[LogSink] = []
         sink_cleanups = []
-        if not inspection:
-            sink = DebugFileSink(filesystem=logs, relative_path=Path("debug.log"))
+        for sink in self._log_sinks(logs, inspection):
             sink_cleanups.append(guard.async_callback("logging", sink.close))
             logger_sinks.append(sink)
-        if not inspection and self.config.logging.console.enabled:
-            console = ConsoleSink()
-            sink_cleanups.append(guard.async_callback("logging", console.close))
-            logger_sinks.append(console)
         logger = self.infrastructure.logger(logger_sinks) if self.infrastructure else DownloadLogger(logger_sinks)
         guard.async_callback("logging", logger.close)
         for cleanup in sink_cleanups:
@@ -164,6 +159,12 @@ class RuntimeComposer:
             output_locks=output_locks,
             persist_cookies_on_close=not planning,
         )
+
+    def _log_sinks(self, logs: FileSystem, inspection: bool) -> Iterator[LogSink]:
+        if not inspection:
+            yield DebugFileSink(filesystem=logs, relative_path=Path("debug.log"))
+            if self.config.logging.console.enabled:
+                yield ConsoleSink()
 
     def compose_registry(self) -> PluginRuntime:
         """Build the local plugin snapshot without opening runtime data stores."""

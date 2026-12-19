@@ -93,6 +93,7 @@ class CommandPermissions:
         self._logger = logger
         self._decisions: dict[tuple[object, ...], bool] = {}
         self._lock = asyncio.Lock()
+        self._decision_observer: Callable[[tuple[object, ...], bool], None] | None = None
 
     def fork(self) -> CommandPermissions:
         return CommandPermissions(self.profile, self.login_approver, self.permission_approver)
@@ -183,7 +184,12 @@ class CommandPermissions:
                         debug=True,
                     )
                 self._decisions[key] = decision
+                if self._decision_observer is not None:
+                    self._decision_observer(key, decision)
         return self._decisions[key]
+
+    def restore_decisions(self, decisions: dict[tuple[object, ...], bool]) -> None:
+        self._decisions.update(decisions)
 
 
 class BindingConsent(CommandAuthAccess):

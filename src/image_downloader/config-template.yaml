@@ -19,6 +19,9 @@ site_plugins:
 #   data_root: null                  # null or absolute path; platform user-data root when null
 # plugins:
 #   root: null                       # null or absolute path; <data-root>/plugins when null
+#   execution_mode: in_process       # in_process, supervised (normal CLI workflow/download)
+#   hook_timeout_seconds: null       # null or finite number > 0; supervised mode
+#   transform_timeout_seconds: null  # null or finite number > 0; supervised mode
 # download:
 #   chapter_concurrency: 3           # integer >= 1
 #   image_concurrency_per_chapter: 8 # integer >= 1; fetch/process/save jobs per chapter

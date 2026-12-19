@@ -87,6 +87,8 @@ _SAFE_EVENTS = {
     "plugin_call_started",
     "plugin_call_finished",
     "plugin_selected",
+    "plugin_worker_started",
+    "plugin_worker_failed",
     "python_log",
     "notification_failed",
     "notification_sent",

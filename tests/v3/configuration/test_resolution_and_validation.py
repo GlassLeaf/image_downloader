@@ -16,6 +16,34 @@ from image_downloader.configuration import layers, legacy_layers, legacy_normali
 from image_downloader.exceptions import ConfigurationError
 
 
+def test_plugin_execution_defaults_match_bundled_config_and_template():
+    package = Path(layers.__file__).parents[1]
+    bundled = yaml.safe_load((package / "app.yaml").read_text(encoding="utf-8"))["plugins"]
+    template = (package / "config-template.yaml").read_text(encoding="utf-8")
+    defaults = AppConfig().plugins
+    assert defaults.execution_mode == bundled["execution_mode"] == "in_process"
+    assert defaults.hook_timeout_seconds is bundled["hook_timeout_seconds"] is None
+    assert defaults.transform_timeout_seconds is bundled["transform_timeout_seconds"] is None
+    assert "#   execution_mode: in_process" in template
+    assert "#   hook_timeout_seconds: null" in template
+    assert "#   transform_timeout_seconds: null" in template
+
+
+@pytest.mark.parametrize("field", ("hook_timeout_seconds", "transform_timeout_seconds"))
+def test_plugin_deadline_requires_supervised_execution(field):
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate({"plugins": {field: 1.5}})
+    config = AppConfig.model_validate({"plugins": {"execution_mode": "supervised", field: 1.5}})
+    assert getattr(config.plugins, field) == 1.5
+
+
+@pytest.mark.parametrize("field", ("hook_timeout_seconds", "transform_timeout_seconds"))
+@pytest.mark.parametrize("value", (0, -1, float("inf"), float("nan"), True, "120"))
+def test_plugin_deadline_rejects_invalid_values(field, value):
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate({"plugins": {"execution_mode": "supervised", field: value}})
+
+
 @pytest.mark.parametrize("image_format", (None, "ORIGINAL", "JPEG", "PNG", "WEBP"))
 def test_output_image_format_is_accepted(image_format):
     assert AppConfig.model_validate({"output": {"image_format": image_format}}).output.image_format == image_format

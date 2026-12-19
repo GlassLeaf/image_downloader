@@ -524,6 +524,22 @@ class Plugins(StrictModel):
     """The user-controlled, absolute plugin/catalog directory."""
 
     root: StrictStr | None = None
+    execution_mode: Literal["in_process", "supervised"] = "in_process"
+    hook_timeout_seconds: FiniteNumber | None = Field(None, gt=0)
+    transform_timeout_seconds: FiniteNumber | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def require_supervision(self) -> Plugins:
+        if self.execution_mode == "in_process" and (
+            self.hook_timeout_seconds is not None or self.transform_timeout_seconds is not None
+        ):
+            raise classified(
+                ValueError("plugin timeouts require supervised execution_mode"),
+                "plugin_timeout_requires_supervision",
+                {},
+                phase="configuration",
+            )
+        return self
 
     @field_validator("root")
     @classmethod

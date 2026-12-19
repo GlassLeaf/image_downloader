@@ -124,6 +124,9 @@ class UpdateExecutor:
     async def fetch_snapshot(
         self, plugin: SitePlugin, url: str, context: PluginExecutionContext, invoker: PluginInvoker
     ) -> UpdateSnapshot:
-        if not isinstance(plugin, UpdateProvider):
-            raise UpdateCheckUnsupportedError()
+        from ..plugins.hook_monitor import monitor_hook
+
+        with monitor_hook(invoker.plugin_id, "check_updates"):
+            if not isinstance(plugin, UpdateProvider):
+                raise UpdateCheckUnsupportedError()
         return await invoker.check_updates(plugin, url, context)

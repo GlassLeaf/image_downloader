@@ -69,6 +69,7 @@ def make_plugin(
     configured_match: bool = False,
     runnable: bool = False,
     update_provider: bool = False,
+    source_override: str | None = None,
 ) -> Path:
     folder = "site_plugins" if kind == "site_plugin" else "image_processor_plugins"
     directory = root / folder / plugin_id.rsplit(".", 1)[-1]
@@ -115,6 +116,8 @@ def make_plugin(
             )
     else:
         source += "    def transform(self, artifact, context): return artifact\n"
+    if source_override is not None:
+        source = source_override
     author_name = "entry.yaml"
     files = {source_name: source.encode(), author_name: b"config:\n  author: true\n  nested:\n    one: 1\n"}
     for name, content in files.items():

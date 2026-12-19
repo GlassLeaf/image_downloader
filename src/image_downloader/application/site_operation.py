@@ -152,6 +152,7 @@ class SiteOperationFactory:
         self.auth_sessions: AuthSessionStore | None = None
         self._runtime_bindings: dict[tuple[object, ...], RuntimeBinding] = {}
         self._scoped: dict[str, tuple[RequestGateway, CookieSnapshot, RuntimeBinding]] = {}
+        self._restored_sessions: dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]] = {}
 
     def resolve_access(
         self,
@@ -205,15 +206,27 @@ class SiteOperationFactory:
             if session_id not in self._scoped:
                 from http.cookiejar import CookieJar
 
-                jar = (
-                    self.auth_sessions.load(session_id)
-                    if binding.site.mode == "standard" and self.auth_sessions is not None
-                    else CookieJar()
-                )
+                from ..storage.cookies import _deserialize
+
+                restored = self._restored_sessions.get(session_id)
+                if restored is not None and (restored[2], restored[3]) == (binding.site.mode, binding.site.origins):
+                    baseline, payload, _, _ = restored
+                    jar = _deserialize(payload)
+                else:
+                    jar = (
+                        self.auth_sessions.load(session_id)
+                        if binding.site.mode == "standard" and self.auth_sessions is not None
+                        else CookieJar()
+                    )
+                    baseline = None
                 for cookie in tuple(jar):
                     if not access.matcher.accepts_cookie(cookie):
                         jar.clear(cookie.domain, cookie.path, cookie.name)
-                self._scoped[session_id] = (self.gateway._fork(jar), CookieStore.snapshot(jar), binding)
+                self._scoped[session_id] = (
+                    self.gateway._fork(jar),
+                    CookieStore.snapshot(jar) if baseline is None else baseline,
+                    binding,
+                )
             selected = self._scoped[session_id][0]
             return (
                 selected._fork(CookieStore.clone_jar(selected.client.cookies.jar), diagnostics=False)
@@ -237,6 +250,7 @@ class SiteOperationFactory:
         self._anonymous.clear()
         self._runtime_bindings.clear()
         self._scoped.clear()
+        self._restored_sessions.clear()
         self.consent.clear()
         self.permissions.clear()
 
@@ -263,6 +277,23 @@ class SiteOperationFactory:
                 if not matcher.accepts_cookie(cookie):
                     jar.clear(cookie.domain, cookie.path, cookie.name)
             self.auth_sessions.persist_delta(session_id, baseline, jar)
+
+    def session_checkpoint(self) -> dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]]:
+        """Capture only settled, scoped cookie jars and their original merge baselines."""
+        from ..storage.cookies import _serialize
+
+        result = dict(self._restored_sessions)
+        for session_id, (gateway, baseline, binding) in self._scoped.items():
+            jar = CookieStore.clone_jar(gateway.client.cookies.jar)
+            matcher = OriginMatcher.compile(binding.site.origins)
+            for cookie in tuple(jar):
+                if not matcher.accepts_cookie(cookie):
+                    jar.clear(cookie.domain, cookie.path, cookie.name)
+            result[session_id] = (baseline, _serialize(jar), binding.site.mode, binding.site.origins)
+        return result
+
+    def restore_session_checkpoint(self, sessions: dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]]) -> None:
+        self._restored_sessions = dict(sessions)
 
     async def select(
         self,

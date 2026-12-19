@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from uuid import uuid4
 
@@ -61,9 +62,15 @@ class ImageLedger:
         self.additional_files: list[AdditionalFileOutcome] = []
         self._additional_identities: dict[int, tuple[str, str]] = {}
         self._current_additional_identities: dict[tuple[int, int], tuple[str, str]] = {}
+        self.on_change: Callable[..., None] | None = None
+
+    def _changed(self, name: str, *args: object) -> None:
+        if self.on_change is not None:
+            self.on_change(name, *args)
 
     def mark_attempted(self, chapter_position: int, image_position: int) -> None:
         self.attempted.add((chapter_position, image_position))
+        self._changed("mark_attempted", chapter_position, image_position)
 
     def retained_outcome(self, chapter_position: int, image_position: int) -> ImageOutcome | None:
         position = (chapter_position, image_position)
@@ -138,14 +145,25 @@ class ImageLedger:
             if item_identity is not None:
                 associations[id(item)] = item_identity
         self.additional_files, self._additional_identities = kept, associations
+        if self.on_change is not None:
+            retained_additional = tuple(
+                (item, self._additional_identities.get(id(item))) for item in self.additional_files
+            )
+            self._changed("begin", manifest, plugin_id, self.outcomes, tuple(self.retained), retained_additional)
 
     def record_additional(self, outcome: AdditionalFileOutcome, hook: AdditionalFileHookContext) -> None:
+        identity = (
+            self._current_additional_identities.get((id(hook.chapter), id(hook.image)))
+            if hook.manifest is not None and hook.chapter is not None and hook.image is not None
+            else None
+        )
+        self.record_associated(outcome, identity)
+
+    def record_associated(self, outcome: AdditionalFileOutcome, identity: tuple[str, str] | None) -> None:
         self.additional_files.append(outcome)
-        if hook.manifest is None or hook.chapter is None or hook.image is None:
-            return
-        identity = self._current_additional_identities.get((id(hook.chapter), id(hook.image)))
         if identity is not None:
             self._additional_identities[id(outcome)] = identity
+        self._changed("record_associated", outcome, identity)
 
     @staticmethod
     def _retryable_outcome(outcome: ImageOutcome) -> bool:
@@ -154,6 +172,51 @@ class ImageLedger:
 
     def record(self, chapter_position: int, image_position: int, outcome: ImageOutcome) -> None:
         self.outcomes[chapter_position, image_position] = outcome
+        self._changed("record", chapter_position, image_position, outcome)
+
+    def adopt_begin(
+        self,
+        manifest: DownloadManifest,
+        plugin_id: str,
+        outcomes: dict[tuple[int, int], ImageOutcome],
+        retained: tuple[tuple[int, int], ...],
+        additional: tuple[tuple[AdditionalFileOutcome, tuple[str, str] | None], ...],
+    ) -> None:
+        """Use the worker's actual retention decision, including on plugin DTO subclasses."""
+        self.manifest, self.plugin_id = manifest, plugin_id
+        self.outcomes, self.retained, self.attempted = outcomes, set(retained), set()
+        self.additional_files = []
+        self._additional_identities = {}
+        for outcome, identity in additional:
+            self.record_associated(outcome, identity)
+
+    def checkpoint(self) -> tuple:
+        return (
+            self.operation_id,
+            self.attempt_number,
+            self.plugin_id,
+            self.manifest,
+            self.outcomes,
+            tuple(self.retained),
+            tuple(self.attempted),
+            tuple((item, self._additional_identities.get(id(item))) for item in self.additional_files),
+        )
+
+    def restore_checkpoint(self, checkpoint: tuple) -> None:
+        (
+            self.operation_id,
+            self.attempt_number,
+            self.plugin_id,
+            self.manifest,
+            self.outcomes,
+            retained,
+            attempted,
+            additional,
+        ) = checkpoint
+        self.retained, self.attempted = set(retained), set(attempted)
+        for outcome, identity in additional:
+            self.record_associated(outcome, identity)
+        # begin() reconstructs the local mapping from the newly inspected manifest.
 
     def result(self) -> DownloadResult | None:
         if self.manifest is None:

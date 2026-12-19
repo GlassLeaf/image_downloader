@@ -119,6 +119,9 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | --- | --- |
 | `profile.default` | `[A-Za-z0-9_-]+` 文字列。 `default` |
 | `storage.data_root`, `plugins.root` | `null` または 絶対パス文字列; `null` は OS標準のルート |
+| `plugins.execution_mode` | `in_process`, `supervised`; `in_process` |
+| `plugins.hook_timeout_seconds` | `null`（無期限）または有限の数値 `>0`; `null` |
+| `plugins.transform_timeout_seconds` | `null`（無期限）または有限の数値 `>0`; `null` |
 | `download.chapter_concurrency` | 厳密な整数 `>=1`; `3` |
 | `download.image_concurrency_per_chapter` | 厳密な整数 `>=1`; `8` |
 | `download.continue_on_image_error`, `download.allow_empty_chapter_manifest` | 厳密な真偽値; `true`, `false` |
@@ -366,6 +369,25 @@ Pillow非対応形式をORIGINALで保存する必要がある利用者は、こ
 <a id="plugin-settings-and-secrets"></a>
 
 ## プラグインの設定と秘密情報
+
+通常の `workflow` と `download` CLI は、main `app.yaml` で監視付き実行を選択できる。
+既定は従来の `in_process`。監視付きでも期限が `null` ならフックは無期限である。
+
+```yaml
+plugins:
+  execution_mode: supervised
+  hook_timeout_seconds: 120
+  transform_timeout_seconds: 180
+```
+
+`hook_timeout_seconds` はロード、選択、設定、認証、取得、後始末等のフックを対象とする。
+`transform_timeout_seconds` は `transform_image`、`transform`、`image_save_options` の実行時間を制限する。
+加工の実行枠待ち、コアによるユーザー承認の入力待ちを含めない。有限の期限を設定するには
+`supervised` を選択する。CLIのワーカー起動確認には独立した120秒の上限を設ける。
+期限超過では協調的なキャンセルを試み、約5秒で終了しなければワーカーを強制回収する。
+通常のworkflowでは処理中の対象URLを失敗とし、後続URLを新しいワーカーで処理する。
+単独update（`download --refresh-update-snapshot`を含む）、inspect、dry-run、ライブラリ呼出しには
+従来のプロセス内実行を適用する。詳細は[実行時の挙動](runtime-behavior.md#supervised-plugin-execution)を参照する。
 
 <a id="config-secrets"></a>
 

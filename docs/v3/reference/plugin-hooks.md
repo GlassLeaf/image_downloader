@@ -451,7 +451,9 @@ HTTP・認証・秘密情報の取得は既存のinspect/request/authフック�
 同じインスタンスへ複数スレッドから並行して呼ばれるため、画像・バッファは呼び出しごとのローカル値とし、
 共有可変状態はスレッド間で保護する。`asyncio.Lock` はスレッド間の排他には使わない。
 変換から戻った後にstateを書き換える未回収のtaskや独自スレッドを残してはならない。
-実行中の変換は、呼び出し側のキャンセル後も終了まで回収してからcleanupする。
+既定のプロセス内実行では、実行中の変換は呼び出し側のキャンセル後も終了まで回収してからcleanupする。
+通常CLIの監視付き実行では、強制回収時に対象URLの実行プロセスと変換スレッドをまとめて終了できる。
+詳細は[監視付きプラグイン実行](runtime-behavior.md#supervised-plugin-execution)を参照する。
 詳細と移行手順は[同期画像変換への移行](../maintenance/synchronous-image-transforms.md)を参照する。
 
 <a id="structured-plugin-data"></a>

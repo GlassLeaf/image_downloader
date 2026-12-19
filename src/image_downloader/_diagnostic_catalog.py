@@ -1890,6 +1890,9 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
         "plugin_hook_failure",
     ),
     "plugin_plugin_hook_failed_bb876a08": ("plugin hook failed", (), "plugin_hook_failure"),
+    "plugin_hook_timeout": ("plugin hook timed out", (), "plugin_hook_failure"),
+    "plugin_execution_worker_exited": ("plugin execution worker exited", (), None),
+    "plugin_timeout_requires_supervision": ("plugin timeouts require supervised execution_mode", (), None),
     "plugin_plugin_match_hook_must_return_bool_336b77d2": (
         "plugin match hook must return bool",
         (),

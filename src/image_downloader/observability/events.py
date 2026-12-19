@@ -120,6 +120,9 @@ class EventBus:
 
     async def emit(self, event: EventName, payload: EventPayload | None = None) -> None:
         safe = self._sanitize(payload or EventPayload(), url_is_locator=event in _IMAGE_LOCATOR_EVENTS)
+        await self._emit_safe(event, safe)
+
+    async def _emit_safe(self, event: EventName, safe: EventPayload) -> None:
         for observer_index, handler in enumerate(tuple(self._handlers.get(event, ())), start=1):
             try:
                 result = handler(safe)
