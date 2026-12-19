@@ -24,65 +24,67 @@ GRACE_SECONDS = 5.0
 STARTUP_SECONDS = 120.0
 
 
-class _WindowsJob:
-    """Own the worker and its image subprocess, including on abrupt termination."""
+if sys.platform == "win32":
 
-    def __init__(self, pid: int) -> None:
-        from ctypes import wintypes
+    class _WindowsJob:
+        """Own the worker and its image subprocess, including on abrupt termination."""
 
-        class BasicLimits(ctypes.Structure):
-            _fields_ = [
-                ("per_process_time", ctypes.c_int64),
-                ("per_job_time", ctypes.c_int64),
-                ("flags", wintypes.DWORD),
-                ("min_working_set", ctypes.c_size_t),
-                ("max_working_set", ctypes.c_size_t),
-                ("active_process_limit", wintypes.DWORD),
-                ("affinity", ctypes.c_size_t),
-                ("priority_class", wintypes.DWORD),
-                ("scheduling_class", wintypes.DWORD),
-            ]
+        def __init__(self, pid: int) -> None:
+            from ctypes import wintypes
 
-        class ExtendedLimits(ctypes.Structure):
-            _fields_ = [("basic", BasicLimits), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+            class BasicLimits(ctypes.Structure):
+                _fields_ = [
+                    ("per_process_time", ctypes.c_int64),
+                    ("per_job_time", ctypes.c_int64),
+                    ("flags", wintypes.DWORD),
+                    ("min_working_set", ctypes.c_size_t),
+                    ("max_working_set", ctypes.c_size_t),
+                    ("active_process_limit", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t),
+                    ("priority_class", wintypes.DWORD),
+                    ("scheduling_class", wintypes.DWORD),
+                ]
 
-        kernel = self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-        kernel.CreateJobObjectW.restype = wintypes.HANDLE
-        kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel.OpenProcess.restype = wintypes.HANDLE
-        kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-        kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        self.handle = kernel.CreateJobObjectW(None, None)
-        if not self.handle:
-            raise OSError(ctypes.get_last_error(), "cannot create execution worker job")
-        try:
-            limits = ExtendedLimits()
-            limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if not kernel.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
-                raise OSError(ctypes.get_last_error(), "cannot configure execution worker job")
-            process = kernel.OpenProcess(0x101, False, pid)  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
-            if not process:
-                raise OSError(ctypes.get_last_error(), "cannot open execution worker")
+            class ExtendedLimits(ctypes.Structure):
+                _fields_ = [("basic", BasicLimits), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+            kernel = self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+            kernel.CreateJobObjectW.restype = wintypes.HANDLE
+            kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+            kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+            kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+            self.handle = kernel.CreateJobObjectW(None, None)
+            if not self.handle:
+                raise OSError(ctypes.get_last_error(), "cannot create execution worker job")
             try:
-                if not kernel.AssignProcessToJobObject(self.handle, process):
-                    raise OSError(ctypes.get_last_error(), "cannot assign execution worker to job")
-            finally:
-                kernel.CloseHandle(process)
-        except BaseException:
-            self.close()
-            raise
+                limits = ExtendedLimits()
+                limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                if not kernel.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+                    raise OSError(ctypes.get_last_error(), "cannot configure execution worker job")
+                process = kernel.OpenProcess(0x101, False, pid)  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+                if not process:
+                    raise OSError(ctypes.get_last_error(), "cannot open execution worker")
+                try:
+                    if not kernel.AssignProcessToJobObject(self.handle, process):
+                        raise OSError(ctypes.get_last_error(), "cannot assign execution worker to job")
+                finally:
+                    kernel.CloseHandle(process)
+            except BaseException:
+                self.close()
+                raise
 
-    def kill(self) -> None:
-        if self.handle and not self.kernel.TerminateJobObject(self.handle, 1):
-            raise OSError(ctypes.get_last_error(), "cannot terminate execution worker job")
+        def kill(self) -> None:
+            if self.handle and not self.kernel.TerminateJobObject(self.handle, 1):
+                raise OSError(ctypes.get_last_error(), "cannot terminate execution worker job")
 
-    def close(self) -> None:
-        if self.handle:
-            self.kernel.CloseHandle(self.handle)
-            self.handle = None
+        def close(self) -> None:
+            if self.handle:
+                self.kernel.CloseHandle(self.handle)
+                self.handle = None
 
 
 class _ProcessTree:
@@ -90,7 +92,10 @@ class _ProcessTree:
         self.process = process
         assert process.pid is not None
         self.pid = process.pid
-        self.job = _WindowsJob(self.pid) if os.name == "nt" else None
+        if sys.platform == "win32":
+            self.job = _WindowsJob(self.pid)
+        else:
+            self.job = None
         self._lock = threading.Lock()
         self._killed = False
 
