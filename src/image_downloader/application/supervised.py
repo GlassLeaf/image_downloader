@@ -208,8 +208,13 @@ class SupervisedOperations:
                     await asyncio.shield(task)
             except (Exception, asyncio.CancelledError):
                 pass
-            await self._retire(generation)
-            await asyncio.gather(task, return_exceptions=True)
+            # Unregister the pending socket I/O before closing its descriptor.
+            # Selector loops cannot reliably wake an awaiter after close().
+            task.cancel()
+            try:
+                await asyncio.gather(task, return_exceptions=True)
+            finally:
+                await self._retire(generation)
             raise error
         except (EOFError, OSError):
             failure = generation.failure()

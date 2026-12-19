@@ -1,6 +1,6 @@
 # プラグイン実行監視の性能・復旧検証
 
-実施日 2026-12-19。改修前の固定ソースは `b58a6ffa3c221db9bed209f8d36f6cd9498040ff`。改修後は `codex/plugin-execution-supervision` の作業ツリー。5条件の一括比較は監視付き実行の終了キャンセルに関する最終修正の前に行い、その修正後に小画像とページ画像で再比較した。
+実施日 2026-12-19。改修前の固定ソースは `b58a6ffa3c221db9bed209f8d36f6cd9498040ff`。改修後は `codex/plugin-execution-supervision` の作業ツリー。5条件の一括比較は監視付き実行の終了キャンセル修正の前に行い、その修正後に小画像とページ画像で再比較した。
 Windows 10 19045、Python 3.11.4、Pillow 12.3.0、論理CPU 4基の同一端末で測定した。
 
 ## 測定条件
@@ -99,7 +99,7 @@ workflowの `url_started` から `url_finished` までを対象とし、初回UR
 - 測定プログラム `tools/benchmark_supervised_cli.py`
 - 改修前のソース内容SHA-256 `de94f3e1bd46fc2e8351e06381783c62486b5e423bd57b249e38b9a9eb4bd269`
 - 5条件比較時のソース内容SHA-256 `40b6f14b10d56f03fbe342a2117462ff4f781725216f3e5976907bdc8f953974`
-- 終了キャンセル修正後の最終ソース内容SHA-256 `5fe2c955397557a552aa797f67ee768f4d4f1d5f70f5977d0eb2ef4e3a538eb3`
+- 終了キャンセル修正後の再測定ソース内容SHA-256 `5fe2c955397557a552aa797f67ee768f4d4f1d5f70f5977d0eb2ef4e3a538eb3`
 
 ```powershell
 python tools/benchmark_supervised_cli.py --baseline .runtime/supervision-baseline/src --output .runtime/supervision-final --repeats 10
@@ -117,4 +117,8 @@ python tools/benchmark_supervised_cli.py --baseline .runtime/supervision-baselin
 - SIGINTによる中断では確定済みURLの状態を保持し、ワーカーを回収した。最終確認でCLI共通の終了処理がキャンセルを保護していた経路を修正し、監視付き実行ではワーカーの終了処理中も中断が届くようにした。親の確定済みセッション保存・ログ後始末は保護する。ワーカーの無期限の終了処理を模擬してSIGINTを発生させ、終了コード130と子プロセス回収を確認した。
 - 初回全回帰試験は5,262件（5,187成功、28スキップ、47失敗）。46件は子プロセスへのソース参照パスの伝達漏れ、1件はモジュール境界検査に抵触する内部メソッド名が原因だった。環境および該当コードを修正して215件の再試験を実施し、初回失敗47件を含む全件が成功した。
 - 既存のプラグイン・認証・workflow・設定・文書契約等の互換性試験538件が全件成功した。終了キャンセル修正後に監視機能16件と関連する設定・コマンド終了・サービス終了等を含む206件を再試験し、全件成功した。最終ソースでの全件一括再実行は未実施。
-- `ruff check .`、対象ファイルの整形チェック、`mypy src/image_downloader`（223ファイル）、`git diff --check` は通過した。GitHub CI は未実行。
+- `ruff check .`、対象ファイルの整形チェック、`mypy src/image_downloader`（223ファイル）、`git diff --check` は通過した。
+
+### CIで確認されたOS固有の修正
+
+初回のCIでWindows専用APIの型定義をWindowsに限定し、続くCIでLinux・macOSのSIGINT試験のタイムアウトを調査した。セレクター方式のイベントループでソケットを閉じる前に、受信を待機している親のタスクをキャンセルして完了させる修正を追加した。Windowsでもセレクター方式を使用する試験を追加した。これは中断時の回収経路を対象とする修正であり、上記の性能測定データはその追加修正前のソースに対応する。

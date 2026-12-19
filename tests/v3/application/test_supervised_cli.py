@@ -370,7 +370,8 @@ def test_supervised_standalone_download(tmp_path, gallery_server):
     assert result.returncode == 0, payload
 
 
-def test_supervised_sigint_reaps_worker_and_keeps_confirmed_url(tmp_path, gallery_server):
+@pytest.mark.parametrize("force_selector", [False, True] if sys.platform == "win32" else [False])
+def test_supervised_sigint_reaps_worker_and_keeps_confirmed_url(tmp_path, gallery_server, force_selector):
     origin, _ = gallery_server
     marker = tmp_path / "active-transform"
     config = configure(tmp_path, origin, fault="transform", timeout=None, marker=marker)
@@ -394,6 +395,11 @@ def test_supervised_sigint_reaps_worker_and_keeps_confirmed_url(tmp_path, galler
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         if __name__ == '__main__':
+            if {force_selector!r}:
+                def run(coro):
+                    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+                        return runner.run(coro)
+                asyncio.run = run
             SupervisedService.workflow = workflow
             code = main(sys.argv[1:])
             assert not multiprocessing.active_children()
@@ -408,7 +414,8 @@ def test_supervised_sigint_reaps_worker_and_keeps_confirmed_url(tmp_path, galler
     assert [item["status"] for item in items] == ["success", "unprocessed", "unprocessed"]
 
 
-def test_supervised_sigint_during_close_reaps_worker(tmp_path, gallery_server):
+@pytest.mark.parametrize("force_selector", [False, True] if sys.platform == "win32" else [False])
+def test_supervised_sigint_during_close_reaps_worker(tmp_path, gallery_server, force_selector):
     origin, _ = gallery_server
     config = configure(tmp_path, origin, timeout=None)
     marker = tmp_path / "closing-worker"
@@ -437,6 +444,11 @@ def test_supervised_sigint_during_close_reaps_worker(tmp_path, gallery_server):
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
         if __name__ == '__main__':
+            if {force_selector!r}:
+                def run(coro):
+                    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+                        return runner.run(coro)
+                asyncio.run = run
             SupervisedService.close = close
             code = main(sys.argv[1:])
             assert not multiprocessing.active_children()
