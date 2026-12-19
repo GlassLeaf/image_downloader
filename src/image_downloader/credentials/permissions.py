@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from .._diagnostic import classified
+from .._termination import confirmation_input
 from ..exceptions import PermissionApprovalRequiredError
 from ..observability.diagnostic_safety import best_effort_diagnostic
 from .access import CommandAuthAccess, LoginApprovalRequest, LoginApprover, ResolvedAuthAccess, console_login_approver
@@ -69,7 +70,7 @@ async def console_permission_approver(request: PermissionApprovalRequest) -> boo
         flush=True,
     )
     try:
-        return input().strip().lower() in {"y", "yes"}
+        return confirmation_input().strip().lower() in {"y", "yes"}
     except EOFError as error:
         raise approval_required(request.permission, request.plugin_id) from error
 

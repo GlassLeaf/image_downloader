@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from .._diagnostic import current_notices, relate
+from .._termination import cli_termination_active
 from ..configuration.paths import resolve_paths
 from ..configuration.runtime_configuration import RuntimeConfiguration
 from ..credentials.access import LoginApprovalRequest, console_login_approver
@@ -110,7 +111,7 @@ class SupervisedOperations:
     async def _approve(self, generation: ExecutionGeneration, request: Any) -> None:
         # input() is deliberately owned by the CLI. The separate watchdog
         # remains active even while this thread waits for a human response.
-        main = threading.current_thread() is threading.main_thread()
+        main = threading.current_thread() is threading.main_thread() and not cli_termination_active()
         previous = signal.getsignal(signal.SIGINT) if main else None
         try:
             if main:

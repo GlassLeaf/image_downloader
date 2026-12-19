@@ -6,8 +6,10 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack
 from typing import cast
 
+from .._termination import cli_termination
 from ..bootstrap import main as main
 from .config import ConfigCommandHandler
 from .context import CommandExecutionContext, execution_context
@@ -19,7 +21,7 @@ from .inspect import InspectCommandHandler
 from .outcome import CommandOutcome, json_mode
 from .parser import _CliArgumentParser, build_parser
 from .plugin import PluginCommandHandler
-from .prepared import CommandHandler
+from .prepared import CommandHandler, DownloadArguments, WorkflowArguments
 from .state import StateCommandHandler
 from .validation import validate_arguments
 from .verify import VerifyCommandHandler
@@ -45,16 +47,26 @@ async def run(args: argparse.Namespace) -> int:
     return outcome.finish(propagate=True)
 
 
-async def _execute(args: argparse.Namespace) -> CommandOutcome:
+async def _execute(args: argparse.Namespace, *, process_signals: bool = False) -> CommandOutcome:
     context = execution_context()
     outcome = CommandOutcome(
         _operation_name((), args),
         json_output=json_mode(args),
         pretty=not bool(getattr(args, "json_output", False)),
     )
-    with context.execution_scope(), outcome.diagnostics():
+    with context.execution_scope(), outcome.diagnostics(), ExitStack() as resources:
         try:
             command = validate_arguments(args)
+            arguments = command.arguments
+            if process_signals and (
+                (isinstance(arguments, WorkflowArguments) and not arguments.dry_run)
+                or (
+                    isinstance(arguments, DownloadArguments)
+                    and not arguments.inspect_only
+                    and not arguments.refresh_update_snapshot
+                )
+            ):
+                resources.enter_context(cli_termination())
             outcome.no_shutdown()
             status = await _COMMAND_HANDLERS[command.name].handle(command, outcome)
             if outcome.execution.result is None and outcome.execution.failure is None:
@@ -91,7 +103,7 @@ def _main_in_context(argv: Sequence[str] | None = None) -> int:
         parser.structured_errors = True
         parsed = parser.parse_args(source)
         json_output = json_mode(parsed)
-        outcome = asyncio.run(_execute(parsed))
+        outcome = asyncio.run(_execute(parsed, process_signals=True))
     except KeyboardInterrupt:
         return 130
     except Exception as exc:

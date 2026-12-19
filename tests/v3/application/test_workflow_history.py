@@ -42,6 +42,17 @@ def store(tmp_path, *, days=90, size=104857600):
     return WorkflowHistoryStore(FileSystem(tmp_path.resolve()), WorkflowHistory(max_age_days=days, max_size_bytes=size))
 
 
+@pytest.mark.parametrize("code", [129, 130, 143])
+def test_history_round_trips_cancellation_exit_codes(tmp_path, code):
+    history = store(tmp_path)
+    original = record()
+    cancelled = replace(original, exit_code=code, details={**original.details, "cancelled": True})
+    history.save(cancelled)
+    assert history.visible() == [cancelled]
+    history.revise(cancelled.run_id, {**cancelled.details, "cancelled": True}, code)
+    assert history.visible()[0].exit_code == code
+
+
 def test_retention_boundary_and_read_without_rewrite(tmp_path):
     history = store(tmp_path)
     boundary = record(ended=NOW - timedelta(days=90))

@@ -276,25 +276,14 @@ async def _finalize_shutdown(
     final_result = result
     error = outcome.shutdown.failure
     if isinstance(error, (Exception, asyncio.CancelledError)) and outcome.execution.failure is None:
-        final_result = replace(
-            result,
-            stop_error=error_info_for(error) if isinstance(error, Exception) else None,
-            cancelled=isinstance(error, asyncio.CancelledError),
-        )
-        # Shield the complete correction so its cancellation cannot replace the
-        # already selected close failure or write a conflicting history status.
-        settled = await settle_operation(revise_after_close(config, final_result, outcome.exit_code, root))
-        if settled.value is not None:
-            final_result, _ = settled.value
-        settled.raise_interruption()
-        if settled.error is not None or settled.cancellation is not None:
-            from ..application.shutdown import warn_shutdown_failure
-
-            warn_shutdown_failure()
+        final_result = await _correct_shutdown(config, final_result, root, outcome, error)
     advisory = await settle_operation(check_workflow_log_retention(config, final_result))
     advisory.raise_interruption()
     if advisory.value is not None:
         final_result = advisory.value
+    if advisory.cancellation is not None and outcome.primary is None:
+        outcome.cancel_finalization(advisory.cancellation)
+        final_result = await _correct_shutdown(config, final_result, root, outcome, advisory.cancellation)
     emit_retention_warnings(final_result)
     final_payload = workflow_payload(final_result, root, log_root=log_root)
     outcome.shutdown = replace(
@@ -306,6 +295,27 @@ async def _finalize_shutdown(
         },
     )
     outcome.render_text = lambda: _print_workflow(final_result, final_payload)
+
+
+async def _correct_shutdown(
+    config: AppConfig, result: WorkflowResult, root: Path, outcome: CommandOutcome, error: BaseException
+) -> WorkflowResult:
+    final_result = replace(
+        result,
+        stop_error=error_info_for(error) if isinstance(error, Exception) else None,
+        cancelled=isinstance(error, asyncio.CancelledError),
+    )
+    # Shield the complete correction so cancellation cannot replace the already
+    # selected failure or write a conflicting history status.
+    settled = await settle_operation(revise_after_close(config, final_result, outcome.exit_code, root))
+    if settled.value is not None:
+        final_result, _ = settled.value
+    settled.raise_interruption()
+    if settled.error is not None or settled.cancellation is not None:
+        from ..application.shutdown import warn_shutdown_failure
+
+        warn_shutdown_failure()
+    return final_result
 
 
 def workflow_plan_payload(result: WorkflowPlanResult, root: Path) -> dict[str, object]:

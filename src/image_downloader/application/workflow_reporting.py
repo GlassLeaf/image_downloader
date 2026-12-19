@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from .._diagnostic import current_notices, to_wire
+from .._termination import cancellation_exit_code
 from ..diagnostic_rendering import error_payload
 from ..exceptions import AuthenticationError, ConfigurationError, ErrorInfo, PluginError, operation_cause
 from ..models import DownloadResult, WorkflowResult
@@ -21,7 +22,7 @@ from .verification_recording import verification_evidence
 def stopped_status(error: BaseException) -> int:
     error = operation_cause(error)
     if isinstance(error, asyncio.CancelledError):
-        return 130
+        return cancellation_exit_code()
     if isinstance(error, ConfigurationError):
         return 2
     if isinstance(error, AuthenticationError):

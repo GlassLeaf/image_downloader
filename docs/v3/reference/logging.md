@@ -143,7 +143,7 @@ OS I/O停止によって記録処理も無期限に待つ可能性があり、�
 ```
 
 任意の例外メッセージは専用ログに保存せず、`stop_error`はコード・固定の理由・例外クラス・HTTP statusに限定する。
-追加周回の期限到達は`outcome: "timed_out"`、`timed_out: true`で、ユーザーキャンセルと区別する。
+SIGTERM・SIGHUPによる通常workflowのキャンセルも同じ形式で記録し、`exit_code`はそれぞれ143・129とする。新しい終了コードを含む履歴は対応前のバージョンでは読み取れない場合がある。追加周回の期限到達は`outcome: "timed_out"`、`timed_out: true`で、ユーザーキャンセルと区別する。
 終了処理中のキャンセルやCLIのservice closeで結果が変わった場合は`run_corrected`を追記する。
 実行履歴も保存を試みるが、専用ログとは独立しており、履歴保存失敗は警告と`history_saved`で確認する。
 

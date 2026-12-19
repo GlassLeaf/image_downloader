@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from .._diagnostic import classified
+from .._termination import CANCELLED_EXIT_CODES
 from ..configuration.models import WorkflowHistory as HistoryPolicy
 from ..exceptions import UpdateStateError
 from ..immutable import thaw_json
@@ -87,7 +88,7 @@ def _record(value: Any) -> WorkflowRunRecord:
         raise classified(ValueError("invalid feed key"), "state_404544115c3c", phase="state_read")
     if not isinstance(value["source_url"], str) or not value["source_url"]:
         raise classified(ValueError("invalid source URL"), "state_f94adec9f223", phase="state_read")
-    if type(value["exit_code"]) is not int or value["exit_code"] not in {0, 1, 2, 3, 4, 5, 130}:
+    if type(value["exit_code"]) is not int or value["exit_code"] not in {0, 1, 2, 3, 4, 5, *CANCELLED_EXIT_CODES}:
         raise classified(ValueError("invalid exit code"), "state_abd1f28367d5", phase="state_read")
     details = _details(value["details"])
     if parse_time(value["ended_at"]) < parse_time(value["started_at"]):

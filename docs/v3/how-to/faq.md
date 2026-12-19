@@ -31,7 +31,7 @@ workflow専用の画像ディレクトリは作らない。専用記録は`<prof
 
 有効で書込み可能な逐次ログには、処理中URLの`url_interrupted`と実行全体の`run_finished`を残す。
 終了記録の`cancelled`、`timed_out`、`stop_error`と、URL別状態・試行回数で原因と着手状況を確認する。
-キャンセルの終了コードは130。`--json`でも途中までの結果と中断情報を返す。
+キャンセルの終了コードはCtrl+Cで130、Linux・macOSの通常workflow/downloadに届いたSIGTERMで143、SIGHUPで129。`--json`でも途中までの結果と中断情報を返す。
 開始前の失敗・ログ無効化・書込み失敗・強制終了では記録がない場合がある。
 具体的な項目とJSON例は[中断時の記録](../reference/logging.md#workflow-interruption-records)を参照する。
 

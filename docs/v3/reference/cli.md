@@ -171,7 +171,7 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 
 これは取得対象0件で正常終了したワークフロー実行であり、履歴記録が成功すれば実行履歴を一つ保存します。URL集計は対象の結果数であり、ワークフローの実行回数ではありません。空のスナップショットなら`plugin returned no candidates`、選択前の停止なら選択未確定を表示します。周回0の情報がなければ、選択詳細が記録されていないことを示します。初回実行かどうかは記録せず、追加候補から推測もしません。「変更なし」はプラグインのスナップショット比較を指し、画像のバイト列の検証ではありません。
 
-周回別の結果は、スナップショット・差分・選択URL・削除URL・停止情報を公開します。最上位のスナップショットと差分は、準備が成功した最新周回のものです。試行結果は、統合したダウンロード結果、画像位置、安全なlocator・パス、状態、`attempted`、`retained`を持ち、周回0が初回です。途中の失敗はログ・イベント・JSONへ残し、ダウンロード通知は最終結果だけを含めます。停止時も完了済み結果と未処理対象を保持し、JSONモードの診断は標準エラー出力へ送ります。成功・選択対象なしは0、保存・skipを伴う画像・URL失敗は5、保存・skipのない失敗は1です。重大な停止は既存の例外別コード、キャンセルは130です。
+周回別の結果は、スナップショット・差分・選択URL・削除URL・停止情報を公開します。最上位のスナップショットと差分は、準備が成功した最新周回のものです。試行結果は、統合したダウンロード結果、画像位置、安全なlocator・パス、状態、`attempted`、`retained`を持ち、周回0が初回です。途中の失敗はログ・イベント・JSONへ残し、ダウンロード通知は最終結果だけを含めます。停止時も完了済み結果と未処理対象を保持し、JSONモードの診断は標準エラー出力へ送ります。成功・選択対象なしは0、保存・skipを伴う画像・URL失敗は5、保存・skipのない失敗は1です。重大な停止は既存の例外別コード、キャンセルはSIGINT等で130、SIGTERMで143、SIGHUPで129です。
 
 更新一覧取得中の`PluginError`は全体停止（通常4）だが、個別URLの`PluginError`は失敗として記録し、
 次のURLへ進む。通常の`plugin_error`は追加周回の対象となる。発生箇所ごとの規則は
@@ -259,7 +259,12 @@ download・inspect・workflowとstateの問い合わせ操作で`--plugin ID`を
 | 3 | 認証・秘密情報の取得失敗 |
 | 4 | プラグインの発見・検証・実行の失敗 |
 | 5 | 画像の部分成功、またはinspectでの一部画像要求の解決失敗 |
-| 130 | `KeyboardInterrupt`。JSONは出力しない |
+| 129 | Linux・macOSで通常workflow/downloadに届いたSIGHUPによる中断 |
+| 130 | SIGINT（Ctrl+C）、通常のキャンセル、または`KeyboardInterrupt` |
+| 143 | Linux・macOSで通常workflow/downloadに届いたSIGTERMによる中断 |
+
+通常workflow/downloadの協調的な中断では、開始済みの終了処理を待ってJSONと履歴に終了コードを反映します。
+CLI起動前・強制終了・未捕捉の`KeyboardInterrupt`などではJSONの出力を保証できません。
 
 <a id="cli-io"></a>
 
@@ -402,9 +407,9 @@ download と workflow の download 結果に `additional_files` を追加する�
 }
 ```
 
-`execution.result`は下表のコマンド別データ、`execution.error`は本処理の例外です。workflowの部分結果と例外は両方保持します。結果を返した部分失敗では`result`を保持し、例外がなければ`error=null`です。`execution.status`は終了コード0なら`success`、通常の非0（部分失敗5を含む）なら`failed`、キャンセルなら`cancelled`です。
+`execution.result`は下表のコマンド別データ、`execution.error`は本処理の例外です。workflowの部分結果と例外は両方保持します。結果を返した部分失敗では`result`を保持し、例外がなければ`error=null`です。`execution.status`は終了コード0なら`success`、通常の非0（部分失敗5を含む）なら`failed`、キャンセル（129・130・143）なら`cancelled`です。
 
-`shutdown.status`は`success`・`failed`・`cancelled`・`interrupted`・`not_required`・`not_started`です。`not_required`は終了対象なし、`not_started`は初期化失敗などでCLI所有リソースの終了処理に未到達、`interrupted`は本処理の主原因がある場合の二次的な重大例外を表します。この3値では終了側の`exit_code=null`です。キャンセルは開始済み処理を回収した後に130で表し、キャンセル・重大例外の本文はJSON化しません。構築途中の巻き戻しは初期化を含む本処理の責務です。
+`shutdown.status`は`success`・`failed`・`cancelled`・`interrupted`・`not_required`・`not_started`です。`not_required`は終了対象なし、`not_started`は初期化失敗などでCLI所有リソースの終了処理に未到達、`interrupted`は本処理の主原因がある場合の二次的な重大例外を表します。この3値では終了側の`exit_code=null`です。キャンセルは開始済み処理の回収後に130（SIGTERMは143、SIGHUPは129）で表し、キャンセル・重大例外の本文はJSON化しません。構築途中の巻き戻しは初期化を含む本処理の責務です。
 
 本処理が成功しても終了処理が失敗すれば、全体の`exit_code`は終了失敗に対応します。本処理で送出された例外・キャンセルがある場合はそちらを優先し、終了側も別途記録します。終了失敗と終了待機中のキャンセルでは終了失敗が優先です。主原因が`KeyboardInterrupt`／`SystemExit`ならJSONを出力せず、既存の中断・終了動作を維持します。logger終了の通常例外は安全なwarningとnoticeに留め、終了失敗には数えません。
 

@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._termination import cancellation_exit_code
 from ..configuration.models import AppConfig
 from ..exceptions import WorkflowCancelledError, WorkflowExecutionError
 from ..models import WorkflowResult
@@ -70,11 +71,12 @@ class WorkflowFinalizer:
         if cancellation is not None:
             failure = cancellation
             result = replace(result, cancelled=True, stop_error=None)
+            status = cancellation_exit_code()
             try:
-                result = await revise_result(runtime.config, result, 130, runtime.outputs.root)
+                result = await revise_result(runtime.config, result, status, runtime.outputs.root)
             except asyncio.CancelledError as exc:
                 result = exc.result if isinstance(exc, WorkflowCancelledError) else result
-            await _settle(partial(execution.log.finish, result, 130, workflow_outcome(result), correction=True))
+            await _settle(partial(execution.log.finish, result, status, workflow_outcome(result), correction=True))
         result = replace(result, workflow_log=execution.log.result)
         if check_retention:
             try:
@@ -83,7 +85,10 @@ class WorkflowFinalizer:
                 if failure is None:
                     failure = exc
                     result, _ = await revise_after_close(
-                        runtime.config, replace(result, cancelled=True, stop_error=None), 130, runtime.outputs.root
+                        runtime.config,
+                        replace(result, cancelled=True, stop_error=None),
+                        cancellation_exit_code(),
+                        runtime.outputs.root,
                     )
             emit_retention_warnings(result)
         if failure is not None:
@@ -103,13 +108,13 @@ async def revise_after_close(
     except asyncio.CancelledError as exc:
         result, status = (
             (exc.result if isinstance(exc, WorkflowCancelledError) else replace(result, cancelled=True)),
-            130,
+            cancellation_exit_code(),
         )
     writer = WorkflowLogWriter.resume(result)
     if writer is not None:
         cancellation = await _settle(partial(writer.finish, result, status, workflow_outcome(result), correction=True))
         if cancellation is not None:
-            result, status = replace(result, cancelled=True, stop_error=None), 130
+            result, status = replace(result, cancelled=True, stop_error=None), cancellation_exit_code()
             try:
                 result = await revise_result(config, result, status, root)
             except asyncio.CancelledError as exc:

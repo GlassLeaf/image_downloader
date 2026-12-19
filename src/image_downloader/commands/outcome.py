@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from .._diagnostic import DiagnosticSnapshot, NoticeCollector, current_notices, relate, supplementary
+from .._termination import CANCELLED_EXIT_CODES, cancellation_exit_code
 from ..application.shutdown import warn_shutdown_failure
 from ..bootstrap import output_failure
 from ..exceptions import error_info_for
@@ -31,7 +32,7 @@ class PhaseResult:
 
 
 def failure_status(error: BaseException) -> int:
-    return 130 if isinstance(error, asyncio.CancelledError) else _exit_status(error)
+    return cancellation_exit_code() if isinstance(error, asyncio.CancelledError) else _exit_status(error)
 
 
 def json_mode(args: argparse.Namespace) -> bool:
@@ -87,7 +88,7 @@ class CommandOutcome:
             self.execution,
             result=dict(payload),
             exit_code=status,
-            status="cancelled" if status == 130 else "success" if status == 0 else "failed",
+            status="cancelled" if status in CANCELLED_EXIT_CODES else "success" if status == 0 else "failed",
         )
         self.render_text = text
         return status
@@ -118,6 +119,11 @@ class CommandOutcome:
         if self.execution.failure is not None:
             relate(self.execution.failure, error, "cleanup")
             warn_shutdown_failure()
+
+    def cancel_finalization(self, error: asyncio.CancelledError) -> None:
+        """Record interruption after resources close, retaining any primary failure."""
+        if self.primary is None:
+            self._closed(error, handled=True)
 
     @asynccontextmanager
     async def closing(

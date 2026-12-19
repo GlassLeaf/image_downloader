@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .._diagnostic import has_notice, notice
+from .._termination import cancellation_exit_code
 from ..configuration.models import AppConfig
 from ..configuration.paths import resolve_paths
 from ..exceptions import WorkflowCancelledError
@@ -113,7 +114,7 @@ async def record_result(
             def finalize_cancel() -> None:
                 nonlocal warning
                 warning = _history_advisory(
-                    config, store.revise(record.run_id, history_details(result, output_root), 130)
+                    config, store.revise(record.run_id, history_details(result, output_root), cancellation_exit_code())
                 )
 
             try:
@@ -165,7 +166,9 @@ async def revise_result(config: AppConfig, result: WorkflowResult, exit_code: in
 
             def finalize_cancel() -> None:
                 nonlocal warning
-                warning = _history_advisory(config, store.revise(run_id, history_details(result, output_root), 130))
+                warning = _history_advisory(
+                    config, store.revise(run_id, history_details(result, output_root), cancellation_exit_code())
+                )
 
             try:
                 await _settle(finalize_cancel)

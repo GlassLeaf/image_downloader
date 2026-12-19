@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from .._diagnostic import classified
+from .._termination import confirmation_input
 from ..configuration.auth_origins import AuthOriginError, OriginMatcher, expand_auth_origins
 from ..configuration.endpoint_origins import OriginPattern
 from ..configuration.host_groups import EMPTY_HOST_GROUPS, HostGroupError
@@ -130,7 +131,7 @@ async def console_login_approver(request: LoginApprovalRequest) -> bool:
     )
     try:
         print(prompt, end="", file=sys.stderr, flush=True)
-        return input().strip().lower() in {"y", "yes"}
+        return confirmation_input().strip().lower() in {"y", "yes"}
     except EOFError:
         return False
 

@@ -83,6 +83,8 @@ CASES = {
     "large_payload": ((3500, 3500), "PNG", 2, ("a",), False, 0, "download", "ORIGINAL", 2),
 }
 VARIANTS = ["baseline", "direct", "supervised", "timed"]
+BASELINE_VARIANTS = {"baseline", "baseline_supervised"}
+SUPERVISED_VARIANTS = {"supervised", "timed", "baseline_supervised"}
 
 
 def trial(config, src, origin, case, variant, trial_name, root):
@@ -164,7 +166,7 @@ def trial(config, src, origin, case, variant, trial_name, root):
     hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in files]
     debug = (profile / "logs/debug.log").read_text(encoding="utf-8")
     workers = debug.count("event=plugin_worker_started")
-    assert workers == (1 if variant in {"supervised", "timed"} else 0), (trial_name, workers)
+    assert workers == (1 if variant in SUPERVISED_VARIANTS else 0), (trial_name, workers)
     from datetime import datetime
 
     durations = []
@@ -202,7 +204,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=10)
     parser.add_argument("--cases", nargs="+", choices=tuple(CASES), default=list(CASES))
-    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=VARIANTS)
+    parser.add_argument("--variants", nargs="+", choices=[*VARIANTS, "baseline_supervised"], default=VARIANTS)
     args = parser.parse_args()
     if "baseline" not in args.variants or len(set(args.variants)) != len(args.variants):
         parser.error("variants must be unique and include baseline")
@@ -262,7 +264,7 @@ def main():
                 for variant in args.variants:
                     trial(
                         config,
-                        args.baseline if variant == "baseline" else ROOT / "src",
+                        args.baseline if variant in BASELINE_VARIANTS else ROOT / "src",
                         origin,
                         case,
                         variant,
@@ -276,7 +278,7 @@ def main():
                     for variant in variants:
                         batch[variant] = trial(
                             config,
-                            args.baseline if variant == "baseline" else ROOT / "src",
+                            args.baseline if variant in BASELINE_VARIANTS else ROOT / "src",
                             origin,
                             case,
                             variant,
