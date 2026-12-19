@@ -78,10 +78,10 @@ class DownloadService:
             self.logger,
             dependencies.credentials,
             login_approver,
+            runtime_configuration=dependencies.runtime_configuration,
+            auth_sessions=dependencies.auth_sessions,
         )
         self._downloads = DownloadExecutor(config, registry, dependencies, self._operations)
-        self._operations.runtime_configuration = dependencies.runtime_configuration
-        self._operations.auth_sessions = dependencies.auth_sessions
         self._inspection = InspectionExecutor(config, self.cookie_store, self.gateway, self._operations)
         self._updates = UpdateExecutor(self.state, self.events, self.logger, self._operations)
         workflow_runtime = WorkflowRuntime(

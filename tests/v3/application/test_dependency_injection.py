@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,9 +10,12 @@ from support.vault import MemoryKeys
 
 import image_downloader.application.composer as composer_module
 from image_downloader.config import AppConfig, resolve_paths
+from image_downloader.configuration.runtime_loading import load_runtime_configuration
 from image_downloader.credentials.keyring import MasterKeyStore
+from image_downloader.credentials.vault import CredentialVault
 from image_downloader.exceptions import ConfigurationError
 from image_downloader.runtime import DownloadService, RuntimeComposer, _RuntimeDependencies
+from image_downloader.storage.auth_sessions import AuthSessionStore
 
 
 def _composer(tmp_path: Path) -> RuntimeComposer:
@@ -82,6 +86,30 @@ def test_download_service_uses_injected_dependencies_without_constructing_defaul
     assert service.gateway is dependencies.gateway
     assert service.image_processor is dependencies.image_processor
     assert service.output_locks is dependencies.output_locks
+
+
+@pytest.mark.parametrize("mismatch", ["configuration", "sessions", "profile", "root", "credentials"])
+def test_download_service_rejects_incomplete_or_mismatched_auth_dependencies(tmp_path, mismatch):
+    composer = _composer(tmp_path)
+    config = composer.config
+    runtime = replace(load_runtime_configuration(None, source="defaults"), config=config)
+    credentials = CredentialVault.from_config(config).profile("default")
+    sessions = AuthSessionStore(credentials)
+    if mismatch == "configuration":
+        runtime = None
+    elif mismatch == "sessions":
+        sessions = None
+    elif mismatch == "profile":
+        sessions = AuthSessionStore(credentials.vault.profile("other"))
+    elif mismatch == "root":
+        sessions = AuthSessionStore(CredentialVault(tmp_path / "other").profile("default"))
+    else:
+        credentials = credentials.vault.profile("other")
+    dependencies = replace(
+        _dependencies(), credentials=credentials, runtime_configuration=runtime, auth_sessions=sessions
+    )
+    with pytest.raises(ConfigurationError, match="authentication"):
+        DownloadService(config, MagicMock(), dependencies)
 
 
 def test_runtime_composer_builds_all_default_dependencies(tmp_path: Path) -> None:

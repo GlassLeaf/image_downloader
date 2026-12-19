@@ -12,12 +12,13 @@ from pydantic import ValidationError
 from .._diagnostic import classified, relate
 from ..configuration.auth_origins import OriginMatcher
 from ..configuration.models import AppConfig, PluginConnections, PluginDownloadPolicy
+from ..configuration.paths import resolve_paths
 from ..configuration.runtime_configuration import RuntimeBinding, RuntimeConfiguration
 from ..credentials.access import CommandAuthAccess, LoginApprover, ResolvedAuthAccess
 from ..credentials.permissions import BindingConsent, CommandPermissions
 from ..credentials.plugin_secrets import RuntimeSecrets
 from ..credentials.profile_store import ProfileCredentialStore
-from ..diagnostics import validation_diagnostic
+from ..diagnostics import configuration_error, validation_diagnostic
 from ..exceptions import (
     ConfigurationError,
 )
@@ -136,7 +137,36 @@ class SiteOperationFactory:
         logger: DownloadLogger,
         credentials: ProfileCredentialStore,
         login_approver: LoginApprover | None = None,
+        *,
+        runtime_configuration: RuntimeConfiguration | None,
+        auth_sessions: AuthSessionStore | None,
     ):
+        if (runtime_configuration is None) != (auth_sessions is None):
+            raise configuration_error(
+                "runtime configuration and authentication session store must be supplied together",
+                "configuration_value",
+                field="authentication",
+            )
+        if runtime_configuration is not None and auth_sessions is not None:
+            profile = config.profile.default
+            root = resolve_paths(config)["profile"].parent.parent
+            if (
+                runtime_configuration.selected_profile != profile
+                or runtime_configuration.config.profile.default != profile
+                or credentials.profile != profile
+                or auth_sessions.store.profile != profile
+                or credentials.vault.filesystem.root != root
+                or auth_sessions.store.vault.filesystem.root != root
+                or (
+                    runtime_configuration.config is not config
+                    and resolve_paths(runtime_configuration.config)["profile"].parent.parent != root
+                )
+            ):
+                raise configuration_error(
+                    "authentication dependencies must use the configured profile and data root",
+                    "configuration_value",
+                    field="authentication",
+                )
         self.config = config
         self.registry = registry
         self.gateway = gateway
@@ -148,8 +178,8 @@ class SiteOperationFactory:
             "preview_permissions", default=None
         )
         self._anonymous: dict[tuple[object, ...], RequestGateway] = {}
-        self.runtime_configuration: RuntimeConfiguration | None = None
-        self.auth_sessions: AuthSessionStore | None = None
+        self.runtime_configuration = runtime_configuration
+        self.auth_sessions = auth_sessions
         self._runtime_bindings: dict[tuple[object, ...], RuntimeBinding] = {}
         self._scoped: dict[str, tuple[RequestGateway, CookieSnapshot, RuntimeBinding]] = {}
         self._restored_sessions: dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]] = {}

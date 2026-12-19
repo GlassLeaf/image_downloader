@@ -57,7 +57,9 @@ def test_operation_uses_final_config_and_replaces_author_origin_arrays(tmp_path)
             ),
         )
         credentials = CredentialVault(tmp_path / "data", keys=FixedKeys()).profile("default")
-        factory = SiteOperationFactory(config, runtime, gateway, None, credentials)
+        factory = SiteOperationFactory(
+            config, runtime, gateway, None, credentials, runtime_configuration=None, auth_sessions=None
+        )
         overrides = {"com.example.gallery": {"hosts": ["cli.test"]}}
         try:
             runtime.doctor_validate(overrides)
