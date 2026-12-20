@@ -509,6 +509,7 @@ class Storage(StrictModel):
     """The user-controlled, absolute parent directory for profile data."""
 
     data_root: StrictStr | None = None
+    auth_session_save_timing: Literal["on_exit", "operation_boundary"] = "on_exit"
 
     @field_validator("data_root")
     @classmethod

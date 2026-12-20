@@ -31,6 +31,7 @@ def test_archive_accepts_current_modules_and_rejects_obsolete_roots(source_archi
     [
         "_cli_help.py",
         "_termination.py",
+        "application/session_persistence.py",
         "commands/help.py",
         "commands/help_catalog.py",
         "commands/option_help.py",

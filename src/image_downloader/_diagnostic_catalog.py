@@ -1624,6 +1624,9 @@ DEFINITIONS: dict[str, tuple[str, tuple[tuple[str, str], ...], str | None]] = {
     "notice_configuration_persistence": ("initial user configuration could not be saved", (), None),
     "notice_construction": ("resource rollback failed during initialization", (), None),
     "notice_diagnostics": ("diagnostic logging failed; saved files are unchanged", (), None),
+    "notice_auth_session_checkpoint": (
+        "authentication session checkpoint failed; pending changes will be retried", (), None
+    ),
     "notice_events": ("event observer failed; execution result is unchanged", (), None),
     "notice_logging": ("diagnostic logging failed; saved files are unchanged", (), None),
     "notice_notifications": ("notification delivery failed; execution result is unchanged", (), None),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
@@ -33,6 +33,7 @@ from ..storage.state import UpdateState
 from ..storage.transactions import capture_result, finish_task, finish_transaction, settle_operation
 from .construction import _ConstructionGuard
 from .requests import DownloadRequest, UpdateCheckRequest, WorkflowRequest, resolve_image_output
+from .session_persistence import SessionCheckpoint, SessionPersistence, SessionToSave, persist_checkpoint
 from .shutdown import _close_logger
 from .supervised_process import GRACE_SECONDS, STARTUP_SECONDS, ExecutionGeneration
 from .supervised_wire import decode_error, encode_error
@@ -52,6 +53,7 @@ class SupervisedOperations:
         events: EventBus,
         sinks: dict[str, LogSink],
         logger: DownloadLogger,
+        session_store: AuthSessionStore,
     ) -> None:
         self.options = {
             "configuration": configuration,
@@ -66,7 +68,13 @@ class SupervisedOperations:
         self.config = configuration.config
         self.events, self.sinks, self.logger = events, sinks, logger
         self.generation: ExecutionGeneration | None = None
-        self.sessions: dict[str, Any] = {}
+        self.sessions: SessionCheckpoint = {}
+        self.session_store = session_store
+        self._session_persistence = (
+            SessionPersistence(session_store)
+            if self.config.storage.auth_session_save_timing == "operation_boundary"
+            else None
+        )
         self.decisions: dict[tuple[object, ...], bool] = {}
         self.manifests: dict[str, str] | None = None
         self.approvals: dict[str, object] = {}
@@ -233,11 +241,29 @@ class SupervisedOperations:
         kind, payload, checkpoint = message
         if checkpoint is not None:
             self.sessions = checkpoint
+            if (
+                command in {"check", "download"}
+                and self._session_persistence is not None
+                and any(mode == "standard" for _, _, mode, _ in self.sessions.values())
+            ):
+                await persist_checkpoint(self.persist_sessions)
         if kind == "error":
             if checkpoint is None:
                 await self._retire(generation, graceful=True)
             raise decode_error(payload)
         return payload
+
+    def _persistent_jars(self) -> Iterator[SessionToSave]:
+        for key, (baseline, payload, mode, _) in self.sessions.items():
+            if mode == "standard":
+                yield key, baseline, _deserialize(payload)
+
+    def persist_sessions(self) -> None:
+        if self._session_persistence is not None:
+            self._session_persistence.persist(self._persistent_jars())
+        else:
+            for key, baseline, jar in self._persistent_jars():
+                self.session_store.persist_delta(key, baseline, jar)
 
     async def _report_failure(self, command: str, arguments: tuple[Any, ...], failure: Exception) -> None:
         from ..exceptions import error_info_for
@@ -363,6 +389,7 @@ class SupervisedService:
                 self.events,
                 self.sinks,
                 self.logger,
+                AuthSessionStore(self.credentials),
             )
             self.workflows = WorkflowExecutor(
                 WorkflowExecutionRuntime(
@@ -396,10 +423,7 @@ class SupervisedService:
                 await self.events.emit(EventName.AFTER_DOWNLOAD, EventPayload(url=request.url))
 
     def _persist_sessions(self) -> None:
-        store = AuthSessionStore(self.credentials)
-        for key, (baseline, payload, mode, _) in self.operations.sessions.items():
-            if mode == "standard":
-                store.persist_delta(key, baseline, _deserialize(payload))
+        self.operations.persist_sessions()
 
     async def close(self) -> None:
         if self._closed:

@@ -125,9 +125,13 @@ class DownloadService:
             ) as diagnostics:
                 await self.events.emit(EventName.BEFORE_DOWNLOAD, EventPayload(url=request.url))
                 try:
-                    return await self._downloads.execute(request, diagnostics)
+                    async with self._operations.session_boundary():
+                        return await self._downloads.execute(request, diagnostics)
                 finally:
                     await self.events.emit(EventName.AFTER_DOWNLOAD, EventPayload(url=request.url))
+
+    def _enable_session_checkpoints(self) -> None:
+        self._operations.enable_session_checkpoints()
 
     async def inspect(self, request: InspectRequest) -> ManifestInspectionResult:
         if not isinstance(request, InspectRequest):

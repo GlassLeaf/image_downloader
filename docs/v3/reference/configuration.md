@@ -119,6 +119,7 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 | --- | --- |
 | `profile.default` | `[A-Za-z0-9_-]+` 文字列。 `default` |
 | `storage.data_root`, `plugins.root` | `null` または 絶対パス文字列; `null` は OS標準のルート |
+| `storage.auth_session_save_timing` | `on_exit`, `operation_boundary`; `on_exit` |
 | `plugins.execution_mode` | `in_process`, `supervised`; `in_process` |
 | `plugins.hook_timeout_seconds` | `null`（無期限）または有限の数値 `>0`; `null` |
 | `plugins.transform_timeout_seconds` | `null`（無期限）または有限の数値 `>0`; `null` |
@@ -203,6 +204,8 @@ download、update listing、Cookie操作、plugin mutationの初回作成も、`
 ## 入力・保存先の構成・出力名
 
 設定ファイル自体は入力であり、保存ルートではありません。`storage.data_root`と`plugins.root`は絶対パスまたは`null`だけを受理し、`null`ならOS標準の場所を使います。相対パス、既存の構成要素にシンボリックリンク・再解析ポイントを含むパス、安全に解決できないルートは拒否します。`resolve_paths(config)`は選択したプロファイルから、次のパスを導出します。
+
+`storage.auth_session_save_timing`はメインの`app.yaml`に設定する。既定の`on_exit`はCLI終了時に永続認証セッションを保存する。`operation_boundary`は通常の`workflow`・`download` CLIで、更新確認と対象URLの確定時にも変更差分を暗号化保存する。プロセス内・監視付きの両実行方式に対応する。単独の更新確認、inspect、dry-run、管理コマンドおよびPython APIでは従来の保存タイミングを適用する。詳細は[実行時動作](runtime-behavior.md#auth-session-checkpoints)を参照する。
 
 | 用途 | 保存先 | 読み書きを行う処理 |
 | --- | --- | --- |

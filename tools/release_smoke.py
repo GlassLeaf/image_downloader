@@ -76,6 +76,7 @@ def _check_archive_names(names: list[str], *, source_archive: bool) -> None:
         "application/service.py",
         "application/requests.py",
         "application/site_operation.py",
+        "application/session_persistence.py",
         "application/download_executor.py",
         "application/chapter_executor.py",
         "application/image_executor.py",

@@ -85,5 +85,8 @@ def write_private(filesystem: FileSystem, relative: Path, data: bytes, limit: in
     if len(data) > limit:
         raise VaultError("size")
     private_directory(filesystem, relative.parent)
-    filesystem.write_bytes_atomic(relative, data)
-    restrict(filesystem.path(relative), directory=False)
+    # Complete the security descriptor before publishing, so a failure to set
+    # it cannot be mistaken for an uncommitted write after replacement.
+    filesystem.write_bytes_atomic(
+        relative, data, prepare_temporary=lambda path: restrict(path, directory=False)
+    )

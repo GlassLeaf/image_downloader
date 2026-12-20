@@ -5,6 +5,7 @@ profile:
   default: default
 storage:
   data_root: null
+  auth_session_save_timing: on_exit
 plugins:
   root: null
   execution_mode: in_process

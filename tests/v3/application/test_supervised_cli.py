@@ -32,6 +32,8 @@ def gallery_server():
                 self.send_header("Set-Cookie", "session=first; Path=/")
             elif self.path == "/b/session":
                 self.send_header("Set-Cookie", "session=unconfirmed; Path=/")
+            elif self.path == "/feed/session":
+                self.send_header("Set-Cookie", "session=feed; Path=/")
             self.send_header("Content-Length", str(len(buffer.getvalue())))
             self.end_headers()
             self.wfile.write(buffer.getvalue())
@@ -64,6 +66,8 @@ def configure(
     persistence="ephemeral",
     auth_use="allow",
     additional=False,
+    feed_session=False,
+    login_once=False,
 ):
     root = tmp_path / "plugins"
     marker = marker or tmp_path / "hang-once"
@@ -83,9 +87,14 @@ def configure(
         IMAGES = {images!r}
         TRANSFORM = {transform!r}
         ADDITIONAL = {additional!r}
+        FEED_SESSION = {feed_session!r}
+        LOGIN_ONCE = {login_once!r}
 
         class Flow(BaseAuthFlow):
             async def initialize(self, context): return AuthLease()
+            async def login(self, context):
+                await context.requests.execute(RequestSpec(ORIGIN + '/login', method='GET'))
+                return AuthLease()
 
         def stall():
             if MARKER.exists(): return
@@ -103,11 +112,15 @@ def configure(
                 return True
             def auth_flow(self, context): return Flow() if SESSIONS else None
             async def check_updates(self, url, context):
+                if LOGIN_ONCE and not context.get_cookies(): await context.auth.request_login('fixture login')
+                if FEED_SESSION: await context.requests.execute(RequestSpec(url + '/session'))
                 candidates = tuple(UpdateCandidate(ORIGIN + '/' + n, n, '1') for n in TARGETS)
                 return UpdateSnapshot(url, candidates, datetime.now(UTC))
             async def inspect(self, url, context):
                 self.url = url
+                if LOGIN_ONCE and not context.get_cookies(): await context.auth.request_login('fixture login')
                 if SESSIONS: await context.requests.execute(RequestSpec(url + '/session'))
+                if FAULT == 'error' and url.endswith('/b'): raise RuntimeError('fixture operation failed')
                 if FAULT == 'async' and url.endswith('/b') and not MARKER.exists():
                     MARKER.touch()
                     await asyncio.sleep(60)
@@ -239,7 +252,8 @@ def test_supervised_workflow_recovers_and_preserves_cookie_checkpoint(tmp_path, 
     assert ("/c/session", "session=first") in seen
 
 
-def test_supervised_persists_only_settled_binding(tmp_path, gallery_server, monkeypatch):
+@pytest.mark.parametrize("timing", ["on_exit", "operation_boundary"])
+def test_supervised_persists_only_settled_binding(tmp_path, gallery_server, monkeypatch, timing):
     from image_downloader.configuration.runtime_loading import load_runtime_configuration
     from image_downloader.credentials.keyring import MasterKeyStore
     from image_downloader.credentials.vault import CredentialVault
@@ -247,6 +261,9 @@ def test_supervised_persists_only_settled_binding(tmp_path, gallery_server, monk
 
     origin, seen = gallery_server
     config = configure(tmp_path, origin, fault="crash", sessions=True, persistence="persistent")
+    settings = json.loads(config.read_text())
+    settings["storage"]["auth_session_save_timing"] = timing
+    config.write_text(json.dumps(settings), encoding="utf-8")
     keys = tmp_path / "test-keys"
     keys.mkdir()
     script = tmp_path / "cli.py"

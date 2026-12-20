@@ -7,6 +7,7 @@ import stat
 import sys
 import tempfile
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path, PurePath
 from typing import TextIO
 
@@ -148,14 +149,29 @@ class FileSystem:
         path = self._prepare_file(relative, create_parent=False)
         before = self._require_regular_file(path)
         with path.open("rb") as stream:
-            if not self._same_state(os.fstat(stream.fileno()), before):
+            opened = os.fstat(stream.fileno())
+            if not self._same_state(opened, before):
                 raise classified(
                     StorageSafetyError("storage file changed before read"),
                     "core_storage_file_changed_before_read_eb368fa1",
                     {},
                     phase="storage",
                 )
-            value = stream.read(limit + 1)
+            # Reading limit + 1 directly reserves that much memory even when
+            # a regular file is tiny. Use the opened size as a hint, then keep
+            # reading in bounded chunks if the file grew past the hint.
+            initial_size = min(limit + 1, opened.st_size + 1)
+            value = stream.read(initial_size)
+            if len(value) == initial_size and len(value) <= limit:
+                chunks = [value]
+                remaining = limit + 1 - len(value)
+                while remaining:
+                    chunk = stream.read(min(remaining, 64 * 1024))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    remaining -= len(chunk)
+                value = b"".join(chunks)
         self._assert_safe_ancestors(path.parent)
         self._assert_same(path, before)
         if len(value) > limit:
@@ -167,14 +183,21 @@ class FileSystem:
             )
         return value
 
-    def write_bytes_atomic(self, relative: str | Path, data: bytes) -> Path:
-        return self._write_bytes_atomic(relative, data, overwrite=True)
+    def write_bytes_atomic(
+        self, relative: str | Path, data: bytes, *,
+        prepare_temporary: Callable[[Path], None] | None = None,
+    ) -> Path:
+        """Write and flush a temporary file, optionally prepare it, then replace atomically."""
+        return self._write_bytes_atomic(relative, data, overwrite=True, prepare_temporary=prepare_temporary)
 
     def write_bytes_atomic_new(self, relative: str | Path, data: bytes) -> Path:
         """Publish a fully flushed file atomically, refusing an existing name."""
         return self._write_bytes_atomic(relative, data, overwrite=False)
 
-    def _write_bytes_atomic(self, relative: str | Path, data: bytes, *, overwrite: bool) -> Path:
+    def _write_bytes_atomic(
+        self, relative: str | Path, data: bytes, *, overwrite: bool,
+        prepare_temporary: Callable[[Path], None] | None = None,
+    ) -> Path:
         path = self._prepare_file(relative, create_parent=True)
         existing = self._lstat(path)
         if existing is not None:
@@ -195,6 +218,8 @@ class FileSystem:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
+            if prepare_temporary is not None:
+                prepare_temporary(Path(temporary))
             self._assert_same(path.parent, parent_state)
             self._assert_safe_ancestors(path.parent)
             current = self._lstat(path)

@@ -406,6 +406,7 @@ _TEXT_ENUMS = {
         "image",
     },
     "resource": {
+        "auth_session_checkpoint",
         "configuration_persistence",
         "construction",
         "cookies",

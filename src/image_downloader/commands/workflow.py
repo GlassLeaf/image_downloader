@@ -232,6 +232,8 @@ class WorkflowCommandHandler:
                 service = compose_cli_service(composer, json_output=outcome.json_output)
             else:
                 service = composer.compose()
+                if config.storage.auth_session_save_timing == "operation_boundary":
+                    service._enable_session_checkpoints()
             result: WorkflowResult | None = None
             async with outcome.closing(service.close, handled=True, interruptible_close=supervised):
                 try:

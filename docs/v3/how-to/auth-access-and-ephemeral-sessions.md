@@ -130,6 +130,8 @@ config explainとdoctorでは原文のorigins、展開済みのresolved_origins�
 
 同じコマンドの同じプラグイン・サイト・参照設定でCookieを共有し、operationやworkflowの試行ごとに空へ戻しません。通常セッションとは分離し、追加・更新・削除をCookie保存へ混入させません。正常終了、失敗、キャンセル時にセッションを解放し、次のコマンドは再び空で開始します。
 
+長時間の通常workflow・downloadで永続セッションを操作確定時にも保全する場合は、メインの`app.yaml`で`storage.auth_session_save_timing: operation_boundary`を指定します。既定の`on_exit`は終了時保存です。一時セッションはこの設定でも永続保存対象外です。[認証セッションの操作境界保存](../reference/runtime-behavior.md#auth-session-checkpoints)を参照してください。
+
 保存しないのはCookie・取得トークンなどの認証状態です。既存の登録済み資格情報を削除する機能ではありません。ダウンロード結果、実行履歴、ログ、更新状態は通常どおり保存します。`AuthMode.NONE`は認証フローを通さない指定であり、匿名モードやCookie禁止を意味しません。 Cookieの送信・参照・inspectのプレビューにも、開始originと作者のendpoint宣言、およびユーザーのサイト許可の共通範囲を使います。追加originへのCookie共有には両方の設定が必要です。
 
 `inspect`・workflow計画では選択セッションの分離コピーを使用し、そのCookie変更を元へ戻しません。ログイン承認は同じコマンドの共通窓口を通します。

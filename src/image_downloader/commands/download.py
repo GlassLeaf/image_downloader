@@ -64,6 +64,8 @@ class DownloadCommandHandler:
             service = compose_cli_service(composer, json_output=outcome.json_output)
         else:
             service = composer.compose()
+            if not args.refresh_update_snapshot and config.storage.auth_session_save_timing == "operation_boundary":
+                service._enable_session_checkpoints()
         status = EXIT_FAILURE
         async with outcome.closing(service.close, interruptible_close=supervised):
             if args.refresh_update_snapshot:

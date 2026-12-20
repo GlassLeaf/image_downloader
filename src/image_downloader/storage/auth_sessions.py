@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.cookiejar import CookieJar
 from typing import Any
@@ -81,7 +81,10 @@ class AuthSessionStore:
         if not re.fullmatch(r"[0-9a-f]{64}", session_id):
             raise VaultError("input")
 
-    def persist_delta(self, session_id: str, baseline: CookieSnapshot, current: CookieJar) -> None:
+    def persist_delta(
+        self, session_id: str, baseline: CookieSnapshot, current: CookieJar, *,
+        committed: Callable[[CookieSnapshot], None] | None = None,
+    ) -> None:
         self._check_id(session_id)
         import time
 
@@ -91,6 +94,8 @@ class AuthSessionStore:
         changed = {key: record for key, record in after.items() if baseline.get(key) != record}
         deleted = {key for key in baseline if key not in after and not _expired(baseline[key], time.time())}
         if not changed and not deleted:
+            if committed is not None:
+                committed(after)
             return
         with self._locked(write=True):
             value = self._load()
@@ -109,6 +114,10 @@ class AuthSessionStore:
                     existing_jar.set_cookie(_resolved_cookie(record, existing.get(key)))
             value["sessions"][session_id] = _serialize(existing_jar)
             self.store.vault.write_locked(self.store.profile, PURPOSE, encode(value))
+            # A release failure after a successful publication must not cause
+            # a later checkpoint to replay this delta over a newer writer.
+            if committed is not None:
+                committed(after)
 
 
 class BindingCookieStore(CookieStore):

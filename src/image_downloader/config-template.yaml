@@ -17,6 +17,7 @@ site_plugins:
 #   default: default                 # letters, numbers, _ and - only
 # storage:
 #   data_root: null                  # null or absolute path; platform user-data root when null
+#   auth_session_save_timing: on_exit # on_exit, operation_boundary (normal CLI workflow/download)
 # plugins:
 #   root: null                       # null or absolute path; <data-root>/plugins when null
 #   execution_mode: in_process       # in_process, supervised (normal CLI workflow/download)

@@ -39,6 +39,13 @@ from ..storage.auth_sessions import AuthSessionStore
 from ..storage.cookies import CookieSnapshot, CookieStore
 from ..transport.endpoint_rules import expand_connections
 from ..transport.gateway import OperationRequestGateway, RequestGateway, closing_gateway
+from .session_persistence import (
+    SessionCheckpoint,
+    SessionPersistence,
+    SessionToSave,
+    persist_checkpoint,
+    warn_checkpoint,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +189,8 @@ class SiteOperationFactory:
         self.auth_sessions = auth_sessions
         self._runtime_bindings: dict[tuple[object, ...], RuntimeBinding] = {}
         self._scoped: dict[str, tuple[RequestGateway, CookieSnapshot, RuntimeBinding]] = {}
-        self._restored_sessions: dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]] = {}
+        self._restored_sessions: SessionCheckpoint = {}
+        self._session_persistence: SessionPersistence | None = None
 
     def resolve_access(
         self,
@@ -298,6 +306,13 @@ class SiteOperationFactory:
     def persist_sessions(self) -> None:
         if self.auth_sessions is None:
             return
+        if self._session_persistence is not None:
+            self._session_persistence.persist(self._persistent_jars())
+            return
+        for session_id, baseline, jar in self._persistent_jars():
+            self.auth_sessions.persist_delta(session_id, baseline, jar)
+
+    def _persistent_jars(self) -> Iterator[SessionToSave]:
         for session_id, (gateway, baseline, binding) in self._scoped.items():
             if binding.site.mode == "anonymous":
                 continue
@@ -306,9 +321,37 @@ class SiteOperationFactory:
             for cookie in tuple(jar):
                 if not matcher.accepts_cookie(cookie):
                     jar.clear(cookie.domain, cookie.path, cookie.name)
-            self.auth_sessions.persist_delta(session_id, baseline, jar)
+            yield session_id, baseline, jar
 
-    def session_checkpoint(self) -> dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]]:
+    def enable_session_checkpoints(self) -> None:
+        assert self.auth_sessions is not None
+        self._session_persistence = SessionPersistence(self.auth_sessions)
+
+    async def _persist_operation_sessions(self) -> None:
+        if not any(binding.site.mode == "standard" for _, _, binding in self._scoped.values()):
+            return
+        try:
+            await self.gateway._finish_operations()
+        except Exception as error:
+            warn_checkpoint(error)
+            return
+        await persist_checkpoint(self.persist_sessions)
+
+    @asynccontextmanager
+    async def session_boundary(self) -> AsyncIterator[None]:
+        """Checkpoint only after a normal result or a settled ordinary failure."""
+        if self._session_persistence is None:
+            yield
+            return
+        try:
+            yield
+        except Exception:
+            await self._persist_operation_sessions()
+            raise
+        else:
+            await self._persist_operation_sessions()
+
+    def session_checkpoint(self) -> SessionCheckpoint:
         """Capture only settled, scoped cookie jars and their original merge baselines."""
         from ..storage.cookies import _serialize
 
@@ -322,7 +365,7 @@ class SiteOperationFactory:
             result[session_id] = (baseline, _serialize(jar), binding.site.mode, binding.site.origins)
         return result
 
-    def restore_session_checkpoint(self, sessions: dict[str, tuple[CookieSnapshot, str, str, tuple[str, ...]]]) -> None:
+    def restore_session_checkpoint(self, sessions: SessionCheckpoint) -> None:
         self._restored_sessions = dict(sessions)
 
     async def select(

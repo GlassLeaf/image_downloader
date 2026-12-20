@@ -77,12 +77,14 @@ class LocalWorkflowOperations:
     async def check(
         self, request: UpdateCheckRequest, diagnostics: OperationDiagnosticsScope, selected: SelectedOperation
     ) -> tuple[UpdateResult, UpdateSnapshot]:
-        return await self.runtime.updates.execute(request, diagnostics, selected_plugin=selected.handle)
+        async with self.runtime.operations.session_boundary():
+            return await self.runtime.updates.execute(request, diagnostics, selected_plugin=selected.handle)
 
     async def download(
         self, request: DownloadRequest, diagnostics: OperationDiagnosticsScope, ledger: ImageLedger
     ) -> DownloadResult:
-        return await self.runtime.download.execute(request, diagnostics, ledger)
+        async with self.runtime.operations.session_boundary():
+            return await self.runtime.download.execute(request, diagnostics, ledger)
 
 
 @dataclass(frozen=True, slots=True)
