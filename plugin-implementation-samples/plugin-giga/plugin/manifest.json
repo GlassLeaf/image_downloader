@@ -1,0 +1,14 @@
+{
+  "manifest": {
+    "id": "com.example.giga",
+    "publisher": "com.example",
+    "version": "0.1.0",
+    "kind": "site_plugin",
+    "capabilities": [],
+    "entry": {
+      "file": "plugin.py",
+      "class": "GigaPlugin"
+    },
+    "config_file": "plugin.yaml"
+  }
+}

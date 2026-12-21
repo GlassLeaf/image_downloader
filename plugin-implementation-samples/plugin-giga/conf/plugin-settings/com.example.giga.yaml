@@ -1,0 +1,40 @@
+# 利用者設定。追加の対応ホストはinputに追記する。
+selection:
+  host_groups:
+    input: [example.com, example.jp]
+  origins:
+    - "https://${selection.host_groups.input}"
+    - "http://${selection.host_groups.input}"
+
+# ヘッダー名は大文字小文字を区別しない。各要求の設定が共通値に優先する。
+# config:
+#   headers:
+#     User-Agent: "Mozilla/5.0"  # 必要な実際の値に変更
+#     Accept-Language: "ja,en;q=0.8"
+#   json_headers:
+#     Accept: "application/json"
+#   html_headers:
+#     Accept: "text/html,application/xhtml+xml"
+#   image_headers:
+#     Accept: "image/*"
+
+# 将来ログインを実装した際に有効化する設定例。
+# 資格情報には保管庫への参照名を設定する。
+# credentials:
+#   personal:
+#     username: GIGA_USERNAME
+#     password: GIGA_PASSWORD
+# auth:
+#   bindings:
+#     main:
+#       origins: [https://example.com, https://login.example.com]
+#       credentials: personal
+#       access:
+#         credential_access: allow
+#         login: ask
+#         auth_use: allow
+#       session: {persistence: persistent}
+# connections:
+#   endpoints:
+#     login: {origin: "https://login.example.com", auth: none}
+#     images: {origin: "https://cdn.example.com", auth: none}

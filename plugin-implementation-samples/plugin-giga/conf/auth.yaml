@@ -1,0 +1,9 @@
+# 共用認証先が必要になった場合は以下の形式で宣言する。
+# plugin-settings/com.example.giga.yamlのauth.bindings.mainで
+# originsの代わりに target: giga を指定して利用する。
+# auth_host_groups:
+#   giga: [example.com, login.example.com]
+# targets:
+#   giga:
+#     origins: ["https://${auth_host_groups.giga}"]
+{}

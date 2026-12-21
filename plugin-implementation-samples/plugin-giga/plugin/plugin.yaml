@@ -1,0 +1,14 @@
+# 作者既定値。署名対象。利用者の値はconf/plugin-settingsへ。
+config:
+  headers: {'User-Agent': 'Mozilla/5.0'}        # 全要求に共通の非秘密ヘッダー
+  json_headers: {}   # 外部JSON要求で共通ヘッダーを上書き
+  html_headers: {}   # HTML要求で共通ヘッダーを上書き
+  image_headers: {'Accept': 'image/jpeg'}  # 画像要求で共通ヘッダーを上書き
+
+# 将来AuthFlowの実装後に必要に応じて認証確認方針・接続先を宣言する。
+# authentication:
+#   verify_on_start: false
+#   verify_before_request: false
+# endpoints:
+#   login: {origin: "https://login.example.com", auth: none}
+#   images: {origin: "https://cdn.example.com", auth: none}
