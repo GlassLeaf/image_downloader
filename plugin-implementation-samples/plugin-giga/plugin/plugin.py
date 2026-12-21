@@ -10,6 +10,9 @@ from dataclasses import replace
 from io import BytesIO
 from urllib.parse import urljoin, urlsplit
 
+from PIL import Image
+from selectolax.lexbor import LexborHTMLParser
+
 from image_downloader import (
     AdditionalFileHookContext,
     AdditionalFileHookPoint,
@@ -26,8 +29,7 @@ from image_downloader import (
     RequestSpec,
     TransformContext,
 )
-from PIL import Image
-from selectolax.lexbor import LexborHTMLParser
+
 # devtools:imports:end
 
 HEADER_KEYS = ("headers", "json_headers", "html_headers", "image_headers")
