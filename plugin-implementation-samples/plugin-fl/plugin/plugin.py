@@ -111,7 +111,7 @@ class FlPlugin:
         title = ''
         subtitle = ''
         soup = BeautifulSoup(response.body,'html.parser')
-        image_elements = soup.select('.manga-content__image img')
+        image_elements = soup.select('.manga-content img')
         image_urls = [
             urljoin(f'https://comic.{HOST_NAME}', img['src']) for img in image_elements if img.get('src')
         ]
