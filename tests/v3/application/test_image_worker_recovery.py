@@ -233,8 +233,22 @@ def test_worker_timeout_default_and_valid_settings():
 
 
 def test_workflow_worker_timeout_continues_and_retries_failed_image(tmp_path, monkeypatch):
+    from image_downloader import DownloadHook, DownloadHookPoint
+
+    observed = []
+
+    class ObservedGallery(Gallery):
+        def download_hooks(self, context):
+            return (
+                DownloadHook(DownloadHookPoint.IMAGE_FAILED, notify=True),
+                DownloadHook(DownloadHookPoint.AFTER_IMAGE_SAVE, notify=True),
+            )
+
+        async def on_download_event(self, event, context):
+            observed.append(event)
+
     async def scenario():
-        async with compose(tmp_path, Gallery(), media={"worker_timeout_seconds": 5}) as service:
+        async with compose(tmp_path, ObservedGallery(), media={"worker_timeout_seconds": 5}) as service:
             await attach_transport(service)
             processor = service.image_processor
             original = processor.inspect
@@ -255,6 +269,15 @@ def test_workflow_worker_timeout_continues_and_retries_failed_image(tmp_path, mo
             first, second = result.items
             assert len(first.attempts) == 2 and len(second.attempts) == 1
             assert first.attempts[0].download.failures[0].code == "image_worker_error"
+            assert len(observed) == 3
+            failed = next(event for event in observed if event.point == DownloadHookPoint.IMAGE_FAILED)
+            assert failed.attempt_number == 1
+            assert any(
+                event.operation_id == failed.operation_id
+                and event.attempt_number == 2
+                and event.point == DownloadHookPoint.AFTER_IMAGE_SAVE
+                for event in observed
+            )
 
     asyncio.run(scenario())
 

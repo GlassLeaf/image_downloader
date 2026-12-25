@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -26,9 +24,8 @@ from ..exceptions import (
     error_info_for,
 )
 from ..models import (
-    AdditionalFileHookPoint,
     Chapter,
-    DownloadManifest,
+    DownloadHookPoint,
     FailureKind,
     ImageArtifact,
     ImageFailure,
@@ -49,7 +46,6 @@ from ..output.output_lock import OutputDirectoryLocks
 from ..output.output_writer import OutputWriter, SaveReceipt
 from ..storage import FileSystem
 from ..transport.metadata import ImageFetchResult
-from .additional_files import AdditionalFiles
 from .download_context import DownloadContext
 
 _IMAGE_FAILURE_EVENTS = {
@@ -67,18 +63,6 @@ _IMAGE_FAILURE_STAGES = {
     FailureKind.PROCESS: "image_processing",
     FailureKind.SAVE: "image_save",
 }
-
-
-async def _additional_image(
-    additional: AdditionalFiles | None,
-    point: AdditionalFileHookPoint,
-    manifest: DownloadManifest,
-    chapter: Chapter,
-    image: ImageResource,
-    **values: Any,
-) -> None:
-    if additional is not None:
-        await additional.run(point, manifest=manifest, chapter=chapter, image=image, **values)
 
 
 class _ImageJobError(Exception):
@@ -212,6 +196,21 @@ class ImageExecutor:
         self.config, self.events, self.logger, self.output_locks = config, events, logger, output_locks
         self.chapter_id = str(chapter.number)
 
+    async def _dispatch_hooks(
+        self,
+        point: DownloadHookPoint,
+        image: ImageResource,
+        *,
+        transport: ImageTransportMetadata | None = None,
+        status: ImageOutcomeKind | None = None,
+        failure_stage: FailureKind | None = None,
+        **values: Any,
+    ) -> None:
+        if self.operation.hooks is not None:
+            await self.operation.hooks.emit(
+                point, self.chapter, image, transport=transport, status=status, failure_stage=failure_stage, **values
+            )
+
     async def execute(self, position: int, image: ImageResource) -> ImageOutcome:
         sink = self.operation.image_outcomes
         retained = sink.retained_outcome(self.chapter_position, position)
@@ -220,21 +219,15 @@ class ImageExecutor:
             await self.reporter.record(position, outcome)
             return outcome
         sink.mark_attempted(self.chapter_position, position)
-        extra = partial(
-            _additional_image,
-            self.operation.additional,
-            manifest=self.operation.manifest,
-            chapter=self.chapter,
-            image=image,
-        )
+        fetched: ImageFetchResult | None = None
         try:
-            fetched = await self._fetch(image, extra)
+            fetched = await self._fetch(image)
             processed = await self._process(image, fetched.response, fetched.transport_metadata)
-            outcome = await self._save(position, image, fetched.response, processed, extra)
+            outcome = await self._save(position, image, fetched, processed)
         except asyncio.CancelledError:
             raise
         except _ImageJobError as error:
-            return await self._report_failure(position, image, error)
+            return await self._report_failure(position, image, error, fetched.transport_metadata if fetched else None)
         await self.reporter.record(position, outcome)
         return outcome
 
@@ -242,9 +235,9 @@ class ImageExecutor:
         self.operation.image_outcomes.record(self.chapter_position, position, outcome)
         self.reporter._register(position, outcome)
 
-    async def _fetch(self, image: ImageResource, extra: Callable[..., Awaitable[None]]) -> ImageFetchResult:
+    async def _fetch(self, image: ImageResource) -> ImageFetchResult:
         try:
-            await extra(AdditionalFileHookPoint.BEFORE_IMAGE_REQUEST)
+            await self._dispatch_hooks(DownloadHookPoint.BEFORE_IMAGE_FETCH, image)
             await self.events.emit(EventName.BEFORE_FETCH, EventPayload(url=image.url))
             await best_effort_diagnostic(
                 self.logger.core,
@@ -279,7 +272,9 @@ class ImageExecutor:
                 debug=True,
             )
             await self.events.emit(EventName.FETCH_SUCCESS, EventPayload(url=image.url))
-            await extra(AdditionalFileHookPoint.AFTER_IMAGE_REQUEST, response=response)
+            await self._dispatch_hooks(
+                DownloadHookPoint.IMAGE_FETCH_SUCCEEDED, image, transport=fetched.transport_metadata, response=response
+            )
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -314,12 +309,18 @@ class ImageExecutor:
         self,
         position: int,
         image: ImageResource,
-        response: RequestResponse,
+        fetched: ImageFetchResult,
         processed: ImageArtifact,
-        extra: Callable[..., Awaitable[None]],
     ) -> ImageOutcome:
+        response = fetched.response
         try:
-            await extra(AdditionalFileHookPoint.BEFORE_IMAGE_SAVE, response=response, artifact=processed)
+            await self._dispatch_hooks(
+                DownloadHookPoint.BEFORE_IMAGE_SAVE,
+                image,
+                transport=fetched.transport_metadata,
+                response=response,
+                artifact=processed,
+            )
             await self.events.emit(EventName.BEFORE_SAVE, EventPayload(url=image.url))
 
             def settled(receipt: SaveReceipt) -> None:
@@ -361,8 +362,11 @@ class ImageExecutor:
                 debug=True,
             )
         outcome = self._saved_outcome(image, receipt)
-        await extra(
-            AdditionalFileHookPoint.AFTER_IMAGE_SAVE,
+        await self._dispatch_hooks(
+            DownloadHookPoint.AFTER_IMAGE_SAVE,
+            image,
+            transport=fetched.transport_metadata,
+            status=outcome.kind,
             response=response,
             artifact=processed,
             image_outcome=outcome,
@@ -377,7 +381,9 @@ class ImageExecutor:
             str(self.operation.allocator.filesystem.path(receipt.relative_path)),
         )
 
-    async def _report_failure(self, position: int, image: ImageResource, exc: _ImageJobError) -> ImageOutcome:
+    async def _report_failure(
+        self, position: int, image: ImageResource, exc: _ImageJobError, fetch_metadata: ImageTransportMetadata | None
+    ) -> ImageOutcome:
         info, response_url, http_status, failure_path = _failure_info(
             _workflow_image_error(exc, self.operation.unexpected_errors_are_fatal),
             exc.response,
@@ -441,6 +447,14 @@ class ImageExecutor:
             ),
         )
         self._register_outcome(position, outcome)
+        await self._dispatch_hooks(
+            DownloadHookPoint.IMAGE_FAILED,
+            image,
+            transport=fetch_metadata,
+            status=outcome.kind,
+            failure_stage=exc.kind,
+            image_outcome=outcome,
+        )
         await self.reporter.record(position, outcome)
         if _is_fatal_image_error(
             exc, self.config.download.continue_on_image_error, self.operation.unexpected_errors_are_fatal

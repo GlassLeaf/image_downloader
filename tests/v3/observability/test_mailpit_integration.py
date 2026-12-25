@@ -116,6 +116,9 @@ class MailCase:
     def cli(self, url, *, command="download", notification=None, media=None, existing_file="overwrite", extra=()):
         notification = notification or self.notification()
         config = {
+            "config_version": 2,
+            "config_format": "auth-targets",
+            "site_plugins": {"order": []},
             "storage": {"data_root": str(self.root / "data")},
             "plugins": {"root": str(self.root / "plugins")},
             "notification": {
@@ -123,7 +126,9 @@ class MailCase:
                 "methods": notification.methods,
                 "notify_on": notification.notify_on,
                 "routes": dict(notification.routes),
-                "email": notification.email.model_dump(by_alias=True),
+                "email": notification.email.model_dump(
+                    by_alias=True, include={"smtp_host", "smtp_port", "use_tls", "from_", "to"}
+                ),
             },
             "network": {"max_attempts": 1},
             "output": {"directory_format": "gallery", "existing_file": existing_file},

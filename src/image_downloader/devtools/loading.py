@@ -32,7 +32,7 @@ OPTIONAL_HOOKS = {
     "check_updates",
     "output_format_values",
     "cleanup_after_use",
-    "additional_file_hook_points",
+    "download_hooks",
     "additional_files",
     "additional_file_received",
     "additional_file_saved",

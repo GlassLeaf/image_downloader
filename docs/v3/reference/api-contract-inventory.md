@@ -43,11 +43,12 @@ WorkflowExecutionError
 WorkflowPlanError
 WorkflowCancelledError
 WorkflowPlanCancelledError
+DownloadHookProvider
+DownloadEventObserver
 AdditionalFileProvider
 AdditionalFileReceiver
 AdditionalFileSaveObserver
 AdditionalFileHookContext
-AdditionalFileHookPoint
 AdditionalFileOutcome
 AdditionalFileReceiveResult
 AdditionalFileSaveResult
@@ -89,6 +90,9 @@ ChapterResult
 CookieProvider
 ConfigurationError
 ArgumentError
+DownloadHook
+DownloadEvent
+DownloadHookPoint
 DownloadManifest
 DownloadResult
 DownloadService

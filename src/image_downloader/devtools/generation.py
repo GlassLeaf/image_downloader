@@ -20,7 +20,7 @@ from ..configuration.endpoint_origins import OriginPattern
 from ..configuration.merging import deep_merge
 from ..configuration.models import PluginConnections, PluginSettings, _valid_plugin_id
 from ..configuration.yaml_input import safe_load_unique
-from ..models import AdditionalFileHookPoint
+from ..models import DownloadHookPoint
 from ..plugins.plugin_files import canonical_jcs
 from ..transport.endpoint_rules import EndpointRules
 from . import scaffolding
@@ -47,8 +47,7 @@ SIGNATURES = {
     "transform_image": "def transform_image(self, artifact: ImageArtifact, context: TransformContext) -> ImageArtifact",
     "transform": "def transform(self, artifact: ImageArtifact, context: TransformContext) -> ImageArtifact",
     "check_updates": "async def check_updates(self, url: str, context: PluginExecutionContext) -> UpdateSnapshot",
-    "additional_file_hook_points": "def additional_file_hook_points(self, context: PluginExecutionContext) "
-    "-> tuple[AdditionalFileHookPoint, ...]",
+    "download_hooks": "def download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]",
     "additional_files": "async def additional_files(self, hook: AdditionalFileHookContext, "
     "context: PluginExecutionContext) "
     "-> tuple[AdditionalFileSpec, ...]",
@@ -70,7 +69,7 @@ ARGS = {
     "transform_image": "artifact, context",
     "transform": "artifact, context",
     "check_updates": "url, context",
-    "additional_file_hook_points": "context",
+    "download_hooks": "context",
     "additional_files": "hook, context",
     "additional_file_received": "result, context",
     "additional_file_saved": "result, context",
@@ -114,9 +113,9 @@ def normalize_spec(spec: dict[str, Any]) -> dict[str, Any]:
         config = deep_merge(config, CATALOG[name].defaults)
     config = deep_merge(config, spec.get("config", {}))
     if config.get("additional_points") == ["all"] or config.get("additional_points") == "all":
-        config["additional_points"] = [point.value for point in AdditionalFileHookPoint]
+        config["additional_points"] = [point.value for point in DownloadHookPoint]
     for point in config.get("additional_points", []):
-        AdditionalFileHookPoint(point)
+        DownloadHookPoint(point)
     spec["config"] = config
     spec.setdefault("sample_url", "https://" + (config.get("hosts") or ["example.test"])[0] + "/gallery")
     spec.setdefault("target", "plugin")

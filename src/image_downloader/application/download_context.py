@@ -10,7 +10,7 @@ from ..models import (
     DownloadManifest,
 )
 from ..output.output_allocator import OutputAllocator
-from .additional_files import AdditionalFiles
+from .download_hooks import DownloadHookDispatcher
 from .image_outcomes import ImageOutcomeSink, NullImageOutcomeSink
 from .site_operation import SiteOperation
 
@@ -26,5 +26,5 @@ class DownloadContext:
     source_url: str
     plugin_values: Mapping[str, Mapping[str, str]]
     image_outcomes: ImageOutcomeSink = field(default_factory=NullImageOutcomeSink)
-    additional: AdditionalFiles | None = None
     unexpected_errors_are_fatal: bool = False
+    hooks: DownloadHookDispatcher | None = None

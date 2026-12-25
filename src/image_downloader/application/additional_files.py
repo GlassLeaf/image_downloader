@@ -15,11 +15,11 @@ from ..diagnostic_rendering import error_payload
 from ..exceptions import ErrorInfo, PluginError, StorageSafetyError, error_info_for
 from ..models import (
     AdditionalFileHookContext,
-    AdditionalFileHookPoint,
     AdditionalFileOutcome,
     AdditionalFileReceiveResult,
     AdditionalFileSaveResult,
     AdditionalFileSpec,
+    DownloadHookPoint,
     DownloadManifest,
     DownloadResult,
     PluginDataView,
@@ -67,7 +67,6 @@ class AdditionalFiles:
         self.url, self.plugin_values, self.ledger = url, plugin_values, ledger
         self.operation_id = ledger.operation_id if ledger else uuid.uuid4().hex
         self.attempt_number = ledger.attempt_number if ledger else 1
-        self.points: tuple[AdditionalFileHookPoint, ...] = ()
         self.outcomes: list[AdditionalFileOutcome] = []
         self.pending: list[tuple[AdditionalFileHookContext, _FileTarget, Path]] = []
         self.temporary: tempfile.TemporaryDirectory | None = None
@@ -76,17 +75,10 @@ class AdditionalFiles:
         if self.temporary is not None:
             self.temporary.cleanup()
 
-    def hook(self, point: AdditionalFileHookPoint, **values: Any) -> AdditionalFileHookContext:
+    def hook(self, point: DownloadHookPoint, **values: Any) -> AdditionalFileHookContext:
         return AdditionalFileHookContext(
             point, self.operation_id, self.attempt_number, self.url, uuid.uuid4().hex, **values
         )
-
-    async def initialize(self) -> None:
-        hook = self.hook(AdditionalFileHookPoint.BEFORE_MANIFEST)
-        try:
-            self.points = self.invoker.additional_file_hook_points(self.plugin, self.context)
-        except Exception as exc:
-            await self.record(hook, "", "declaration", "failed", error=exc)
 
     async def record(
         self,
@@ -219,9 +211,7 @@ class AdditionalFiles:
         except Exception as exc:
             await self.record(result.hook, result.file_id, phase, "failed", error=exc)
 
-    async def run(self, point: AdditionalFileHookPoint, **values: Any) -> None:
-        if point not in self.points:
-            return
+    async def run(self, point: DownloadHookPoint, **values: Any) -> None:
         hook = self.hook(point, **values)
         try:
             specs = await self.invoker.additional_files(self.plugin, hook, self._context_for(hook))
@@ -241,6 +231,8 @@ class AdditionalFiles:
                 if re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", value.file_id):
                     file_id = value.file_id
             spec = self.validate(value)
+            if hook.point == DownloadHookPoint.IMAGE_FAILED and spec.request is not None:
+                raise PluginError("IMAGE_FAILED only accepts data")
         except Exception as exc:
             await self.record(hook, file_id, "hook", "failed", error=exc)
             return
@@ -258,7 +250,7 @@ class AdditionalFiles:
         if result.status == "failed":
             return
         assert result.data is not None
-        if hook.point == AdditionalFileHookPoint.BEFORE_MANIFEST:
+        if hook.point == DownloadHookPoint.BEFORE_MANIFEST:
             try:
                 if self.temporary is None:
                     self.temporary = tempfile.TemporaryDirectory(prefix="image-downloader-additional-")

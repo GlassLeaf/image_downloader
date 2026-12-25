@@ -465,12 +465,12 @@ def test_replay_download_transforms_and_all_additional_hook_points(tmp_path):
             assert Path(result.saved_files[0]).is_file()
             assert {item.point.value for item in result.additional_files} == {
                 "before_manifest",
-                "after_manifest",
-                "before_image_request",
-                "after_image_request",
+                "chapter_ready",
+                "before_image_fetch",
+                "image_fetch_succeeded",
                 "before_image_save",
                 "after_image_save",
-                "after_download",
+                "chapter_result_ready",
             }
             assert not [item for item in result.additional_files if item.status == "failed"]
             events = (session.output.directory / "events.jsonl").read_text(encoding="utf-8")

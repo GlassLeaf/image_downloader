@@ -238,8 +238,13 @@ image-downloader-dev call C:\work\my-gallery create_image_request --input input.
 「公開DTO・Enumの名前を使う」とは、**`$type`キーの値に型名を書く**という意味です。
 DTOの各フィールドは`$type`に隣接するキーで指定します。
 `$type`を省略した辞書は、型注釈やフィールド名にかかわらず通常の辞書として渡されます。
-Enumは `{$type: AdditionalFileHookPoint, value: after_download}` のように型名と列挙値を指定します。
-この例の結果は`AdditionalFileHookPoint.AFTER_DOWNLOAD`です。
+Enumは `{$type: DownloadHookPoint, value: chapter_result_ready}` のように型名と列挙値を指定します。
+この例の結果は`DownloadHookPoint.CHAPTER_RESULT_READY`です。
+
+生成時の `additional_points: [all]` は8段階すべてで追加ファイルを購読します。
+`download_hooks` の戻り値は `DownloadHook` のタプルです。
+`image_failed` では設定に追加取得用 URL があっても、テンプレートはローカルで JSON を生成し、通信を行いません。
+以前の設定を使うときは [段階名の移行表](../reference/plugin-hooks.md#旧-api-からの移行) に沿って値を変更してください。
 日時は `{$type: datetime, value: '2026-10-31T00:00:00+00:00'}` で指定します。
 `PluginExecutionContext`、`TransformContext`、`PluginFormatContext`も登録されています。
 任意のPythonクラス名やモジュールパスを指定して読み込む機能はありません。

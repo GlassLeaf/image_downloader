@@ -79,7 +79,26 @@ def _record_events(service: DownloadService) -> list[EventName]:
     return observed
 
 
-def test_success_emits_image_and_operation_events_in_order(tmp_path: Path) -> None:
+@pytest.mark.parametrize("with_observer", [False, True])
+def test_success_emits_image_and_operation_events_in_order(tmp_path: Path, monkeypatch, with_observer) -> None:
+    from image_downloader import DownloadHook, DownloadHookPoint
+    from image_downloader.plugins.builtin import GenericHtmlPlugin
+
+    calls = []
+
+    async def failing_observer(self, event, context):
+        calls.append(event.point)
+        raise RuntimeError("private callback failure")
+
+    if with_observer:
+        monkeypatch.setattr(
+            GenericHtmlPlugin,
+            "download_hooks",
+            lambda self, ctx: tuple(DownloadHook(p, notify=True) for p in DownloadHookPoint),
+            raising=False,
+        )
+        monkeypatch.setattr(GenericHtmlPlugin, "on_download_event", failing_observer, raising=False)
+
     async def scenario() -> list[EventName]:
         service = _service(tmp_path)
         await _mock_gallery(service, ("good.png",))
@@ -87,6 +106,7 @@ def test_success_emits_image_and_operation_events_in_order(tmp_path: Path) -> No
         try:
             result = await service.download(DownloadRequest(url="https://example.test/gallery"))
             assert len(result.saved_files) == 1
+            assert len(calls) == (7 if with_observer else 0)
             return observed
         finally:
             await service.close()
@@ -511,3 +531,57 @@ def test_process_error_route_and_false_sender_result_are_reported() -> None:
     assert observed == [EventName.NOTIFICATION_FAILED]
     assert "image_processing_failed: count=1" in messages[0]
     assert "save_error" not in messages[0]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("fail_email", [False, True])
+def test_download_observer_is_independent_of_delivery(tmp_path, monkeypatch, enabled, fail_email):
+    from image_downloader import DownloadHook, DownloadHookPoint
+    from image_downloader.plugins.builtin import GenericHtmlPlugin
+
+    calls = []
+
+    async def observe(self, event, context):
+        calls.append(event.point)
+        raise ValueError("private callback failure")
+
+    monkeypatch.setattr(
+        GenericHtmlPlugin,
+        "download_hooks",
+        lambda self, ctx: tuple(DownloadHook(p, notify=True) for p in DownloadHookPoint),
+        raising=False,
+    )
+    monkeypatch.setattr(GenericHtmlPlugin, "on_download_event", observe, raising=False)
+
+    class Sender:
+        def __init__(self, success):
+            self.messages = []
+            self.success = success
+
+        async def send(self, title, message):
+            self.messages.append(message)
+            return self.success
+
+    async def scenario():
+        service = _service(tmp_path)
+        desktop, email = Sender(True), Sender(not fail_email)
+        try:
+            await _mock_gallery(service, ("good.png",))
+            notifications = NotificationService(
+                Notification(
+                    enabled=enabled, methods=("desktop", "email"), notify_on=("download_success", "plugin_error")
+                ),
+                service.logger,
+                service.events,
+                {"desktop": desktop, "email": email},
+            )
+            result = await service.download(DownloadRequest(url="https://example.test/gallery"))
+            assert len(result.saved_files) == 1
+            await notifications.flush(source_url="https://example.test/gallery")
+            assert len(desktop.messages) == len(email.messages) == int(enabled)
+            assert all("private callback failure" not in message for message in desktop.messages + email.messages)
+            assert len(calls) == 7
+        finally:
+            await service.close()
+
+    asyncio.run(scenario())

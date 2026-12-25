@@ -44,12 +44,18 @@ class AdditionalFileSummary(SummaryModel):
     file_id: str
     point: Literal[
         "before_manifest",
+        # Persisted workflows may contain stage names from before hook unification.
         "after_manifest",
         "before_image_request",
         "after_image_request",
+        "after_download",
+        "image_failed",
+        "chapter_ready",
+        "before_image_fetch",
+        "image_fetch_succeeded",
         "before_image_save",
         "after_image_save",
-        "after_download",
+        "chapter_result_ready",
     ]
     operation_id: str
     invocation_id: str

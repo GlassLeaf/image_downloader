@@ -7,7 +7,7 @@ import io
 import httpx
 from PIL import Image
 
-from image_downloader import AppConfig, RuntimeComposer
+from image_downloader import AppConfig, DownloadHook, RuntimeComposer
 from image_downloader.plugins.builtin import GenericHtmlPlugin
 
 URL = "https://example.test/gallery"
@@ -42,7 +42,12 @@ async def service(root, handler=None, **overrides):
 
 
 def install(monkeypatch, points, provider, received=None, saved=None):
-    monkeypatch.setattr(GenericHtmlPlugin, "additional_file_hook_points", lambda self, context: points, raising=False)
+    monkeypatch.setattr(
+        GenericHtmlPlugin,
+        "download_hooks",
+        lambda self, context: tuple(DownloadHook(p, additional_files=True) for p in points),
+        raising=False,
+    )
     monkeypatch.setattr(GenericHtmlPlugin, "additional_files", provider, raising=False)
     if received:
         monkeypatch.setattr(GenericHtmlPlugin, "additional_file_received", received, raising=False)

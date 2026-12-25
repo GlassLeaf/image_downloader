@@ -45,15 +45,16 @@ EXPECTED_EXPORTS = {
         WorkflowTargetRecord WorkflowTargetChange WorkflowTargetChangePlan WorkflowTargetChangeResult
         DownloadRequest InspectRequest UpdateCheckRequest WorkflowPlanRequest WorkflowRequest
         WorkflowExecutionError WorkflowPlanError WorkflowCancelledError WorkflowPlanCancelledError
+        DownloadHookProvider DownloadEventObserver
         AdditionalFileProvider AdditionalFileReceiver AdditionalFileSaveObserver AdditionalFileHookContext
-        AdditionalFileHookPoint AdditionalFileOutcome AdditionalFileReceiveResult AdditionalFileSaveResult
+        AdditionalFileOutcome AdditionalFileReceiveResult AdditionalFileSaveResult
         AdditionalFileSpec WorkflowRetryTimeoutError WorkflowImageResult WorkflowAttemptResult
         WorkflowRoundResult WorkflowItemResult WorkflowResult WorkflowLogResult WorkflowPlanLogError
         WorkflowPlanItem WorkflowPlanResult WorkflowRunRecord WorkflowStateItem WorkflowStateView
         WorkflowPruneResult WorkflowStateService AppConfig apply_overrides AuthFlow AuthContext AuthPort
         BaseAuthFlow Endpoint AuthMode AuthDecision AuthStatus AuthLease AuthVerification AuthReceipt
         AuthScopeError AuthReentryError AuthStateUnknownError AuthenticationError Chapter ChapterResult
-        CookieProvider ConfigurationError ArgumentError DownloadManifest
+        CookieProvider ConfigurationError ArgumentError DownloadHook DownloadEvent DownloadHookPoint DownloadManifest
         DownloadResult DownloadService EffectiveRequestPreview ExistingFileConflictError FailureKind
         HttpStatusError HttpTransportError ImageArtifact ImageFetchRequest ImageRequestResolution
         ImageRequestResolutionFailure ImageRequestResolutionStatus ImageContentTypeError ImageDecodeError

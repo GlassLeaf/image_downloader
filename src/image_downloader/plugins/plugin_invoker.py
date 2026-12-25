@@ -12,12 +12,13 @@ from ..exceptions import ImageDownloaderError, PluginError
 from ..media.transform_executor import TransformExecutor
 from ..models import (
     AdditionalFileHookContext,
-    AdditionalFileHookPoint,
     AdditionalFileReceiveResult,
     AdditionalFileSaveResult,
     AuthDecision,
     AuthLease,
     AuthVerification,
+    DownloadEvent,
+    DownloadHook,
     DownloadManifest,
     ImageArtifact,
     ImageFetchRequest,
@@ -153,48 +154,37 @@ class PluginInvoker:
         await self._finish(hook)
         return result
 
-    def additional_file_hook_points(
-        self,
-        plugin: object,
-        context: PluginExecutionContext,
-    ) -> tuple[AdditionalFileHookPoint, ...]:
-        hook = "additional_file_hook_points"
-        declaration = self._invoke_sync(hook, lambda: getattr(plugin, hook, None))
-        provider = self._invoke_sync(hook, lambda: getattr(plugin, "additional_files", None))
-        if declaration is None and provider is None:
+    def supports_download_callback(self, plugin: object, name: str) -> bool:
+        return self._invoke_sync("download_hooks", lambda: callable(getattr(plugin, name, None)))
+
+    def download_hooks(self, plugin: object, context: PluginExecutionContext) -> tuple[DownloadHook, ...]:
+        hook = "download_hooks"
+        declare = self._invoke_sync(hook, lambda: getattr(plugin, hook, None))
+        if declare is None:
             return ()
-        if not callable(declaration) or not callable(provider):
-            raise classified(
-                self._error(hook, "additional file methods must be paired callables"),
-                "plugin_additional_file_methods_must_be_paired_callables_61d19d96",
-                {},
-                phase="plugin_hook",
-            )
-        points = self._invoke_sync(hook, lambda: declaration(context))
-        if inspect.isawaitable(points):
-            if inspect.iscoroutine(points):
-                points.close()
-            raise classified(
-                self._error(hook, "additional file declaration must be synchronous"),
-                "plugin_additional_file_declaration_must_be_synchronous_2cb07fac",
-                {},
-                phase="plugin_hook",
-            )
-        if not isinstance(points, tuple) or any(not isinstance(p, AdditionalFileHookPoint) for p in points):
-            raise classified(
-                self._error(hook, "invalid additional file hook points"),
-                "plugin_invalid_additional_file_hook_points_37df2705",
-                {},
-                phase="plugin_hook",
-            )
-        if len(set(points)) != len(points):
-            raise classified(
-                self._error(hook, "duplicate additional file hook points"),
-                "plugin_duplicate_additional_file_hook_points_6f5f3b48",
-                {},
-                phase="plugin_hook",
-            )
-        return cast(tuple[AdditionalFileHookPoint, ...], points)
+        if not callable(declare):
+            raise self._error(hook, "download_hooks must be callable")
+        hooks = self._invoke_sync(hook, lambda: declare(context))
+        if inspect.iscoroutine(hooks):
+            hooks.close()
+        if not isinstance(hooks, tuple):
+            raise self._error(hook, "download_hooks must return a tuple")
+        return hooks
+
+    async def on_download_event(self, plugin: object, event: DownloadEvent, context: PluginExecutionContext) -> None:
+        hook = "on_download_event"
+
+        async def invoke() -> object:
+            value = getattr(plugin, hook)(event, context)
+            if not inspect.isawaitable(value):
+                raise self._error(hook, "download event callback must be async")
+            return await value
+
+        await self._start(hook)
+        result = await self._invoke_async(hook, invoke)
+        await self._finish(hook)
+        if result is not None:
+            raise self._error(hook, "download event callback must return None")
 
     async def additional_files(
         self,

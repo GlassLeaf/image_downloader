@@ -92,7 +92,7 @@ GUIDANCE = {
         "同期。画像変換や保存を行わない。TransformContextに通信・資格情報の権限はない。",
         "examples/plugin-v3-feature-lab/output-gallery/plugin.py",
     ),
-    "additional_file_hook_points": (
+    "download_hooks": (
         "利用する段階の重複なしtupleを宣言する。additional_filesと対で組み込む。",
         "同期・副作用なし。宣言だけで取得しない。未使用なら両フックとも組み込まない。",
         "examples/plugin-v3-additional-files/plugin.py",

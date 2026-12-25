@@ -18,6 +18,9 @@ from image_downloader import (
     AuthLease,
     AuthMode,
     BaseAuthFlow,
+    DownloadEvent,
+    DownloadHook,
+    DownloadHookPoint,
     DownloadRequest,
     UpdateCheckRequest,
 )
@@ -562,6 +565,16 @@ def test_site_cleanup_after_use_skips_unselected_matcher_instances(tmp_path: Pat
     asyncio.run(scenario())
 
 
+class _FetchObserver:
+    events: list[DownloadEvent]
+
+    def download_hooks(self, context: object) -> tuple[DownloadHook, ...]:
+        return (DownloadHook(DownloadHookPoint.IMAGE_FETCH_SUCCEEDED, notify=True),)
+
+    async def on_download_event(self, event: DownloadEvent, context: object) -> None:
+        self.events.append(event)
+
+
 def test_transport_metadata_tracks_auth_retry_redirect_and_duplicate_response_headers(tmp_path: Path) -> None:
     async def scenario() -> None:
         service = _service(tmp_path, network={"max_attempts": 2, "retry_max_delay_seconds": 0})
@@ -580,7 +593,11 @@ def test_transport_metadata_tracks_auth_retry_redirect_and_duplicate_response_he
 
                 return AuthLease()
 
-        class Site:
+        captured: list[DownloadEvent] = []
+
+        class Site(_FetchObserver):
+            events = captured
+
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
@@ -636,6 +653,11 @@ def test_transport_metadata_tracks_auth_retry_redirect_and_duplicate_response_he
         try:
             await service.download(DownloadRequest(url="https://example.test/gallery"))
             assert starts == 2
+            (event,) = captured
+            assert event.image_url == "image:42"
+            assert event.request_url == "https://example.test/start?initial=one"
+            assert event.response_url == "https://example.test/final?redirect=two"
+            assert all(value not in repr(event) for value in ("image:42", "initial=one", "redirect=two"))
             metadata = observed["metadata"]
             assert metadata.initial_request.url.endswith("initial=one")  # type: ignore[union-attr]
             assert metadata.final_request.url.endswith("redirect=two")  # type: ignore[union-attr]
@@ -655,7 +677,11 @@ def test_recovery_bare_request_keeps_plugin_data_and_dto_replaces_it(tmp_path: P
         service = _service(tmp_path)
         observed: dict[str, object] = {}
 
-        class Site:
+        captured: list[DownloadEvent] = []
+
+        class Site(_FetchObserver):
+            events = captured
+
             def validate_config(self, _config: object, _app_settings: object) -> None:
                 return None
 
@@ -708,6 +734,11 @@ def test_recovery_bare_request_keeps_plugin_data_and_dto_replaces_it(tmp_path: P
         service.gateway.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         try:
             await service.download(DownloadRequest(url="https://example.test/gallery"))
+            assert len(captured) == 2
+            assert {(e.image_url, e.request_url, e.response_url) for e in captured} == {
+                (f"image:{name}", f"https://example.test/recovered/{name}", f"https://example.test/recovered/{name}")
+                for name in ("inherit", "replace")
+            }
             assert observed["image:inherit"].plugin_data == {"phase": "initial"}  # type: ignore[union-attr]
             assert observed["image:replace"].plugin_data == {"phase": "replacement"}  # type: ignore[union-attr]
             assert observed["image:inherit"].initial_request.url.endswith("/recovered/inherit")  # type: ignore[union-attr]

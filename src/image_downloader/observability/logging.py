@@ -84,6 +84,7 @@ _SAFE_EVENTS = {
     "download_cancelled",
     "operation_failed",
     "operation_started",
+    "download_event_failed",
     "plugin_call_started",
     "plugin_call_finished",
     "plugin_selected",

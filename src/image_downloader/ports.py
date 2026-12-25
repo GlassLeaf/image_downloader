@@ -15,7 +15,6 @@ from .exceptions import AuthenticationError, UnsupportedSiteFeatureError
 from .immutable import freeze_json
 from .models import (
     AdditionalFileHookContext,
-    AdditionalFileHookPoint,
     AdditionalFileReceiveResult,
     AdditionalFileSaveResult,
     AdditionalFileSpec,
@@ -25,6 +24,8 @@ from .models import (
     AuthStatus,
     AuthVerification,
     Chapter,
+    DownloadEvent,
+    DownloadHook,
     DownloadManifest,
     ImageArtifact,
     ImageFetchRequest,
@@ -533,10 +534,20 @@ class UpdateProvider(Protocol):
 
 
 @runtime_checkable
-class AdditionalFileProvider(Protocol):
-    """Optional pair; callbacks are independently optional."""
+class DownloadHookProvider(Protocol):
+    """Optional site plugin callbacks for one download attempt."""
 
-    def additional_file_hook_points(self, context: PluginExecutionContext) -> tuple[AdditionalFileHookPoint, ...]: ...
+    def download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]: ...
+
+
+@runtime_checkable
+class DownloadEventObserver(Protocol):
+    async def on_download_event(self, event: DownloadEvent, context: PluginExecutionContext) -> None: ...
+
+
+@runtime_checkable
+class AdditionalFileProvider(Protocol):
+    """Provide files for subscribed download stages."""
 
     async def additional_files(
         self, hook: AdditionalFileHookContext, context: PluginExecutionContext

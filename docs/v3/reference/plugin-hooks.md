@@ -120,33 +120,125 @@ no_images / not_acquiredになる。未指定の旧プラグイン・組込み�
 
 <a id="optional-additional-files"></a>
 
+## ダウンロードフックの共通宣言
+
+サイトプラグインは試行ごとに1回、同期メソッド `download_hooks(context)` で購読する段階と用途を指定します。
+`notify=True` で通知、`additional_files=True` で追加ファイルを有効にします。
+両方を選んだ場合も同じ段階のコールバックは用途ごとに1回です。
+
+```python
+from image_downloader import (
+    AdditionalFileSpec, DownloadEvent, DownloadHook, DownloadHookPoint, PluginExecutionContext,
+)
+
+
+class ProgressObserver:
+    def download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]:
+        return (
+            DownloadHook(DownloadHookPoint.IMAGE_FETCH_SUCCEEDED, notify=True),
+            DownloadHook(DownloadHookPoint.IMAGE_FAILED, notify=True, additional_files=True),
+        )
+
+    async def on_download_event(self, event: DownloadEvent, context: PluginExecutionContext) -> None:
+        print(event.chapter_number, event.image_index, event.point)
+
+    async def additional_files(self, hook, context):
+        event = hook.event
+        name = f"errors/{event.image_index}-{event.attempt_number}.txt"
+        return (AdditionalFileSpec("failure", name, data=event.failure_stage.value.encode()),)
+```
+
+本体は宣言を試行ごとに固定します。併用する場合は `DownloadHook(point, notify=True, additional_files=True)` と書きます。
+同じ段階の `on_download_event(event, context)` と `additional_files(hook, context)` は同じ読み取り専用の `DownloadEvent` を共有します。
+`BEFORE_MANIFEST` では `event.chapter_number` は `None`、章の通知では `event.image_index` は `None` です。
+空のタプルは購読なしです。重複した宣言は用途をまとめます。不備のある用途だけを無効にします。
+宣言が例外を送出するかタプル以外を返すと、その試行の購読を無効にします。
+通知の通常例外は診断ログに記録し、追加ファイルの失敗は追加ファイル結果に記録します。
+後続の用途と次の画像も実行します。キャンセルは本体へ伝播します。
+
+| DownloadHookPoint | 発火条件 | 併用時の順序 |
+| --- | --- | --- |
+| `BEFORE_MANIFEST` | 一覧取得前に試行ごとに1回。章番号・章IDは None | 追加ファイルの受信・一時保管 → 通知 |
+| `CHAPTER_READY` | 一覧取得後、章ごと | 追加ファイル → 通知 |
+| `BEFORE_IMAGE_FETCH` | create_image_request の前 | 追加ファイル → 通知 |
+| `IMAGE_FETCH_SUCCEEDED` | 復旧を含む本文取得成功後、変換前 | 通知 → 追加ファイル |
+| `BEFORE_IMAGE_SAVE` | 変換後、保存先決定前 | 追加ファイル → 通知 |
+| `AFTER_IMAGE_SAVE` | 保存・スキップ確定後 | 通知 → 追加ファイル |
+| `IMAGE_FAILED` | 画像の失敗結果確定時 | 通知 → 追加ファイル（data のみ） |
+| `CHAPTER_RESULT_READY` | 全章の通常処理完了後、章ごとに saved、skipped、failed を集計 | 通知 → 追加ファイル |
+
+### 旧 API からの移行
+
+旧 DownloadEventPoint と AdditionalFileHookPoint を DownloadHookPoint に統合しました。
+download_event_points と additional_file_hook_points を download_hooks にまとめ、列挙値を DownloadHook で包みます。
+旧 after_manifest、before_image_request、after_image_request、after_download は順に
+chapter_ready、before_image_fetch、image_fetch_succeeded、chapter_result_ready に変わります。
+追加ファイル用設定の additional_points、保存名や JSON にも新しい値を使います。
+旧出力は自動改名されず、再取得すると新旧ファイルが併存することがあります。
+署名付きプラグインを変更した場合は再署名してからインストールしてください。
+
+### 画像の識別子と通信 URL
+
+`DownloadEvent` は次の3項目を持ちます。章の通知ではすべて `None` です。
+
+| 項目 | 意味 |
+| --- | --- |
+| `image_url` | 画像イベントで渡す `ImageResource.url`。HTTP URL のほか、`image:123` などの識別子も使えます。 |
+| `request_url` | 取得に成功した試行で最初に送信した URL。認証復旧で再発行した場合は復旧後の URL です。 |
+| `response_url` | リダイレクトを経て画像本文を返した最終 URL です。 |
+
+`BEFORE_IMAGE_FETCH` と取得失敗時の `IMAGE_FAILED` では通信 URL は両方とも `None` です。
+`IMAGE_FETCH_SUCCEEDED` 以降は保存スキップ、変換失敗、保存失敗でも両方を参照できます。
+途中の HTTP 応答や再試行ごとの URL は含みません。署名やトークンを含む可能性があるため、
+3項目は `repr(event)` から除外します。辞書への変換や個別のログ出力では値がそのまま残ります。
+
+たとえば画像の参照先が別 URL へ転送されたかを確認するには、次のようにします。
+
+```python
+def download_hooks(self, context):
+    return (DownloadHook(DownloadHookPoint.IMAGE_FETCH_SUCCEEDED, notify=True),)
+
+
+async def on_download_event(self, event, context):
+    if event.request_url != event.response_url:
+        print(event.chapter_number, event.image_index, "転送先から取得しました")
+```
+
+各通知は完了を待ちます。異なる画像は並行して進むことがあります。通常の例外や None 以外の戻り値は
+診断ログに記録して続行します。キャンセルは本体に伝わります。未到達の段階は呼びません。
+operation_id、attempt_number、chapter_number、chapter_id、image_index で対象を識別します。
+前の試行の確定結果を再利用するとき、画像イベントの再発行は省きます。章の件数には再利用分も含みます。
+デスクトップ・メール通知の設定に関係なく実行され、通知先への配信結果や操作全体の最終集計は対象外です。
+
 ## 任意の追加ファイル
 
 選択されたsite pluginは任意に `AdditionalFileProvider` を実装できる。
-必須 `SitePlugin` は変更しない。最初の2メソッドは対で実装し、callbackは個別に省略できる。
+追加ファイルを提供する段階は `additional_files=True` で指定し、受信後・保存後のコールバックは個別に省略できます。
 
 | メソッド | シグネチャ・戻り値 |
 | --- | --- |
-| 宣言 | `additional_file_hook_points(self, context: PluginExecutionContext) -> tuple[AdditionalFileHookPoint, ...]` |
+| 宣言 | `download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]` |
 | 提供処理 | `async additional_files(self, hook: AdditionalFileHookContext, context: PluginExecutionContext) -> tuple[AdditionalFileSpec, ...]` |
 | 受信後のコールバック | `async additional_file_received(self, result: AdditionalFileReceiveResult, context: PluginExecutionContext) -> None` |
 | 保存後のコールバック | `async additional_file_saved(self, result: AdditionalFileSaveResult, context: PluginExecutionContext) -> None` |
 
-宣言は各download試行で一回、同期・副作用なし。結果を固定し、宣言順によらず以下の順で呼ぶ。
-未知・重複段階、非tuple、片方だけの実装はdeclaration failureを記録し、その試行で無効化する。
+
+`hook.event` で通知と同じ DownloadEvent を参照できます。追加ファイルの宣言は処理段階の順に実行します。
+
 
 | 段階 | 呼出し時点・利用可能なコンテキスト |
 | --- | --- |
 | `BEFORE_MANIFEST` | inspect前に一回。manifest/chapter/imageはNone |
-| `AFTER_MANIFEST` | manifest検証・章保存先決定後、章ごと。manifest/chapterあり |
-| `BEFORE_IMAGE_REQUEST` | create_image_request前、対象画像ごと。imageもあり |
-| `AFTER_IMAGE_REQUEST` | auth/recoveryを含む画像取得の最終成功後、変換前。responseもあり |
+| `CHAPTER_READY` | manifest検証・章保存先決定後、章ごと。manifest/chapterあり |
+| `BEFORE_IMAGE_FETCH` | create_image_request前、対象画像ごと。imageもあり |
+| `IMAGE_FETCH_SUCCEEDED` | auth/recoveryを含む画像取得の最終成功後、変換前。responseもあり |
 | `BEFORE_IMAGE_SAVE` | 変換後、画像保存先割り当て前。artifactもあり |
 | `AFTER_IMAGE_SAVE` | 保存またはスキップ後。image_outcomeに確定パス・状態あり |
-| `AFTER_DOWNLOAD` | 画像処理通常完了後、章ごと。chapter_resultあり。plugin cleanupより前 |
+| `IMAGE_FAILED` | image_outcome と event.failure_stage を参照可能。data のみを許可し、request は送信前に失敗として記録します |
+| `CHAPTER_RESULT_READY` | 画像処理通常完了後、章ごと。chapter_resultあり。plugin cleanupより前 |
 
 主処理失敗・キャンセルで未到達の段階は呼ばない。画像失敗を結果として返す通常完了では
-AFTER_DOWNLOADを呼ぶが、後続cleanupで全体が失敗し得る。inspection・plan/dry-run・更新確認だけでは
+CHAPTER_RESULT_READYを呼ぶが、後続cleanupで全体が失敗し得る。inspection・plan/dry-run・更新確認だけでは
 宣言も追加処理も実行しない。
 
 仕様は `AdditionalFileSpec(file_id, relative_path, request=...)` または `data=bytes`。
@@ -417,7 +509,7 @@ class WatermarkProcessor:
 | プロセッサーの契約 | [加工履歴プロセッサー](../../../plugin-sources/artifact-history-processor/artifact_history_processor.py) |
 | Pillowでの縮小 | [リサイズプロセッサー](../../../plugin-sources/resize-processor/resize_processor.py) |
 | 要求・サイト変換での画像メタデータと、許可したプロセッサーへの受渡し | [メタデータ連携の組合せ](../../../examples/plugin-v3-metadata-bridge/README.md) |
-| 全7段階の追加ファイル・必須データ連携・cleanup | [追加ファイルパッケージ](../../../examples/plugin-v3-additional-files/README.md) |
+| 全8段階の追加ファイル・必須データ連携・cleanup | [追加ファイルパッケージ](../../../examples/plugin-v3-additional-files/README.md) |
 | 保管庫認証・追加origin・保存指定・設定付き選択・短命URL・workflow | [ローカル機能ラボ](../../../examples/plugin-v3-feature-lab/README.md) |
 | Cookie認証のプラグインと、実ブラウザ確認の分離 | [Cookie認証例](../../../examples/plugin-v3-feature-lab/cookie-gallery/plugin.py)、[隔離環境の手動試験](../../../manual-tests/browser-cookies/README.md) |
 

@@ -15,10 +15,11 @@ from selectolax.lexbor import LexborHTMLParser
 
 from image_downloader import (
     AdditionalFileHookContext,
-    AdditionalFileHookPoint,
     AdditionalFileSpec,
     AuthFlow,
     Chapter,
+    DownloadHook,
+    DownloadHookPoint,
     DownloadManifest,
     ImageArtifact,
     ImageResource,
@@ -47,9 +48,7 @@ def _configured_headers(config: Mapping[str, object], key: str) -> dict[str, str
             raise ValueError(f"Giga: invalid header name in {key}")
         if name.lower() in {"authorization", "proxy-authorization", "cookie"}:
             raise ValueError(f"Giga: use authentication settings for {name}")
-        if not isinstance(value, str) or any(
-            ord(char) < 32 and char != "\t" or ord(char) > 126 for char in value
-        ):
+        if not isinstance(value, str) or any(ord(char) < 32 and char != "\t" or ord(char) > 126 for char in value):
             raise ValueError(f"Giga: invalid header value in {key}.{name}")
         if value != value.strip():
             raise ValueError(f"Giga: leading or trailing whitespace in {key}.{name}")
@@ -117,6 +116,7 @@ class GigaPlugin:
             raise ValueError(f"Giga: unknown configuration keys: {', '.join(sorted(unknown))}")
         for key in HEADER_KEYS:
             _configured_headers(config, key)
+
     # devtools:end validate_config
 
     # devtools:begin matches
@@ -127,6 +127,7 @@ class GigaPlugin:
             return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
         except ValueError:
             return False
+
     # devtools:end matches
 
     async def get_json(self, url: str, context: PluginExecutionContext) -> dict:
@@ -196,6 +197,7 @@ class GigaPlugin:
         )
         self._info_json = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
         return manifest
+
     # devtools:end inspect
 
     # devtools:begin create_image_request
@@ -203,6 +205,7 @@ class GigaPlugin:
         headers = _request_headers(context.config, "image_headers")
         headers.update({name.lower(): value for name, value in image.headers.items()})
         return RequestSpec(image.url, headers=headers, referer=image.referer)
+
     # devtools:end create_image_request
 
     # devtools:begin recover_image_request
@@ -210,11 +213,13 @@ class GigaPlugin:
         self, image: ImageResource, failed: RequestSpec, response: RequestResponse, context: PluginExecutionContext
     ) -> None:
         return None
+
     # devtools:end recover_image_request
 
     # devtools:begin auth_flow
     def auth_flow(self, context: PluginExecutionContext) -> AuthFlow | None:
         return None
+
     # devtools:end auth_flow
 
     # devtools:begin transform_image
@@ -239,10 +244,11 @@ class GigaPlugin:
             with BytesIO() as output:
                 transformed.save(output, format="PNG", optimize=True)
                 return replace(artifact, data=output.getvalue(), content_type="image/png", extension="png")
+
     # devtools:end transform_image
 
-    def additional_file_hook_points(self, context: PluginExecutionContext) -> tuple[AdditionalFileHookPoint, ...]:
-        return (AdditionalFileHookPoint.AFTER_MANIFEST,)
+    def download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]:
+        return (DownloadHook(DownloadHookPoint.CHAPTER_READY, additional_files=True),)
 
     async def additional_files(
         self, hook: AdditionalFileHookContext, context: PluginExecutionContext

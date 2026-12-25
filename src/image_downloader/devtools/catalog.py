@@ -131,8 +131,8 @@ FEATURES = (
     Feature(
         "additional-files",
         "追加ファイル・7段階・コールバック",
-        ("additional_file_hook_points", "additional_files", "additional_file_received", "additional_file_saved"),
-        defaults={"additional_points": ["after_download"], "additional_url": ""},
+        ("download_hooks", "additional_files", "additional_file_received", "additional_file_saved"),
+        defaults={"additional_points": ["chapter_result_ready"], "additional_url": ""},
         questions=(
             ("additional_points", "実行段階（カンマ区切り、全段階はall）"),
             ("additional_url", "追加ファイルURL（空ならメタデータJSON）"),

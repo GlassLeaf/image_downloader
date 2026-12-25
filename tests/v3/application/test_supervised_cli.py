@@ -77,7 +77,7 @@ def configure(
         from pathlib import Path
         from image_downloader import (BaseAuthFlow, AuthLease, Chapter, DownloadManifest, ImageResource,
                                       RequestSpec, UpdateCandidate, UpdateSnapshot,
-                                      AdditionalFileSpec, AdditionalFileHookPoint)
+                                      AdditionalFileSpec, DownloadHook, DownloadHookPoint)
 
         ORIGIN = {origin!r}
         FAULT = {fault!r}
@@ -145,8 +145,8 @@ def configure(
                         image.transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(output, 'PNG')
                     return replace(artifact, data=output.getvalue(), content_type='image/png', extension='.png')
                 return artifact
-            def additional_file_hook_points(self, context):
-                return (AdditionalFileHookPoint.AFTER_IMAGE_SAVE,) if ADDITIONAL else ()
+            def download_hooks(self, context):
+                return (DownloadHook(DownloadHookPoint.AFTER_IMAGE_SAVE, additional_files=True),) if ADDITIONAL else ()
             async def additional_files(self, hook, context):
                 index = hook.image.index
                 return (AdditionalFileSpec(f'meta-{{index}}', f'metadata/{{index}}.txt', data=b'metadata'),)

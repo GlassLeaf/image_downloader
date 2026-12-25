@@ -12,7 +12,7 @@ from PIL import Image
 import image_downloader as plugin_api
 
 from image_downloader import (
-    AdditionalFileHookPoint, AdditionalFileSpec, AuthenticationError, Chapter,
+    DownloadHook, DownloadHookPoint, AdditionalFileSpec, AuthenticationError, Chapter,
     DownloadManifest, ImageFetchRequest, ImageResource, ImageSaveOptions,
     AuthLease, AuthMode, BaseAuthFlow, RequestSpec, UpdateCandidate, UpdateSnapshot,
 )
@@ -114,7 +114,7 @@ class GeneratedSupport:
             if key in config and (type(config[key]) is not int or config[key] <= 0):
                 raise ValueError(key + " must be a positive integer")
         for point in config.get("additional_points", ()):
-            AdditionalFileHookPoint(point)
+            DownloadHookPoint(point)
 
     def matches(self, url, config):
         hosts = config.get("hosts", ())
@@ -296,13 +296,16 @@ class GeneratedSupport:
                 html_tree(response.body).css(context.config.get("update_selector", "a[href]")))
         return UpdateSnapshot(url, candidates, datetime.now(UTC))
 
-    def additional_file_hook_points(self, context):
-        return tuple(AdditionalFileHookPoint(value) for value in context.config.get("additional_points", ()))
+    def download_hooks(self, context):
+        return tuple(
+            DownloadHook(DownloadHookPoint(value), additional_files=True)
+            for value in context.config.get("additional_points", ())
+        )
 
     async def additional_files(self, hook, context):
         name = hook.point.value + "-" + str(hook.image.index if hook.image else 0)
         url = context.config.get("additional_url")
-        if url:
+        if url and hook.point != DownloadHookPoint.IMAGE_FAILED:
             return (AdditionalFileSpec(name, name + ".bin", request=RequestSpec(url)),)
         data = json.dumps({"point": hook.point.value, "source": hook.operation_url,
                            "image": hook.image.url if hook.image else None}, ensure_ascii=False).encode()

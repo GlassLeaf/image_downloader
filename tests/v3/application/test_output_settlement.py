@@ -14,9 +14,16 @@ from image_downloader import DownloadRequest, ImageResource, WorkflowRequest
 from image_downloader.application.workflow_retry import ImageLedger
 from image_downloader.configuration.models import AppConfig
 from image_downloader.models import (
-    AdditionalFileHookPoint as Point,
+    AdditionalFileSpec,
+    Chapter,
+    DownloadHook,
+    DownloadManifest,
+    ImageOutcome,
+    ImageOutcomeKind,
 )
-from image_downloader.models import AdditionalFileSpec, Chapter, DownloadManifest, ImageOutcome, ImageOutcomeKind
+from image_downloader.models import (
+    DownloadHookPoint as Point,
+)
 from image_downloader.observability.chapter_reporter import ChapterReporter
 from image_downloader.observability.events import EventName
 from image_downloader.observability.logging import DownloadLogger
@@ -50,8 +57,8 @@ def test_cancellation_keeps_committed_image_in_chapter_log_and_workflow(tmp_path
             if stage == "hook":
                 monkeypatch.setattr(
                     RetryGallery,
-                    "additional_file_hook_points",
-                    lambda self, context: (Point.AFTER_IMAGE_SAVE,),
+                    "download_hooks",
+                    lambda self, context: (DownloadHook(Point.AFTER_IMAGE_SAVE, additional_files=True),),
                     raising=False,
                 )
                 monkeypatch.setattr(RetryGallery, "additional_files", block, raising=False)

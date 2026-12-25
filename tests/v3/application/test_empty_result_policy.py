@@ -241,8 +241,8 @@ def test_inspect_zero_chapters_does_not_enforce_download_rejection(tmp_path):
 def test_additional_files_keep_existing_order_and_prior_saves_on_rejection(tmp_path, monkeypatch, permission):
     from support.additional_files import URL, install, service
 
-    from image_downloader import AdditionalFileHookPoint as Point
     from image_downloader import AdditionalFileSpec as Spec
+    from image_downloader import DownloadHookPoint as Point
     from image_downloader.plugins.builtin import GenericHtmlPlugin
 
     seen = []
@@ -263,7 +263,7 @@ def test_additional_files_keep_existing_order_and_prior_saves_on_rejection(tmp_p
 
     install(
         monkeypatch,
-        (Point.BEFORE_MANIFEST, Point.AFTER_MANIFEST, Point.BEFORE_IMAGE_REQUEST, Point.AFTER_DOWNLOAD),
+        (Point.BEFORE_MANIFEST, Point.CHAPTER_READY, Point.BEFORE_IMAGE_FETCH, Point.CHAPTER_RESULT_READY),
         provider,
     )
     monkeypatch.setattr(GenericHtmlPlugin, "inspect", inspect)
@@ -277,11 +277,11 @@ def test_additional_files_keep_existing_order_and_prior_saves_on_rejection(tmp_p
                 assert len(tuple(runtime.outputs.root.rglob("*.txt"))) == 4
             else:
                 assert len((await runtime.download(DownloadRequest(url=URL))).saved_files) == 1
-            assert seen[:3] == [(Point.BEFORE_MANIFEST, None), (Point.AFTER_MANIFEST, 1), (Point.AFTER_MANIFEST, 2)]
+            assert seen[:3] == [(Point.BEFORE_MANIFEST, None), (Point.CHAPTER_READY, 1), (Point.CHAPTER_READY, 2)]
             assert seen[3:] == (
                 []
                 if permission is False
-                else [(Point.BEFORE_IMAGE_REQUEST, 1), (Point.AFTER_DOWNLOAD, 1), (Point.AFTER_DOWNLOAD, 2)]
+                else [(Point.BEFORE_IMAGE_FETCH, 1), (Point.CHAPTER_RESULT_READY, 1), (Point.CHAPTER_RESULT_READY, 2)]
             )
             assert all(path.read_bytes() == b"retained" for path in runtime.outputs.root.rglob("*.txt"))
 

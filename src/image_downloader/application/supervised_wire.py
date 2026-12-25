@@ -67,7 +67,7 @@ _ENUMS = {
         models.ImageOutcomeKind,
         models.FailureKind,
         models.UpdateChangeKind,
-        models.AdditionalFileHookPoint,
+        models.DownloadHookPoint,
         EventName,
     )
 }

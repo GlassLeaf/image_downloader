@@ -23,9 +23,10 @@ from ..exceptions import SecretNotFoundError
 from ..media.image_processor import ImageProcessor
 from ..media.transform_executor import TransformExecutor
 from ..models import (
-    AdditionalFileHookPoint,
     AdditionalFileSpec,
     Chapter,
+    DownloadHook,
+    DownloadHookPoint,
     DownloadManifest,
     ImageResource,
     PluginDataView,
@@ -152,17 +153,30 @@ def validate_return(method: str, value: Any, invoker: PluginInvoker) -> None:
 
 
 def validate_optional_return(method: str, value: Any, invoker: PluginInvoker) -> None:
-    if method == "additional_file_hook_points":
+    if method == "download_hooks":
         if (
             not isinstance(value, tuple)
-            or any(not isinstance(point, AdditionalFileHookPoint) for point in value)
-            or len(set(value)) != len(value)
+            or any(
+                not isinstance(item, DownloadHook) or not isinstance(item.point, DownloadHookPoint) for item in value
+            )
+            or any(
+                type(item.notify) is not bool
+                or type(item.additional_files) is not bool
+                or not (item.notify or item.additional_files)
+                for item in value
+            )
         ):
-            raise invoker._error(method, "expected a tuple of unique AdditionalFileHookPoint values")
+            raise invoker._error(method, "expected a tuple of DownloadHook declarations with at least one enabled use")
     elif method == "additional_files":
         if not isinstance(value, tuple) or any(not isinstance(item, AdditionalFileSpec) for item in value):
             raise invoker._error(method, "expected tuple[AdditionalFileSpec, ...]")
-    elif method in {"validate_config", "cleanup_after_use", "additional_file_received", "additional_file_saved"}:
+    elif method in {
+        "validate_config",
+        "cleanup_after_use",
+        "additional_file_received",
+        "additional_file_saved",
+        "on_download_event",
+    }:
         if value is not None:
             raise invoker._error(method, "hook must return None")
 
@@ -402,7 +416,7 @@ class DevelopmentSession:
                         "matches",
                         "auth_flow",
                         "output_format_values",
-                        "additional_file_hook_points",
+                        "download_hooks",
                         "image_save_options",
                         "transform_image",
                         "transform",
@@ -417,6 +431,7 @@ class DevelopmentSession:
                 "create_image_request",
                 "recover_image_request",
                 "check_updates",
+                "on_download_event",
                 "additional_files",
                 "additional_file_received",
                 "additional_file_saved",

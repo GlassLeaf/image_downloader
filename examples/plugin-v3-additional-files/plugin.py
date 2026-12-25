@@ -6,10 +6,11 @@ import json
 
 from image_downloader import (
     AdditionalFileHookContext,
-    AdditionalFileHookPoint,
     AdditionalFileReceiveResult,
     AdditionalFileSaveResult,
     AdditionalFileSpec,
+    DownloadHook,
+    DownloadHookPoint,
     DownloadManifest,
     ImageFetchRequest,
     ImageResource,
@@ -29,15 +30,15 @@ class GalleryPlugin(BaseGallery):
         self.variants: dict[int, str] = {}
         self.saved: dict[str, tuple[str, bytes]] = {}
 
-    def additional_file_hook_points(self, context: PluginExecutionContext) -> tuple[AdditionalFileHookPoint, ...]:
-        return tuple(AdditionalFileHookPoint)
+    def download_hooks(self, context: PluginExecutionContext) -> tuple[DownloadHook, ...]:
+        return tuple(DownloadHook(point, additional_files=True) for point in DownloadHookPoint)
 
     async def additional_files(
         self, hook: AdditionalFileHookContext, context: PluginExecutionContext
     ) -> tuple[AdditionalFileSpec, ...]:
         point = hook.point
         origin = local_origin(context.config["origin"])
-        if point == AdditionalFileHookPoint.BEFORE_MANIFEST:
+        if point == DownloadHookPoint.BEFORE_MANIFEST:
             return (
                 AdditionalFileSpec(
                     "bootstrap",
@@ -45,7 +46,7 @@ class GalleryPlugin(BaseGallery):
                     request=RequestSpec(f"{origin}/samples/{self.slug}/bootstrap"),
                 ),
             )
-        if point == AdditionalFileHookPoint.BEFORE_IMAGE_REQUEST:
+        if point == DownloadHookPoint.BEFORE_IMAGE_FETCH:
             assert hook.image is not None
             return (
                 AdditionalFileSpec(
@@ -54,7 +55,7 @@ class GalleryPlugin(BaseGallery):
                     request=RequestSpec(f"{origin}/samples/{self.slug}/metadata"),
                 ),
             )
-        if point == AdditionalFileHookPoint.AFTER_DOWNLOAD:
+        if point == DownloadHookPoint.CHAPTER_RESULT_READY:
             assert hook.chapter_result is not None
             data = {
                 "images": len(hook.chapter_result.outcomes),
@@ -64,6 +65,9 @@ class GalleryPlugin(BaseGallery):
             return (AdditionalFileSpec("summary", "metadata/summary.json", data=json.dumps(data).encode()),)
         # Public facts only: never persist request headers, cookies or credentials.
         data: dict[str, object] = {"point": point.value}
+        if point == DownloadHookPoint.IMAGE_FAILED and hook.event and hook.event.failure_stage:
+            data["failure_stage"] = hook.event.failure_stage.value
+            data["attempt"] = hook.event.attempt_number
         if hook.chapter is not None:
             data["chapter"] = hook.chapter.chapter_id
         if hook.response is not None:

@@ -24,8 +24,8 @@ from ..media.artifact_pipeline import ArtifactPipeline
 from ..media.pipeline_binding import PreparedPipelineBinding
 from ..media.processor_chain import OperationProcessorChain
 from ..models import (
-    AdditionalFileHookPoint,
     Chapter,
+    DownloadHookPoint,
     DownloadManifest,
     DownloadResult,
 )
@@ -45,6 +45,7 @@ from .additional_files import AdditionalFiles
 from .chapter_executor import ChapterExecutor
 from .dependencies import _RuntimeDependencies
 from .download_context import DownloadContext
+from .download_hooks import DownloadHookDispatcher
 from .image_executor import ImageOperationError
 from .image_outcomes import NullImageOutcomeSink
 from .requests import DownloadRequest
@@ -197,16 +198,18 @@ class DownloadExecutor:
             image_format=request.image_format,
             image_quality=request.image_quality,
         )
-        await additional.initialize()
-        await additional.run(AdditionalFileHookPoint.BEFORE_MANIFEST)
+        hooks = DownloadHookDispatcher(site, self.logger, additional)
+        await hooks.initialize()
+        await hooks.emit(DownloadHookPoint.BEFORE_MANIFEST)
         manifest = self.operations.normalize_manifest(
             await site.invoker.inspect(site.plugin, request.url, site.context), request.url
         )
         if ledger is not None:
             ledger.begin(manifest, site.record.id)
+        hooks.manifest = manifest
         await additional.flush_pending(manifest)
         for chapter in manifest.chapters:
-            await additional.run(AdditionalFileHookPoint.AFTER_MANIFEST, manifest=manifest, chapter=chapter)
+            await hooks.emit(DownloadHookPoint.CHAPTER_READY, chapter)
         self._validate_empty_manifest_policy(manifest)
         if not manifest.chapters:
             await self._empty_reporter(manifest, site.record, request.url, plugin_values)
@@ -230,17 +233,14 @@ class DownloadExecutor:
                     request.url,
                     plugin_values,
                     ledger if ledger is not None else NullImageOutcomeSink(),
-                    additional,
                     unexpected_errors_are_fatal=ledger is not None,
+                    hooks=hooks,
                 )
             )
             result = DownloadResult(request.url, manifest, tuple(results))
         for chapter_result in result.chapters:
-            await additional.run(
-                AdditionalFileHookPoint.AFTER_DOWNLOAD,
-                manifest=manifest,
-                chapter=chapter_result.chapter,
-                chapter_result=chapter_result,
+            await hooks.emit(
+                DownloadHookPoint.CHAPTER_RESULT_READY, chapter_result.chapter, result=chapter_result
             )
         return replace(result, additional_files=tuple(ledger.additional_files if ledger else additional.outcomes))
 

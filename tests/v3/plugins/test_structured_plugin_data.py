@@ -11,10 +11,10 @@ from support.additional_files import URL, install, png, service
 
 from image_downloader import (
     PLUGIN_API_FEATURES,
-    AdditionalFileHookPoint,
     AdditionalFileSpec,
     AuthLease,
     Chapter,
+    DownloadHookPoint,
     DownloadManifest,
     DownloadRequest,
     ImageResource,
@@ -180,7 +180,7 @@ def test_parallel_download_recovery_and_additional_callbacks_receive_scoped_view
     monkeypatch.setattr(GenericHtmlPlugin, "create_image_request", request)
     monkeypatch.setattr(GenericHtmlPlugin, "recover_image_request", recover)
     monkeypatch.setattr(GenericHtmlPlugin, "transform_image", transform)
-    install(monkeypatch, tuple(AdditionalFileHookPoint), provider, receive, save)
+    install(monkeypatch, tuple(DownloadHookPoint), provider, receive, save)
     body = png()
 
     def handler(request):

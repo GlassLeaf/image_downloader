@@ -1144,14 +1144,40 @@ class WorkflowPruneResult:
         object.__setattr__(self, "deleted_run_ids", tuple(self.deleted_run_ids))
 
 
-class AdditionalFileHookPoint(StrEnum):
+class DownloadHookPoint(StrEnum):
     BEFORE_MANIFEST = "before_manifest"
-    AFTER_MANIFEST = "after_manifest"
-    BEFORE_IMAGE_REQUEST = "before_image_request"
-    AFTER_IMAGE_REQUEST = "after_image_request"
+    CHAPTER_READY = "chapter_ready"
+    BEFORE_IMAGE_FETCH = "before_image_fetch"
+    IMAGE_FETCH_SUCCEEDED = "image_fetch_succeeded"
     BEFORE_IMAGE_SAVE = "before_image_save"
     AFTER_IMAGE_SAVE = "after_image_save"
-    AFTER_DOWNLOAD = "after_download"
+    IMAGE_FAILED = "image_failed"
+    CHAPTER_RESULT_READY = "chapter_result_ready"
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadHook:
+    point: DownloadHookPoint
+    notify: bool = False
+    additional_files: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadEvent:
+    point: DownloadHookPoint
+    operation_id: str
+    attempt_number: int
+    chapter_number: int | None
+    chapter_id: str | None
+    image_index: int | None = None
+    status: ImageOutcomeKind | None = None
+    failure_stage: FailureKind | None = None
+    saved: int = 0
+    skipped: int = 0
+    failed: int = 0
+    image_url: str | None = field(default=None, repr=False)
+    request_url: str | None = field(default=None, repr=False)
+    response_url: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1164,11 +1190,12 @@ class AdditionalFileSpec:
 
 @dataclass(frozen=True, slots=True)
 class AdditionalFileHookContext:
-    point: AdditionalFileHookPoint
+    point: DownloadHookPoint
     operation_id: str
     attempt_number: int
     operation_url: str = field(repr=False)
     invocation_id: str = ""
+    event: DownloadEvent | None = None
     manifest: DownloadManifest | None = None
     chapter: Chapter | None = None
     image: ImageResource | None = None
@@ -1202,7 +1229,7 @@ class AdditionalFileSaveResult:
 @dataclass(frozen=True, slots=True)
 class AdditionalFileOutcome:
     file_id: str
-    point: AdditionalFileHookPoint
+    point: DownloadHookPoint
     operation_id: str
     invocation_id: str
     attempt_number: int

@@ -10,9 +10,6 @@ import pytest
 from support.additional_files import URL, install, png, service
 
 from image_downloader import (
-    AdditionalFileHookPoint as Point,
-)
-from image_downloader import (
     AdditionalFileSpec as Spec,
 )
 from image_downloader import (
@@ -26,6 +23,9 @@ from image_downloader import (
     UpdateCheckRequest,
     WorkflowPlanRequest,
     WorkflowRequest,
+)
+from image_downloader import (
+    DownloadHookPoint as Point,
 )
 from image_downloader.application.additional_files import additional_file_payload
 from image_downloader.exceptions import AuthenticationError
@@ -57,7 +57,7 @@ def test_all_stages_raw_data_and_cleanup_order(tmp_path, monkeypatch):
         )
 
     async def cleanup(self):
-        assert len([p for p, _ in seen if p == Point.AFTER_DOWNLOAD]) == 2
+        assert len([p for p, _ in seen if p == Point.CHAPTER_RESULT_READY]) == 2
 
     monkeypatch.setattr(GenericHtmlPlugin, "inspect", manifest)
     monkeypatch.setattr(GenericHtmlPlugin, "cleanup_after_use", cleanup, raising=False)
@@ -71,13 +71,13 @@ def test_all_stages_raw_data_and_cleanup_order(tmp_path, monkeypatch):
             assert not result.failures
             assert len(received) == 13 and len(saved) == 14
             assert seen[0] == (Point.BEFORE_MANIFEST, None)
-            assert seen[1:3] == [(Point.AFTER_MANIFEST, 1), (Point.AFTER_MANIFEST, 2)]
+            assert seen[1:3] == [(Point.CHAPTER_READY, 1), (Point.CHAPTER_READY, 2)]
             assert all(x.status == "saved" and x.data == b'{ "raw": 1 }' for x in saved)
             before = [x for x in saved if x.hook.point == Point.BEFORE_MANIFEST]
             assert [x.hook.chapter.number for x in before] == [1, 2]
             for chapter in (1, 2):
                 image_points = [p for p, c in seen if c == chapter]
-                assert image_points == list(Point)[1:]
+                assert image_points == [p for p in Point if p not in (Point.BEFORE_MANIFEST, Point.IMAGE_FAILED)]
             for item in saved:
                 assert Path(item.path).read_bytes() == item.data
             assert all("raw" not in str(asdict(x)) or "data" not in asdict(x) for x in result.additional_files)
@@ -114,7 +114,7 @@ def test_received_key_used_for_request_and_transform(tmp_path, monkeypatch):
         assert request.headers["X-Key"] == "private-test-key"
         return httpx.Response(200, content=data, headers={"content-type": "image/png"}, request=request)
 
-    install(monkeypatch, (Point.BEFORE_IMAGE_REQUEST,), provider, receive)
+    install(monkeypatch, (Point.BEFORE_IMAGE_FETCH,), provider, receive)
     monkeypatch.setattr(GenericHtmlPlugin, "create_image_request", request)
     monkeypatch.setattr(GenericHtmlPlugin, "transform_image", transform)
 
@@ -247,7 +247,7 @@ def test_workflow_retains_image_results_and_history(tmp_path, monkeypatch):
     async def receive(self, result, context):
         received.append((result.hook.image.index, result.hook.attempt_number))
 
-    install(monkeypatch, (Point.BEFORE_IMAGE_REQUEST,), provider, receive)
+    install(monkeypatch, (Point.BEFORE_IMAGE_FETCH,), provider, receive)
     data = png()
 
     def handler(request):
@@ -328,7 +328,7 @@ def test_byte_limit_and_missing_required_key(tmp_path, monkeypatch):
     async def image_request(self, image, context):
         raise AuthenticationError("required key is unavailable")
 
-    install(monkeypatch, (Point.BEFORE_IMAGE_REQUEST,), provider, receive)
+    install(monkeypatch, (Point.BEFORE_IMAGE_FETCH,), provider, receive)
     monkeypatch.setattr(GenericHtmlPlugin, "create_image_request", image_request)
 
     async def scenario():
@@ -350,7 +350,7 @@ def test_cli_serializes_only_safe_outcomes(tmp_path, monkeypatch, capsys):
     async def provider(self, hook, context):
         return (Spec("id", "meta/data", data=b"private-cli-payload"),)
 
-    install(monkeypatch, (Point.AFTER_DOWNLOAD,), provider)
+    install(monkeypatch, (Point.CHAPTER_RESULT_READY,), provider)
     original = httpx.AsyncClient
 
     def client(**kwargs):
@@ -424,7 +424,7 @@ def test_inspection_and_update_do_not_call_provider(tmp_path, monkeypatch):
         raise AssertionError("must not declare")
 
     install(monkeypatch, tuple(Point), provider)
-    monkeypatch.setattr(GenericHtmlPlugin, "additional_file_hook_points", declaration)
+    monkeypatch.setattr(GenericHtmlPlugin, "download_hooks", declaration)
     # Inspection/planning intentionally construct detached gateways of their own.
     original_client = httpx.AsyncClient
 
@@ -476,7 +476,7 @@ def test_after_request_data_is_available_to_parallel_transforms(tmp_path, monkey
             (Chapter(1, "one", images=tuple(ImageResource(f"https://example.test/{i}.png", index=i) for i in (1, 2))),),
         )
 
-    install(monkeypatch, (Point.AFTER_IMAGE_REQUEST,), provider, receive)
+    install(monkeypatch, (Point.IMAGE_FETCH_SUCCEEDED,), provider, receive)
     monkeypatch.setattr(GenericHtmlPlugin, "inspect", manifest)
     monkeypatch.setattr(GenericHtmlPlugin, "transform_image", transform)
 
@@ -499,14 +499,17 @@ def test_invalid_declaration_is_optional(tmp_path, monkeypatch, declaration):
     async def provider(*args):
         raise AssertionError("invalid declaration must disable provider")
 
-    install(monkeypatch, declaration, provider)
+    install(monkeypatch, (), provider)
+    monkeypatch.setattr(GenericHtmlPlugin, "download_hooks", lambda self, context: declaration)
 
     async def scenario():
         runtime = await service(tmp_path)
         try:
             result = await runtime.download(DownloadRequest(url=URL))
             assert len(result.saved_files) == 1
-            assert [(x.phase, x.status) for x in result.additional_files] == [("declaration", "failed")]
+            assert [(x.phase, x.status) for x in result.additional_files] == [("declaration", "failed")] * len(
+                declaration
+            )
         finally:
             await runtime.close()
 
@@ -638,14 +641,14 @@ def test_after_download_runs_for_returned_image_failures(tmp_path, monkeypatch):
             else httpx.Response(404, request=request)
         )
 
-    install(monkeypatch, (Point.AFTER_DOWNLOAD,), provider)
+    install(monkeypatch, (Point.CHAPTER_RESULT_READY,), provider)
 
     async def scenario():
         runtime = await service(tmp_path, handler)
         try:
             result = await runtime.download(DownloadRequest(url=URL))
             assert len(result.failures) == 1 and not result.saved_files
-            assert seen == [Point.AFTER_DOWNLOAD]
+            assert seen == [Point.CHAPTER_RESULT_READY]
             assert any(x.status == "saved" for x in result.additional_files)
         finally:
             await runtime.close()

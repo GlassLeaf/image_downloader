@@ -14,10 +14,10 @@ from support.vault import MemoryKeys
 from tools.sign_local_site_plugin import sign
 
 from image_downloader import (
-    AdditionalFileHookPoint,
     AppConfig,
     AuthenticationError,
     AuthScopeError,
+    DownloadHookPoint,
     DownloadRequest,
     InspectRequest,
     RuntimeComposer,
@@ -143,7 +143,9 @@ def test_local_end_to_end(lab, tmp_path, artificial_stores, monkeypatch, slug):
                 assert not result.failures
                 assert len(result.saved_files) == 4
                 if slug == "additional-files":
-                    assert {item.point for item in result.additional_files} == set(AdditionalFileHookPoint)
+                    assert {item.point for item in result.additional_files} == set(DownloadHookPoint) - {
+                        DownloadHookPoint.IMAGE_FAILED
+                    }
                     second = await service.download(
                         DownloadRequest(plugin_id=lab.plugin_id(slug), url=f"{site.origin}/samples/{slug}/work")
                     )
