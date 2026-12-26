@@ -1,0 +1,17 @@
+# 利用者用。ファイル名のIDをmanifestと一致させる。
+# enabled: true
+# config: {}
+# download_policy: {request_concurrency: 2, preserve_image_start_order: false}
+# 接続・資格情報参照・認証権限はこのファイルへ。共有対象だけをauth.yamlへ。
+selection:
+  origins: [https://example.jp]
+# credentials:
+#   personal: {access_token: ACCESS_TOKEN}
+auth:
+  bindings:
+    main:
+      origins: [https://example.jp]
+      session: {persistence: persistent}
+      access: {credential_access: deny, login: deny, auth_use: allow}
+# connections:
+#   endpoints: {}

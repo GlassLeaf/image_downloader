@@ -1,0 +1,4 @@
+# 共有する認証対象だけ。プラグインID・資格情報・権限は記述しない。
+# targets:
+#   gallery: {origins: [https://example.test]}
+{}

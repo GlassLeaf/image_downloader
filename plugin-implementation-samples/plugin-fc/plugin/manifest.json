@@ -1,0 +1,14 @@
+{
+  "manifest": {
+    "id": "com.example.fc",
+    "publisher": "com.example",
+    "version": "0.1.0",
+    "kind": "site_plugin",
+    "capabilities": [],
+    "entry": {
+      "file": "plugin.py",
+      "class": "FCPlugin"
+    },
+    "config_file": "plugin.yaml"
+  }
+}
