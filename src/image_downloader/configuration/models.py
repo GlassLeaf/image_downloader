@@ -61,7 +61,33 @@ class Profile(StrictModel):
         return value
 
 
+class VerificationOptions(StrictModel):
+    enabled: StrictBool = True
+    include: tuple[StrictStr, ...] = ()
+    exclude: tuple[StrictStr, ...] = ()
+    min_bytes: StrictInt | None = Field(None, ge=0)
+    max_bytes: StrictInt | None = Field(None, ge=0)
+    min_width: StrictInt | None = Field(None, ge=1)
+    max_width: StrictInt | None = Field(None, ge=1)
+    min_height: StrictInt | None = Field(None, ge=1)
+    max_height: StrictInt | None = Field(None, ge=1)
+    min_frames: StrictInt | None = Field(None, ge=1)
+    max_frames: StrictInt | None = Field(None, ge=1)
+    reencoded: StrictBool | None = None
+    decoded: StrictBool | None = None
+    decode_before_save: StrictBool = False
+
+    @model_validator(mode="after")
+    def valid_ranges(self) -> VerificationOptions:
+        for name in ("bytes", "width", "height", "frames"):
+            low, high = getattr(self, "min_" + name), getattr(self, "max_" + name)
+            if low is not None and high is not None and low > high:
+                raise ValueError("minimum exceeds maximum")
+        return self
+
+
 class Output(StrictModel):
+    verification: VerificationOptions = Field(default_factory=VerificationOptions)
     directory_format: StrictStr = "%CHAPTER_NUMBER%_%CONTENT_TITLE%_%CHAPTER_TITLE%"
     filename_format: StrictStr = "%IMAGE_INDEX%.%EXT%"
     existing_file: Literal["overwrite", "skip", "rename", "error"] = "overwrite"

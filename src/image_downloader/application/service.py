@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from functools import partial
 from types import TracebackType
 
@@ -23,6 +24,7 @@ from ..observability.events import EventName, EventPayload
 from ..observability.scope import OperationDiagnosticsScope
 from ..plugins.runtime import PluginRuntime
 from ..storage.transactions import finish_transaction, settle_task
+from .artifact_recording import recording
 from .dependencies import _RuntimeDependencies
 from .download_executor import DownloadExecutor
 from .inspection import InspectionExecutor
@@ -126,7 +128,9 @@ class DownloadService:
                 await self.events.emit(EventName.BEFORE_DOWNLOAD, EventPayload(url=request.url))
                 try:
                     async with self._operations.session_boundary():
-                        return await self._downloads.execute(request, diagnostics)
+                        with recording(self.outputs, self.config.output.verification) as run_id:
+                            result = await self._downloads.execute(request, diagnostics)
+                            return replace(result, artifact_run_id=run_id)
                 finally:
                     await self.events.emit(EventName.AFTER_DOWNLOAD, EventPayload(url=request.url))
 

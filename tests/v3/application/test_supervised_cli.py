@@ -237,6 +237,12 @@ def test_signed_plugin_normal_workflow(tmp_path, gallery_server, mode):
     result, payload = cli(config, origin)
     assert result.returncode == 0, payload
     assert [item["status"] for item in payload["execution"]["result"]["items"]] == ["success"] * 3
+    recorded = list((tmp_path / "data").rglob("image-verification/*/index.json"))
+    assert len(recorded) == 1
+    assert json.loads(recorded[0].read_bytes())["count"] == 6
+    records = [json.loads(line) for line in (recorded[0].parent / "000000.jsonl").read_bytes().splitlines()]
+    assert len({row["path"] for row in records}) == 6
+    assert all(row["sha256"] and row["decoded"] for row in records)
     assert len(seen) == 6
 
 
@@ -385,6 +391,9 @@ def test_supervised_standalone_download(tmp_path, gallery_server):
     config = configure(tmp_path, origin, timeout=None)
     result, payload = cli(config, origin, command="download")
     assert result.returncode == 0, payload
+    run_id = payload["execution"]["result"]["artifact_run_id"]
+    [index] = (tmp_path / "data").rglob(f"image-verification/{run_id}/index.json")
+    assert json.loads(index.read_bytes())["count"] > 0
 
 
 @pytest.mark.parametrize("force_selector", [False, True] if sys.platform == "win32" else [False])

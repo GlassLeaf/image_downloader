@@ -382,6 +382,16 @@ def test_download_validation_reaches_save_boundary(tmp_path, mime, case):
             if case != "invalid":
                 assert len(saved) == 1
                 assert Path(download.saved_files[0]).read_bytes() == body
+                import hashlib
+                import json
+
+                from image_downloader.application.artifact_recording import DIRECTORY
+
+                records = Path(download.saved_files[0]).parent.parent / DIRECTORY / result.run_id
+                assert json.loads((records / "index.json").read_bytes())["count"] == 1
+                evidence = json.loads((records / "000000.jsonl").read_bytes())
+                assert evidence["sha256"] == hashlib.sha256(body).hexdigest()
+                assert evidence["decoded"] and evidence["frames"] == 1
                 if case == "valid":
                     assert not download.failures
                 else:

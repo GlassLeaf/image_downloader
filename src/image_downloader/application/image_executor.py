@@ -23,6 +23,7 @@ from ..exceptions import (
     StorageSafetyError,
     error_info_for,
 )
+from ..media.artifact_pipeline import output_facts
 from ..models import (
     Chapter,
     DownloadHookPoint,
@@ -46,6 +47,7 @@ from ..output.output_lock import OutputDirectoryLocks
 from ..output.output_writer import OutputWriter, SaveReceipt
 from ..storage import FileSystem
 from ..transport.metadata import ImageFetchResult
+from .artifact_recording import fingerprint, record_image
 from .download_context import DownloadContext
 
 _IMAGE_FAILURE_EVENTS = {
@@ -234,6 +236,7 @@ class ImageExecutor:
     def _register_outcome(self, position: int, outcome: ImageOutcome) -> None:
         self.operation.image_outcomes.record(self.chapter_position, position, outcome)
         self.reporter._register(position, outcome)
+        record_image(outcome.path, outcome.evidence)
 
     async def _fetch(self, image: ImageResource) -> ImageFetchResult:
         try:
@@ -323,6 +326,17 @@ class ImageExecutor:
             )
             await self.events.emit(EventName.BEFORE_SAVE, EventPayload(url=image.url))
 
+            async def prepare(path: Path) -> dict:
+                return await asyncio.to_thread(
+                    fingerprint,
+                    path,
+                    processed.data,
+                    output_facts.get(),
+                    self.config.output.verification,
+                    self.operation.pipeline.core,
+                    self.config.media.max_image_pixels,
+                )
+
             def settled(receipt: SaveReceipt) -> None:
                 self._register_outcome(position, self._saved_outcome(image, receipt))
 
@@ -340,6 +354,7 @@ class ImageExecutor:
                 ),
                 processed.data,
                 settled,
+                prepare if self.config.output.verification.enabled else None,
             )
         except asyncio.CancelledError:
             raise
@@ -379,6 +394,7 @@ class ImageExecutor:
             image,
             ImageOutcomeKind(receipt.status),
             str(self.operation.allocator.filesystem.path(receipt.relative_path)),
+            evidence=receipt.evidence if receipt.status == "saved" else {"reason": "skipped"},
         )
 
     async def _report_failure(

@@ -40,8 +40,21 @@ def visible_options(path: str, definitions: Sequence[OptionDefinition]) -> tuple
     return tuple(o for o in definitions if scope in o.commands and o.name not in excluded)
 
 
+_VERIFY_DESCRIPTIONS = {
+    (path, key): value
+    for path in ("verify artifacts", "verify workflow")
+    for key, value in {
+        "file": "Select one output-relative image path.",
+        "run-id": "Select an artifact run by its canonical UUID.",
+        "resume": "Save progress and continue the same selection on the next invocation.",
+    }.items()
+}
+
+
 def _description(option: OptionDefinition, path: str) -> str:
-    description = option.help or "Additional option for this operation."
+    description = (
+        _VERIFY_DESCRIPTIONS.get((path, option.name)) or option.help or "Additional option for this operation."
+    )
     if option.name == "host" and path == "config hosts set":
         description = "Set a DNS hostname without scheme, port, IP, or wildcard; repeat for the complete group."
     elif option.name == "dry-run" and path.startswith("config "):

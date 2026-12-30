@@ -24,6 +24,7 @@ def download_errors(result: DownloadResult | None) -> Iterator[ErrorInfo]:
 
 def download_payload(result: DownloadResult, output_root: Path) -> dict[str, object]:
     return {
+        **({"artifact_run_id": result.artifact_run_id} if getattr(result, "artifact_run_id", None) else {}),
         "saved": result.saved_files,
         "additional_files": additional_file_payload(result, output_root),
         "skipped": result.skipped_files,

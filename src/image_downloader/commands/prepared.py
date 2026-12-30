@@ -148,9 +148,29 @@ class StateArguments(ConfigurationArguments):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VerifyArguments(ConfigurationArguments):
-    verify_resource: Literal["logs", "workflow"]
+    verify_resource: Literal["logs", "workflow", "artifacts"]
     target: str
     source_dir: Path | None = None
+    run_id: str | None = None
+    input_file: Path | None = None
+    level: str | None = None
+    decode: str | None = None
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    reencoded: str | None = None
+    decoded: str | None = None
+    changed_size: bool = False
+    max_seconds: int | None = None
+    max_read_bytes: int | None = None
+    resume: bool = False
+    min_bytes: int | None = None
+    max_bytes: int | None = None
+    min_width: int | None = None
+    max_width: int | None = None
+    min_height: int | None = None
+    max_height: int | None = None
+    min_frames: int | None = None
+    max_frames: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -208,7 +228,7 @@ def command_arguments(name: str, namespace: argparse.Namespace) -> CommandArgume
     }
     if "command_args" in values:
         values["command_args"] = tuple(values["command_args"])
-    for member in ("origin_values", "host_values", "credential_values"):
+    for member in ("include", "exclude", "origin_values", "host_values", "credential_values"):
         if member in values:
             values[member] = tuple(values[member])
     return cast(CommandArguments, argument_type(**values))

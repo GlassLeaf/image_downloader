@@ -18,6 +18,35 @@ GROUPS = (
 
 # name: (purpose group, meaning, behavior when omitted).
 OPTION_HELP = {
+    "level": (
+        "Inspection",
+        "Check presence, byte size, or SHA-256. Enables artifact verification for workflow.",
+        "hash for artifacts",
+    ),
+    "decode": (
+        "Inspection",
+        "After hash match, decode all images or only those without prior full-frame validation.",
+        "unverified for hash",
+    ),
+    "include": ("Inspection", "Match a relative path or file name with a glob. Repeat for alternatives.", "no filter"),
+    "exclude": ("Inspection", "Exclude matching relative paths or file names. Repeat to add exclusions.", "no filter"),
+    "reencoded": ("Inspection", "Filter by final encoding performed by the core.", "no filter"),
+    "decoded": ("Inspection", "Filter by full-frame inspection of the final bytes before save.", "no filter"),
+    "changed-size": (
+        "Inspection",
+        "Report files missing or different in size. Requires a filesystem lookup per candidate.",
+        "no filter",
+    ),
+    "max-seconds": ("Inspection", "Pause after this many seconds, finishing the current image.", "unlimited"),
+    "max-read-bytes": ("Inspection", "Pause after this many image bytes, finishing the current file.", "unlimited"),
+    "min-bytes": ("Inspection", "Minimum recorded bytes (inclusive).", "no filter"),
+    "max-bytes": ("Inspection", "Maximum recorded bytes (inclusive).", "unlimited"),
+    "min-width": ("Inspection", "Minimum recorded width (inclusive).", "no filter"),
+    "max-width": ("Inspection", "Maximum recorded width (inclusive).", "unlimited"),
+    "min-height": ("Inspection", "Minimum recorded height (inclusive).", "no filter"),
+    "max-height": ("Inspection", "Maximum recorded height (inclusive).", "unlimited"),
+    "min-frames": ("Inspection", "Minimum recorded frames (inclusive).", "no filter"),
+    "max-frames": ("Inspection", "Maximum recorded frames (inclusive).", "unlimited"),
     "auth-use": (
         "Authentication",
         "Allow, ask, or deny core-managed Cookie and token use.",

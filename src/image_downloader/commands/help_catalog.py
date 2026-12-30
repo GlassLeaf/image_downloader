@@ -232,11 +232,17 @@ COMMANDS = {
         (("PATH", "Absolute directory, or a single log.log or debug.log file."),),
         ("This checks recorded evidence, not image decoding or content integrity. No downloads are performed.",),
     ),
+    "verify artifacts": command(
+        "Check recorded sizes, SHA-256 and optional frame decoding for one run.",
+        f'verify artifacts "D:\\Images" --run-id {RUN} --level hash --decode unverified',
+        (("PATH", "Absolute output root containing image-verification."),),
+        ("Use --file for one relative path, --include for patterns. Budgets stop between files.",),
+    ),
     "verify workflow": command(
         "Check a saved run's selected URLs, expected files, and chapter logs under a source directory.",
         f'verify workflow {RUN} --source-dir "C:\\Downloads"',
         (("RUN_ID", "Canonical UUID of a saved workflow run."),),
-        ("--source-dir is required. File existence and size are checked; image contents are not decoded.",),
+        ("--source-dir is required. Add --level hash to compare the saved image bytes.",),
     ),
     "credential": command(
         "Manage plugin and SMTP credentials without displaying secret values.", "credential plugin list"

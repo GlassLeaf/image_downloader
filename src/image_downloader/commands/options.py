@@ -109,7 +109,7 @@ _CREDENTIAL = frozenset(
 _VAULT = frozenset(f"vault {action}" for action in ("init", "status", "backup", "restore", "rotate-key"))
 _MANAGED = _CREDENTIAL | _VAULT
 _RUNTIME = _DOWNLOAD | _INSPECT | _PLUGIN | {"doctor", "cookie"}
-_VERIFY_WORKFLOW = frozenset({"verify workflow"})
+_VERIFY_WORKFLOW = frozenset({"verify workflow", "verify artifacts"})
 _ALL = _RUNTIME | _STATE | _CONFIG | _VERIFY_WORKFLOW | {"verify logs"} | _MANAGED
 _OVERRIDES = _DOWNLOAD | _INSPECT | {"doctor"}
 _FORMAT = _DOWNLOAD | {"doctor", "config explain"}
@@ -177,7 +177,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
     OptionDefinition("auth-use", frozenset({"config plugin auth binding set"}), choices=("allow", "ask", "deny")),
     OptionDefinition("target", frozenset({"config plugin auth binding set"})),
     OptionDefinition("credentials", frozenset({"config plugin auth binding set"})),
-    OptionDefinition("file", frozenset({"config plugin apply"}), Path, dest="input_file"),
+    OptionDefinition("file", frozenset({"config plugin apply"}) | _VERIFY_WORKFLOW, Path, dest="input_file"),
     OptionDefinition("binding", frozenset({"cookie"})),
     OptionDefinition("url", frozenset({"config explain"}), dest="explain_url", metavar="URL"),
     OptionDefinition("plugin-root", _RUNTIME | _TARGETS | {"config explain", "config init"} | _MANAGED, Path),
@@ -207,7 +207,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         flag=True,
     ),
     OptionDefinition("passphrase-stdin", frozenset({"vault backup", "vault restore"}), default=False, flag=True),
-    OptionDefinition("resume", frozenset({"vault rotate-key"}), default=False, flag=True),
+    OptionDefinition("resume", _VERIFY_WORKFLOW | {"vault rotate-key"}, default=False, flag=True),
     OptionDefinition("auth-binding-replace", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
     OptionDefinition("auth-binding-replace-file", _DOWNLOAD | _INSPECT, Path, repeat=True),
     OptionDefinition("auth-policy-patch", _DOWNLOAD | _INSPECT, repeat=True, metavar="ID=JSON"),
@@ -232,7 +232,24 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         metavar="ABSOLUTE_PATH",
         no_effect=_OUTPUT_NOOP,
     ),
-    OptionDefinition("source-dir", _VERIFY_WORKFLOW, Path, metavar="ABSOLUTE_PATH"),
+    OptionDefinition("level", _VERIFY_WORKFLOW, choices=("presence", "size", "hash"), help="Artifact check: level"),
+    OptionDefinition("decode", _VERIFY_WORKFLOW, choices=("off", "unverified", "all"), help="Artifact check: decode"),
+    OptionDefinition("include", _VERIFY_WORKFLOW, repeat=True, help="Artifact check: include"),
+    OptionDefinition("exclude", _VERIFY_WORKFLOW, repeat=True, help="Artifact check: exclude"),
+    OptionDefinition("reencoded", _VERIFY_WORKFLOW, choices=("yes", "no"), help="Artifact check: reencoded"),
+    OptionDefinition("decoded", _VERIFY_WORKFLOW, choices=("yes", "no"), help="Artifact check: decoded"),
+    OptionDefinition("changed-size", _VERIFY_WORKFLOW, flag=True, help="Artifact check: changed size"),
+    OptionDefinition("max-seconds", _VERIFY_WORKFLOW, int, help="Artifact check: max seconds"),
+    OptionDefinition("max-read-bytes", _VERIFY_WORKFLOW, int, help="Artifact check: max read bytes"),
+    OptionDefinition("min-bytes", _VERIFY_WORKFLOW, int, help="Artifact check: min bytes"),
+    OptionDefinition("max-bytes", _VERIFY_WORKFLOW, int, help="Artifact check: max bytes"),
+    OptionDefinition("min-width", _VERIFY_WORKFLOW, int, help="Artifact check: min width"),
+    OptionDefinition("max-width", _VERIFY_WORKFLOW, int, help="Artifact check: max width"),
+    OptionDefinition("min-height", _VERIFY_WORKFLOW, int, help="Artifact check: min height"),
+    OptionDefinition("max-height", _VERIFY_WORKFLOW, int, help="Artifact check: max height"),
+    OptionDefinition("min-frames", _VERIFY_WORKFLOW, int, help="Artifact check: min frames"),
+    OptionDefinition("max-frames", _VERIFY_WORKFLOW, int, help="Artifact check: max frames"),
+    OptionDefinition("source-dir", frozenset({"verify workflow"}), Path, metavar="ABSOLUTE_PATH"),
     OptionDefinition(
         "directory-format", _DOWNLOAD | {"download --inspect-only"}, metavar="FORMAT", no_effect=_OUTPUT_NOOP
     ),
@@ -273,7 +290,7 @@ OPTIONS: tuple[OptionDefinition, ...] = (
         help="explicit Chrome Default profile source; cookie browser-import only",
     ),
     OptionDefinition("limit", frozenset({"state workflow history"}), int, help="history limit (default: 20)"),
-    OptionDefinition("run-id", _PRUNE_LOGS, metavar="RUN_ID"),
+    OptionDefinition("run-id", _PRUNE_LOGS | {"verify artifacts"}, metavar="RUN_ID"),
     OptionDefinition(
         "dry-run",
         frozenset({"workflow", "state workflow prune"}) | _TARGET_MUTATIONS | _CONFIG_EDITS | _PRUNE_LOGS,

@@ -400,8 +400,11 @@ def build_parser() -> argparse.ArgumentParser:
         elif name in {"credential", "vault"}:
             _management_grammar(command, name)
         elif name == "verify":
-            command.description = "Check recorded errors and file presence; does not validate image contents."
+            command.description = "Check logs, workflow results or saved image hashes."
             actions = command.add_subparsers(dest="verify_resource", required=True)
+            actions.add_parser("artifacts", help="Check stored image hashes under an absolute directory").add_argument(
+                "target"
+            )
             actions.add_parser("logs", help="Check all recorded errors, not artifact integrity").add_argument("target")
             actions.add_parser("workflow", help="Check selected URLs and file presence using RUN_ID").add_argument(
                 "target"

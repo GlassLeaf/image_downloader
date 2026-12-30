@@ -1,0 +1,91 @@
+usage: image-downloader verify artifacts PATH [options]
+
+Check recorded sizes, SHA-256 and optional frame decoding for one run.
+
+Arguments:
+  PATH
+    Absolute output root containing image-verification.
+
+Configuration and profile:
+  --config PATH
+    Read application settings from this absolute file path. Omitted: uses the
+    fixed user configuration, or bundled settings if absent.
+  --profile PROFILE
+    Select the configuration and data profile by name. Omitted: Uses
+    configuration.
+  --file PATH
+    Select one output-relative image path. Omitted: required.
+  --data-root PATH
+    Use this absolute directory as the data root for this invocation. Omitted:
+    Uses configuration.
+
+Inspection:
+  --level LEVEL
+    Check presence, byte size, or SHA-256. Enables artifact verification for
+    workflow. Choices: presence, size, hash. Omitted: hash for artifacts.
+  --decode DECODE
+    After hash match, decode all images or only those without prior full-frame
+    validation. Choices: off, unverified, all. Omitted: unverified for hash.
+  --include INCLUDE
+    Match a relative path or file name with a glob. Repeat for alternatives.
+    May be repeated. Omitted: no filter.
+  --exclude EXCLUDE
+    Exclude matching relative paths or file names. Repeat to add exclusions.
+    May be repeated. Omitted: no filter.
+  --reencoded REENCODED
+    Filter by final encoding performed by the core. Choices: yes, no. Omitted:
+    no filter.
+  --decoded DECODED
+    Filter by full-frame inspection of the final bytes before save. Choices:
+    yes, no. Omitted: no filter.
+  --changed-size
+    Report files missing or different in size. Requires a filesystem lookup
+    per candidate. Omitted: no filter.
+  --max-seconds MAX_SECONDS
+    Pause after this many seconds, finishing the current image. Omitted:
+    unlimited.
+  --max-read-bytes MAX_READ_BYTES
+    Pause after this many image bytes, finishing the current file. Omitted:
+    unlimited.
+  --min-bytes MIN_BYTES
+    Minimum recorded bytes (inclusive). Omitted: no filter.
+  --max-bytes MAX_BYTES
+    Maximum recorded bytes (inclusive). Omitted: unlimited.
+  --min-width MIN_WIDTH
+    Minimum recorded width (inclusive). Omitted: no filter.
+  --max-width MAX_WIDTH
+    Maximum recorded width (inclusive). Omitted: unlimited.
+  --min-height MIN_HEIGHT
+    Minimum recorded height (inclusive). Omitted: no filter.
+  --max-height MAX_HEIGHT
+    Maximum recorded height (inclusive). Omitted: unlimited.
+  --min-frames MIN_FRAMES
+    Minimum recorded frames (inclusive). Omitted: no filter.
+  --max-frames MAX_FRAMES
+    Maximum recorded frames (inclusive). Omitted: unlimited.
+
+Target selection and status:
+  --run-id RUN_ID
+    Select an artifact run by its canonical UUID. Omitted: use --before.
+
+Display and limits:
+  --json
+    Write one structured JSON result; help remains plain text. Omitted:
+    disabled.
+
+Credential input and recovery:
+  --resume
+    Save progress and continue the same selection on the next invocation.
+    Omitted: start a new key rotation.
+
+Help:
+  -h, --help
+    Show this help and exit.
+
+Requirements and conflicts:
+  Use --file for one relative path, --include for patterns. Budgets stop
+  between files.
+
+Examples:
+  image-downloader verify artifacts "D:\Images" --run-id 12345678-1234-4234-8234-123456789abc --level hash --decode unverified
+  image-downloader verify artifacts "D:\Images" --run-id 12345678-1234-4234-8234-123456789abc --level hash --decode unverified --json

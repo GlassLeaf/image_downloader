@@ -156,9 +156,12 @@ def base_arguments(path: tuple[str, ...], name: str, root: Path) -> list[str]:
         if path[-1] == "set":
             words.extend(("--status", "pending"))
     elif path[0] == "verify":
-        words.append(str(root) if path[-1] == "logs" else RUN)
-        if path[-1] == "workflow":
-            words.extend(("--source-dir", str(root)))
+        operands = {
+            "artifacts": [str(root), *({"run-id": []}.get(name, ["--run-id", RUN]))],
+            "workflow": [RUN, "--source-dir", str(root)],
+            "logs": [str(root)],
+        }
+        words.extend(operands[path[-1]])
     elif path[0] == "credential" and path[-1] != "list":
         words.extend((["com.example.gallery"] if path[1] == "plugin" else []) + ["account"])
     elif path[0] == "vault" and path[-1] in {"backup", "restore"}:
@@ -183,6 +186,15 @@ def values(tmp_path):
     patch_file = tmp_path / "patch.json"
     patch_file.write_text(json.dumps({"plugin_id": "com.example.gallery", "patch": {}}), encoding="utf-8")
     result = {
+        "level": "hash",
+        "decode": "unverified",
+        "include": "*.jpg",
+        "exclude": "*.png",
+        "decoded": "yes",
+        "reencoded": "no",
+        "max-seconds": "30",
+        "max-read-bytes": "2048",
+        **{f"{bound}-{field}": "1" for bound in ("min", "max") for field in ("bytes", "width", "height", "frames")},
         "auth-use": "deny",
         "target": "gallery",
         "credentials": "personal",
@@ -259,7 +271,9 @@ def _assert_acceptance(path, mode, values, root, capsys):
     parser = build_parser()
     parser.structured_errors = True
     for option in OPTIONS:
-        if path == ("state", "workflow", "prune-logs") and option.name == "before":
+        if path[0] == "verify" and option.name == "file":
+            argument = ["--file", "one.jpg"]
+        elif path == ("state", "workflow", "prune-logs") and option.name == "before":
             argument = ["--before", "2026-12-01T00:00:00+09:00"]
         else:
             argument = ["--" + option.name] + ([] if option.flag else [values[option.name]])

@@ -37,6 +37,7 @@ from ..observability.scope import OperationDiagnosticsScope
 from ..storage.workflow import WorkflowState, finish_transaction
 from ..storage.workflow_log_maintenance import WorkflowLogMaintenance
 from ..storage.workflow_logging import WorkflowLogWriter, item_summary
+from .artifact_recording import recording
 from .requests import DownloadRequest, UpdateCheckRequest, WorkflowRequest
 from .workflow_finalizer import WorkflowFinalizer
 from .workflow_retry import ImageLedger
@@ -434,7 +435,8 @@ async def execute_workflow(runtime: WorkflowExecutionRuntime, request: WorkflowR
         failure: BaseException | None = None
         try:
             try:
-                await execution.run()
+                with recording(runtime.outputs, runtime.config.output.verification, execution.run_id):
+                    await execution.run()
             except Exception as exc:
                 if not execution.reported:
                     await _report_workflow_failure(runtime, request.url, exc)

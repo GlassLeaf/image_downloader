@@ -787,6 +787,7 @@ class ImageOutcome:
     kind: ImageOutcomeKind
     path: str | None = None
     failure: ImageFailure | None = None
+    evidence: dict[str, int | str | bool | None] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -804,6 +805,7 @@ class DownloadResult:
     manifest: DownloadManifest
     chapters: tuple[ChapterResult, ...]
     additional_files: tuple[AdditionalFileOutcome, ...] = ()
+    artifact_run_id: str | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "chapters", tuple(self.chapters))

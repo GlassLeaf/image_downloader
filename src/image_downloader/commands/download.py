@@ -114,6 +114,8 @@ class DownloadCommandHandler:
                     if download_result.saved_files or download_result.skipped_files
                     else EXIT_FAILURE
                 )
+                if getattr(download_result, "artifact_run_id", None) and not outcome.json_output:
+                    print(f"artifacts: {download_result.artifact_run_id} ({output_root})", file=sys.stderr)
                 outcome.set_result(
                     download_payload(download_result, output_root) if outcome.json_output else {},
                     status,

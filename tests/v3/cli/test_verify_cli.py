@@ -101,6 +101,18 @@ def test_workflow_offline_history_without_rewrite(tmp_path, capsys, monkeypatch)
     assert payload["workflow"]["no_targets"]
     assert payload["workflow"]["summary"]["selected"] == 0
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and not p.name.endswith(".lock")} == before
+    from image_downloader.application.artifact_recording import RunRecords
+
+    assert main([*args, "--level", "hash"]) == 5
+    unknown = json.loads(capsys.readouterr().out)["execution"]["result"]
+    assert unknown["artifacts"]["status"] == "indeterminate"
+    records = RunRecords(FileSystem(root), record.run_id)
+    records.finish()
+    (root / "log.log").unlink()
+    assert main([*args, "--level", "hash"]) == 0
+    empty = json.loads(capsys.readouterr().out)["execution"]["result"]
+    assert empty["logs"]["not_required"] and empty["artifacts"]["summary"]["total"] == 0
+    (root / "log.log").write_text(HEADER + "done\n", encoding="utf-8")
     args[args.index(record.run_id)] = str(uuid4())
     assert main(args) == 5
     assert json.loads(capsys.readouterr().out)["execution"]["result"]["workflow"]["status"] == "indeterminate"

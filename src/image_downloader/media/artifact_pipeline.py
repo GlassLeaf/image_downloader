@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import PurePosixPath
 from urllib.parse import urlparse
@@ -50,6 +51,10 @@ _CONTENT_TYPE_EXTENSIONS = {
     "image/heif": ".heif",
     "image/svg+xml": ".svg",
 }
+
+
+# Each image runs in its own task. Only carry facts about the final bytes.
+output_facts: ContextVar[tuple[bool, bool, tuple[int, ...]]] = ContextVar("output_facts", default=(False, False, ()))
 
 
 class ArtifactPipeline:
@@ -164,7 +169,7 @@ class ArtifactPipeline:
             chapter_id=chapter_id,
             executor=self.transform_executor,
         )
-        await run_worker_call(self._validate_input, transformed)
+        facts = await run_worker_call(self._validate_input, transformed)
         current = transformed
         providers: list[tuple[object, PluginInvoker, TransformContext]] = [(plugin, self.invoker, context)]
         for binding in self.processors:
@@ -199,7 +204,7 @@ class ArtifactPipeline:
             )
             providers.append((binding.instance, PluginInvoker(binding.plugin_id, self.logger), processor_context))
         if current.data is not transformed.data or current.content_type != transformed.content_type:
-            await run_worker_call(self._validate_input, current)
+            facts = await run_worker_call(self._validate_input, current)
         requirements = []
         for provider, invoker, save_context in providers:
             options = await invoker.image_save_options(
@@ -224,6 +229,8 @@ class ArtifactPipeline:
             url_is_locator=True,
             debug=True,
         )
+        encoded = final.data is not current.data
+        output_facts.set((encoded, bool(facts) and not encoded, () if encoded else facts or ()))
         return final
 
     async def _save_artifact(
@@ -293,7 +300,7 @@ class ArtifactPipeline:
                 return extension
         return ".bin"
 
-    def _validate_input(self, artifact: ImageArtifact) -> None:
+    def _validate_input(self, artifact: ImageArtifact) -> tuple[int, ...]:
         if not artifact.data:
             raise classified(
                 ImageDecodeError("image data is empty"),
@@ -315,7 +322,9 @@ class ArtifactPipeline:
         if self.binding.input_validation in {"decode", "both"} or (
             declared.startswith("image/") and self.binding.content_type_mismatch == "error"
         ):
-            detected = self.core.inspect(artifact.data, max_pixels=self.binding.max_image_pixels)
+            detected, width, height, frames = self.core.inspect_details(
+                artifact.data, max_pixels=self.binding.max_image_pixels
+            )
             if declared.startswith("image/") and declared != detected and self.binding.content_type_mismatch == "error":
                 raise classified(
                     ImageMimeMismatchError("declared image MIME does not match image data"),
@@ -323,6 +332,9 @@ class ArtifactPipeline:
                     {},
                     phase="image_processing",
                 )
+
+            return width, height, frames
+        return ()
 
     async def _normalize(
         self,

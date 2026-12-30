@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from types import TracebackType
@@ -93,6 +94,10 @@ def _worker_call(operation: Callable[..., _ResultT], args: tuple[object, ...]) -
         )
 
 
+# The full-frame pass can also report its measurements to the calling task.
+_inspection_metrics: ContextVar[list[int] | None] = ContextVar("inspection_metrics", default=None)
+
+
 class ImageProcessor:
     """Run all Pillow work in one service-owned, long-lived worker process."""
 
@@ -131,7 +136,25 @@ class ImageProcessor:
 
     def inspect(self, data: bytes, *, max_pixels: int | None = None) -> str:
         """Validate image bytes and return their detected MIME type without encoding."""
-        return self._submit(_inspect_image, data, max_pixels)
+        mime, width, height, frames = self._submit(_inspect_details, data, max_pixels)
+        metrics = _inspection_metrics.get()
+        if metrics is not None:
+            metrics.extend((width, height, frames))
+        return mime
+
+    def measure(self, data: bytes, *, max_pixels: int | None = None) -> tuple[int, int, int]:
+        return self._submit(_measure, data, max_pixels)
+
+    def inspect_details(self, data: bytes, *, max_pixels: int | None = None) -> tuple[str, int, int, int]:
+        # Use the same inspection boundary for normal, supervised, and retry operations.
+        metrics: list[int] = []
+        token = _inspection_metrics.set(metrics)
+        try:
+            mime = self.inspect(data, max_pixels=max_pixels)
+        finally:
+            _inspection_metrics.reset(token)
+        width, height, frames = metrics or self.measure(data, max_pixels=max_pixels)
+        return mime, width, height, frames
 
     def describe(self, data: bytes, *, max_pixels: int | None = None) -> ImageDescription:
         """Read format and display dimensions without re-encoding."""
@@ -311,14 +334,27 @@ def _inspection_error() -> ImageDecodeError:
     )
 
 
-def _inspect_image(data: bytes, max_pixels: int | None) -> str:
+def _measure(data: bytes, max_pixels: int | None) -> tuple[int, int, int]:
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            _check_dimensions(image.size, max_pixels)
+            return image.width, image.height, getattr(image, "n_frames", 1)
+    except ImageDimensionLimitError:
+        raise
+    except Exception as exc:
+        raise _inspection_error() from exc
+
+
+def _inspect_details(data: bytes, max_pixels: int | None) -> tuple[str, int, int, int]:
     from PIL import Image
 
     with _open_verified(data, max_pixels) as image:
         detected = Image.MIME.get(image.format or "", "application/octet-stream").lower()
-        for _ in _decoded_frames(image, max_pixels):
-            pass
-        return detected
+        width, height = image.size
+        count = sum(1 for _ in _decoded_frames(image, max_pixels))
+        return detected, width, height, count
 
 
 def _describe_image(data: bytes, max_pixels: int | None) -> ImageDescription:

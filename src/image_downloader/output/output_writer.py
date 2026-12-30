@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -18,6 +18,7 @@ from .output_lock import OutputDirectoryLocks
 class SaveReceipt:
     relative_path: Path
     status: Literal["saved", "skipped"]
+    evidence: dict | None = None
 
 
 class OutputWriter:
@@ -30,9 +31,10 @@ class OutputWriter:
         context: OutputFormatContext,
         data: bytes,
         on_settled: Callable[[SaveReceipt], None],
+        prepare: Callable[[Path], Awaitable[dict]] | None = None,
     ) -> SaveReceipt:
         return await self._publish(
-            directory, directory, partial(self.allocator.allocate, directory, context), data, on_settled
+            directory, directory, partial(self.allocator.allocate, directory, context), data, on_settled, prepare
         )
 
     async def additional(
@@ -54,6 +56,7 @@ class OutputWriter:
         allocate: Callable[[], Awaitable[OutputAllocation]],
         data: bytes,
         on_settled: Callable[[SaveReceipt], None],
+        prepare: Callable[[Path], Awaitable[dict]] | None = None,
     ) -> SaveReceipt:
         async with self.locks.hold(self.allocator.filesystem.path(directory)):
             await self.allocator.refresh_directory(parent)
@@ -63,6 +66,8 @@ class OutputWriter:
                 on_settled(receipt)
                 return receipt
             try:
+                if prepare is not None:
+                    receipt = replace(receipt, evidence=await prepare(allocation.relative_path))
                 self.allocator.filesystem.write_bytes_atomic(allocation.relative_path, data)
             except BaseException as primary:
                 try:

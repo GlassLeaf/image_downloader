@@ -378,6 +378,9 @@ def test_embedded_tutorial_snippets_execute_in_an_isolated_facade(
     """
     tutorial = _read(repository_root, "docs/v3/tutorials/embedded-download.md")
     blocks = re.findall(r"```python\n(.*?)\n```", tutorial, flags=re.DOTALL)
+    # DownloadRequest imports the auth validator lazily. Load it while the
+    # real package is still available, even when running this test in isolation.
+    importlib.import_module("image_downloader.credentials.overrides")
     package = ModuleType("image_downloader")
     config_module = ModuleType("image_downloader.config")
     runtime_module = ModuleType("image_downloader.runtime")

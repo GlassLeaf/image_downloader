@@ -663,3 +663,32 @@ backup/restoreはパス引数と任意の`--passphrase-stdin`、rotate-keyは任
 ファイルはJSONのみで、`plugin_id`とそれぞれ`bindings`または`patch`を持つオブジェクトです。
 旧`--plugin-auth-access`はCLIでは廃止しました。Python APIの互換入力は維持しています。
 [形式・順序・利用例](../how-to/configuration-v2-migration.md#一回限りの上書き)を参照してください。
+## 保存画像の内容照合
+
+通常のダウンロードと workflow は、既定で新規に保存した画像の最終バイト数と SHA-256 を出力ルート直下の `image-verification/<実行ID>/` に記録します。単独取得の実行IDは標準エラー、JSONでは `artifact_run_id` に出ます。workflow は履歴の実行IDを使います。出力先を移すときはこのディレクトリも一緒に移します。旧版の画像から保存当時の基準を復元することはできません。
+
+以下の PowerShell 例では `$run` に取得時のUUID、`$root` にその回の絶対出力ルートを設定します。
+
+```powershell
+# 画像だけを照合。ファイル名は出力ルートからの相対パス
+image-downloader verify artifacts $root --run-id $run --file "chapter01/0001.jpeg"
+
+# PNGとJPEGのうち2 MiB以上だけを照合。最終データが未検査の画像だけ全フレームを展開
+image-downloader verify artifacts $root --run-id $run --include "*.png" --include "*.jpeg" --min-bytes 2097152 --decode unverified --json
+
+# 30分または50 GiBを目安に中断。同じコマンドで続きを検査
+image-downloader verify artifacts $root --run-id $run --resume --max-seconds 1800 --max-read-bytes 53687091200 --json
+
+# 章ログと取得履歴も確認。追加オプションなしの場合は従来の検査を行う
+image-downloader verify workflow $run --source-dir $root --level hash --decode unverified
+```
+
+**検査範囲**。verify artifacts は実行別の記録だけから選択し、章ログの探索と共有履歴の解析を省きます。verify workflow に検査条件を加えた場合、条件は追加の画像検査に適用され、取得結果と章ログは従来の範囲を検査します。保存時に除外した画像、既存ファイルのスキップ、旧履歴などで照合基準がない場合、ハッシュの一致は判定不能です。
+
+**検査の深さ**。--level presence は存在と非空、size は保存時サイズとの一致、hash はさらにSHA-256の一致を検査します。verify artifacts の既定は hash です。--decode unverified がハッシュ照合時の既定です。off で展開を省略します。unverified は最終出力の検査実績がない画像、all は一致した全画像を展開します。デコードは hash と組み合わせます。サイズ不一致ならハッシュを、ハッシュ不一致ならデコードを省きます。--changed-size はサイズが変わっていない画像を読み飛ばすため、同じサイズの破損は検出できません。
+
+**選択条件**。--include と --exclude は繰り返し指定できます。出力相対パスまたはファイル名のパターンを指定し、除外を優先します。--min-bytes / --max-bytes、--min-width / --max-width、--min-height / --max-height、--min-frames / --max-frames は保存時に記録した値で判定し、境界を含みます。--reencoded yes|no と --decoded yes|no は本体の最終再エンコードと保存前の検査実績で絞ります。必要なメタデータが記録されていなければ判定不能です。
+
+**終了と再開**。指定範囲の合格は0、不一致は1、中断・判定不能は5です。明示した --file が台帳にない場合は5、記録された画像が欠けていれば1です。時間と画像の読み込み量はファイル間で判定するため、処理中の1枚分まで超過し得ます。実行ID、出力先、検証条件、プロファイルを保ち、--resume を付けて再実行します。予算は変更可能です。途中結果の incomplete と残件数、検出済みの不一致を確認してください。検査中に既に検査済みの画像を編集した場合は --resume を外して先頭から確認します。
+
+検査記録は通常のデータ破損を検出するためのものです。画像と検査記録を一緒にバックアップしてください。

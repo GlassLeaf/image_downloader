@@ -194,7 +194,7 @@ class _WorkerSession:
             def report(name: str, *args: Any) -> None:
                 if name == "record":
                     chapter, image, outcome = args
-                    args = (chapter, image, outcome.kind, outcome.path, outcome.failure)
+                    args = (chapter, image, outcome.kind, outcome.path, outcome.failure, outcome.evidence)
                     name = "record_image"
                 self.channel.send(("ledger", name, args))
 

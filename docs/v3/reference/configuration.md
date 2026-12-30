@@ -675,3 +675,26 @@ origin比較と、番号を据え置いた構造変更は[手動移行ガイド]
 `config_format: auth-targets`の`auth.bindings.<name>.access`では、credential_access・login・auth_useの全項目を`allow|ask|deny`で明示します。askは権限ごとに独立し、標準CLIで対話できなければ承認未取得エラーです。旧Pythonモデルの受理値は変更しません。
 
 設定されたaskは診断でも保持し、承認未評価をdenyへ読み替えて表示しません。auth_useのdenyまたはask拒否はコアのCookie送信・認証付与・jar参照を制御し、受信Set-Cookieの公開は維持します。[完全な動作説明](../how-to/plugin-configuration.md#askの承認)を参照してください。
+## 保存時の画像照合記録
+
+既定で単独ダウンロードとworkflowの新規保存画像をすべて記録します。次の例は負荷を抑えたいプロファイルで、保存時のハッシュ計算を限定する設定です。
+
+```yaml
+output:
+  verification:
+    enabled: true
+    include: ["*.jpeg", "*.png", "*.webp"]
+    exclude: ["thumb_*"]
+    min_bytes: 4096
+    max_bytes: 33554432
+    min_width: 640
+    max_height: 8192
+    max_frames: 60
+    decode_before_save: false
+```
+
+各条件は最終出力に適用します。相対パス区切りは /、大文字と小文字を区別し、同じリストのパターンはいずれかが一致すれば該当します。exclude が優先です。min_ と max_ は bytes、width、height、frames の各項目に使えます。寸法は先頭フレームの格納ピクセル数で、範囲は両端を含みます。reencoded と decoded は true または false で、最終形式への本体変換の有無と全フレーム検査実績を指定します。
+
+既存の検査結果を優先し、条件判定に必要な未取得情報だけをメモリ上で調べます。判定できない場合は理由とハッシュを残します。decode_before_save を true にすると、保存前に未検査の最終画像を開き、すべてのフレームを展開します。既定では保存後のハッシュ照合時に未検査分を展開します。
+
+enabled を false にすると実行別記録を無効にできます。保存条件で除外された画像や既存ファイルをスキップした場合、今回のSHA-256は残りません。後日の検査対象だけを限定したい場合は、保存時の条件を省略し、[照合コマンド](cli.md#保存画像の内容照合)に条件を指定してください。

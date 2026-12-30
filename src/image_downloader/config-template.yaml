@@ -35,6 +35,14 @@ site_plugins:
 #   existing_file: overwrite         # overwrite, skip, rename, error
 #   image_format: null               # null, ORIGINAL, JPEG, PNG, WEBP; operation arguments take precedence
 #   isolate_by_plugin: false
+#   verification:
+#     enabled: true                  # record SHA-256 of each newly saved image
+#     decode_before_save: false      # inspect final bytes without prior full-frame validation
+#     include: []                    # relative path or basename patterns
+#     exclude: []                    # exclusions have priority
+#     min_bytes: 0                   # optional inclusive min/max: bytes, width, height, frames
+#     reencoded: null                # true / false / null (any)
+#     decoded: null                  # inspection status of final bytes
 #   max_component_length: null       # null or integer >= 16
 #   lock_timeout_seconds: 30         # finite number >= 0; 0 means do not wait
 # media:

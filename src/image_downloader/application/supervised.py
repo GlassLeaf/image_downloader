@@ -7,6 +7,7 @@ import signal
 import threading
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -31,6 +32,7 @@ from ..storage.cookies import _deserialize
 from ..storage.filesystem import FileSystem
 from ..storage.state import UpdateState
 from ..storage.transactions import capture_result, finish_task, finish_transaction, settle_operation
+from .artifact_recording import record_image, recording
 from .construction import _ConstructionGuard
 from .requests import DownloadRequest, UpdateCheckRequest, WorkflowRequest, resolve_image_output
 from .session_persistence import SessionCheckpoint, SessionPersistence, SessionToSave, persist_checkpoint
@@ -103,11 +105,14 @@ class SupervisedOperations:
             if name == "begin":
                 ledger.adopt_begin(*values)
             elif name == "record_image" and ledger.manifest is not None:
-                chapter, image, outcome_kind, path, failure = values
+                chapter, image, outcome_kind, path, failure, evidence = values
+                record_image(path, evidence)
                 ledger.record(
                     chapter,
                     image,
-                    ImageOutcome(ledger.manifest.chapters[chapter].images[image], outcome_kind, path, failure),
+                    ImageOutcome(
+                        ledger.manifest.chapters[chapter].images[image], outcome_kind, path, failure, evidence
+                    ),
                 )
             elif name in {"mark_attempted", "record_associated"}:
                 getattr(ledger, name)(*values)
@@ -355,7 +360,7 @@ class SupervisedService:
         self.config = configuration.config
         validate_notification_delivery(self.config.notification)
         paths = resolve_paths(self.config)
-        outputs = FileSystem(output_root or paths["downloads"])
+        self.outputs = outputs = FileSystem(output_root or paths["downloads"])
         self.credentials = CredentialVault.from_config(self.config).profile(self.config.profile.default)
         with _ConstructionGuard() as guard:
             self.sinks: dict[str, LogSink] = {
@@ -418,7 +423,9 @@ class SupervisedService:
         ) as diagnostics:
             await self.events.emit(EventName.BEFORE_DOWNLOAD, EventPayload(url=request.url))
             try:
-                return await self.operations.download(request, diagnostics, ledger)
+                with recording(self.outputs, self.config.output.verification) as run_id:
+                    result = await self.operations.download(request, diagnostics, ledger)
+                    return replace(result, artifact_run_id=run_id)
             finally:
                 await self.events.emit(EventName.AFTER_DOWNLOAD, EventPayload(url=request.url))
 

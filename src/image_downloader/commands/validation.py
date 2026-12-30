@@ -191,9 +191,35 @@ def _check_empty_values(args: argparse.Namespace, command: str) -> None:
         )
 
 
+def _check_artifact_options(args: argparse.Namespace) -> None:
+    for name in ("bytes", "width", "height", "frames"):
+        low, high = getattr(args, "min_" + name), getattr(args, "max_" + name)
+        minimum = 0 if name == "bytes" else 1
+        if (low is not None and low < minimum) or (high is not None and high < max(minimum, low or 0)):
+            raise argument_error("invalid verification range", "invalid_value", option="--min-" + name)
+    if any(v is not None and v <= 0 for v in (args.max_seconds, args.max_read_bytes)):
+        raise argument_error("verification limits must be positive", "invalid_value", option="--max-seconds")
+    if args.decode in ("all", "unverified") and args.level in ("size", "presence"):
+        raise argument_error("decoding requires hash verification", "invalid_value", option="--decode")
+    if args.input_file is not None and (
+        args.input_file.anchor or not args.input_file.parts or ".." in args.input_file.parts
+    ):
+        raise argument_error("use an output-relative path", "invalid_value", option="--file")
+
+
 def _check_verification_values(args: argparse.Namespace, command: str) -> None:
-    if command == "verify logs":
+    if command in {"verify artifacts", "verify workflow"}:
+        _check_artifact_options(args)
+    if command in {"verify logs", "verify artifacts"}:
         _check_verification_path(Path(args.target), "path")
+    if command == "verify artifacts":
+        if not args.run_id:
+            raise argument_error("verify artifacts requires --run-id", "missing_value", option="--run-id")
+        try:
+            if str(UUID(args.run_id)) != args.run_id:
+                raise ValueError
+        except ValueError as exc:
+            raise argument_error("invalid run ID", "invalid_value", option="--run-id") from exc
     if command == "verify workflow":
         try:
             if str(UUID(args.target)) != args.target:
