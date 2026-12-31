@@ -72,7 +72,24 @@
 
 **P3 の保守課題**　[Gateway](../../../src/image_downloader/transport/gateway.py) の `_transport` 両引数併用時の分岐と非公開 API 依存、[OutputAllocator](../../../src/image_downloader/output/output_allocator.py) のロック外参照、[CommandPermissions.fork](../../../src/image_downloader/credentials/permissions.py) のロガーを確認する。workflow には状態全件の読書き、保持期限超過時の整理案内、`record_result` と `revise_result` の重複が残る。ロック外参照についてレビュー時点で競合の再現記録はない。
 
-**方針として保留**　ライブラリのログ伝播、プラグインの OS サンドボックス、巨大画像・総フレーム数の上限、Windows コンソール閉鎖専用処理の4件。見直す際は [再評価の第4～6節](../../investigations/ai-review-followup-2026-12-20/README.md) で互換性、取得の完全性、信頼モデルに関する判断を確認する。
+## レビュー後に現行の動作を維持した理由
+
+[再評価の第5節](../../investigations/ai-review-followup-2026-12-20/README.md) の9件と、第3・7節の関連判断3件を下表に示す。[保守資料の判断記録](review-decisions.md) に前提・実装・仕様・回帰テストをまとめた。再評価の第1.2節で「保留」とした4件は、画像の上限、Windows コンソール閉鎖、ログ伝播、プラグインの権限隔離。
+
+| 変更する箇所 | 判断の理由と変更時に守ること |
+| --- | --- |
+| [画像の上限](review-decisions.md#image-limits) | 巨大画像も完全に取得できるよう、画素数・処理時間の上限は既定で無制限。上限を導入する際は、従来保存できた画像と多フレーム画像への影響を調べる。 |
+| [プラグインの強制中断](review-decisions.md#plugin-execution) | 既存 v3 プラグインとの互換性を優先してプロセス内実行を既定とした。監視付き実行の範囲を広げる際は、保存後の確定通知が届く前に停止した場合の再試行を確認する。 |
+| [Windows コンソール閉鎖](review-decisions.md#windows-close) | OS の終了待機時間には限りがある。操作境界で保存できた永続セッション差分までが復旧の目安。未確定の操作と親終了後の子プロセス回収は別に検証する。 |
+| [更新確認と取得完了](review-decisions.md#update-vs-workflow) | 更新一覧に載った URL が取得済みとは限らない。`updates.json` から `workflow.json` の完了状態を初期化すると、未取得 URL が次回の対象から漏れ得る。 |
+| [サービスの終了](review-decisions.md#service-close) | `close()` は操作の完了を待つ公開契約。中断は操作タスクをキャンセルする。同時終了時にも Cookie 保存と後始末を一度だけ行い、例外の優先順位を保つ。 |
+| [ログ伝播](review-decisions.md#host-logging) | 組み込み先のログ設定を尊重する。CLI の HTTPX 抑制とは別に、ホスト側で伏字処理前のレコードが届く経路とフィルターを確認する。 |
+| [プラグインの権限隔離](review-decisions.md#plugin-isolation) | 信頼したコードを同じ OS ユーザーで動かす。監視付き実行でも保管庫へのアクセスは隔離されない。隔離を保証するには OS 権限と秘密の受渡しを再設計する。 |
+| [状態・履歴の破損](review-decisions.md#state-recovery) | 原本保全を優先し、復旧手順の文書化までを合意範囲とした。自動で空の状態を書き戻さず、原本を退避し、別のデータルートでバックアップを検証する。[復旧手順](../how-to/faq.md#workflow-state-recovery) |
+| [workflow の保存方式](review-decisions.md#workflow-storage) | 実運用での性能問題を確認できるまで全件更新を維持する。変更前に実際の件数で計測し、原子的な置換と workflow → 履歴のロック順序を保つ。 |
+| [認証フックの再試行](review-decisions.md#auth-retries) | ログインやトークン更新の重複を避けるため、同じ操作内で失敗を保持する。P2 の再検討時は、安全に再実行できる失敗と回数を定義する。 |
+| [manifest の capabilities](review-decisions.md#manifest-capabilities) | 表示用の申告値であり、権限を付与しない。共通語彙の策定と実行時の権限制御は別々に判断する。 |
+| [大きなモジュールの分割](review-decisions.md#module-boundaries) | 行数だけでは責務の違いを判断できない。関連機能の変更時に分割の効果を評価し、公開名・シグネチャ・依存方向を検査する。 |
 
 ## 環境を受け取るときの注意
 
