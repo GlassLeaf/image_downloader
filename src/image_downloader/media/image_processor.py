@@ -136,7 +136,7 @@ class ImageProcessor:
 
     def inspect(self, data: bytes, *, max_pixels: int | None = None) -> str:
         """Validate image bytes and return their detected MIME type without encoding."""
-        mime, width, height, frames = self._submit(_inspect_details, data, max_pixels)
+        mime, width, height, frames = self._submit(_inspect_image, data, max_pixels)
         metrics = _inspection_metrics.get()
         if metrics is not None:
             metrics.extend((width, height, frames))
@@ -347,7 +347,7 @@ def _measure(data: bytes, max_pixels: int | None) -> tuple[int, int, int]:
         raise _inspection_error() from exc
 
 
-def _inspect_details(data: bytes, max_pixels: int | None) -> tuple[str, int, int, int]:
+def _inspect_image(data: bytes, max_pixels: int | None) -> tuple[str, int, int, int]:
     from PIL import Image
 
     with _open_verified(data, max_pixels) as image:
