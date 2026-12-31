@@ -723,6 +723,19 @@ def test_coverage_ledger_quotes_snapshots_and_keeps_visible_destination_proof(
         assert proof in destination_text, claim_id
 
 
+def test_maintenance_index_links_every_guide(repository_root: Path) -> None:
+    directory = repository_root / "docs" / "v3" / "maintenance"
+    index = directory / "README.md"
+    targets = {
+        (directory / match.group("target")).resolve()
+        for match in LINK.finditer(index.read_text(encoding="utf-8"))
+        if match.group("target").endswith(".md")
+    }
+    for guide in directory.glob("*.md"):
+        if guide != index:
+            assert guide.resolve() in targets, f"missing maintenance index entry: {guide.name}"
+
+
 def test_current_documentation_links_are_recursive_and_archive_is_excluded(repository_root: Path) -> None:
     documents = (
         repository_root / "README.md",
@@ -732,7 +745,12 @@ def test_current_documentation_links_are_recursive_and_archive_is_excluded(repos
         *(repository_root / "examples").glob("plugin-v3-*/**/README.md"),
     )
     for document in documents:
-        for match in LINK.finditer(document.read_text(encoding="utf-8")):
+        content = document.read_text(encoding="utf-8")
+        control = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", content)
+        if control:
+            line = content.count("\n", 0, control.start()) + 1
+            raise AssertionError(f"unexpected control character U+{ord(control.group()):04X} in {document}:{line}")
+        for match in LINK.finditer(content):
             target = match.group("target")
             if target.startswith(("http:", "https:", "mailto:")):
                 continue

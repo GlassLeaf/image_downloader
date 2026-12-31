@@ -71,6 +71,22 @@ def test_filtered_hash_and_same_size_replacement(artifacts):
     assert check("--file", "two.jpg", exit_code=1)["issues"][0]["code"] == "missing"
 
 
+def test_empty_filter_passes_but_explicit_unknown_file_is_indeterminate(artifacts):
+    _, check = artifacts
+    filtered = check("--min-bytes", "99")
+    assert filtered["status"] == "passed"
+    assert filtered["summary"]["no_matches"] == 1
+    assert filtered["summary"]["checked"] == 0
+    assert filtered["issues"] == []
+
+    missing = check("--file", "unlisted.jpg", exit_code=5)
+    assert missing["status"] == "indeterminate"
+    assert missing["summary"]["no_matches"] == 1
+    assert missing["summary"]["checked"] == 0
+    assert missing["summary"]["unknown"] == 1
+    assert missing["issues"][0]["code"] == "not_in_manifest"
+
+
 def test_budget_and_resume_preserve_failure(artifacts):
     root, check = artifacts
     (root / "one.jpg").write_bytes(b"xyz")

@@ -45,6 +45,7 @@ image-downloader workflow URL [--candidate-scope all|updated] [download options]
 image-downloader state workflow [list|show|history|run|prune|prune-logs|targets|set|reset] [arguments] [options]
 image-downloader verify logs ABSOLUTE_PATH [--json]
 image-downloader verify workflow RUN_ID --source-dir ABSOLUTE_PATH [options]
+image-downloader verify artifacts ABSOLUTE_PATH --run-id RUN_ID [options]
 image-downloader inspect URL [options]
 image-downloader download URL --inspect-only [options] # inspect の alias
 image-downloader URL [download options]                 # bare-URL compatibility form
@@ -195,9 +196,9 @@ URL results: success=0 partial=0 failed=0 unprocessed=0 removed=0
 
 | オプション | 受理され効果があるコマンド | 受理しても効果がない場合・拒否する場合 |
 | --- | --- | --- |
-| `--config PATH` | download、workflow、inspect、doctor、config explain/profile init、plugin、cookie、credential（plugin・smtp）、vault、state workflow、verify workflow | config path/init、verify logsでは拒否 |
-| `--profile NAME` | download、workflow、inspect、doctor、config explain、plugin、cookie、credential（plugin・smtp）、state workflow、verify workflow | config path/init/profile init、vault、verify logsでは拒否 |
-| `--data-root PATH` | download、workflow、inspect、doctor、config explain/init、plugin、cookie、credential（plugin・smtp）、vault、state workflow、verify workflow | config pathとprofile initでは拒否 |
+| `--config PATH` | download、workflow、inspect、doctor、config explain/profile init、plugin、cookie、credential（plugin・smtp）、vault、state workflow、verify workflow、verify artifacts | config path/init、verify logsでは拒否 |
+| `--profile NAME` | download、workflow、inspect、doctor、config explain、plugin、cookie、credential（plugin・smtp）、state workflow、verify workflow、verify artifacts | config path/init/profile init、vault、verify logsでは拒否 |
+| `--data-root PATH` | download、workflow、inspect、doctor、config explain/init、plugin、cookie、credential（plugin・smtp）、vault、state workflow、verify workflow、verify artifacts | config pathとprofile initでは拒否 |
 | `--plugin-root PATH` | download、workflow、inspect、doctor、config explain/init、plugin、cookie、credential（plugin・smtp）、vault、state workflow targets/set/resetの問い合わせ操作 | stateでは`--query-targets-from-workflow-url`指定時だけ受理。verify、config path、profile initでは拒否 |
 | `--yes` | plugin install/trust/revoke/uninstallの確認 | config init/profile initは受理するが確認には使わない。他の解析済み指定も状態変更の承認にはならない |
 | `--plugin-verification-override MODE` | download、workflow、inspect、doctor、plugin list/install/trust、state workflow targets/set/resetの問い合わせ操作 | stateでは`--query-targets-from-workflow-url`指定時だけ受理。config、cookie、credential（plugin・smtp）、vault、plugin revoke/uninstallでは効果なし。その他のstate操作とverifyでは拒否 |
@@ -281,7 +282,8 @@ CLI起動前・強制終了・未捕捉の`KeyboardInterrupt`などではJSONの
 | `inspect URL` / `download URL --inspect-only` | 絶対HTTP(S) URL一つ | 解決済み設定・レイヤー、選択プラグインのソース・カタログ、プロファイルのCookieスナップショット | 設定作成・書き換え、Cookie変更・debugログ・更新状態・出力・レポートの保存、イベント、通知は行わない。サイトの`inspect()`と、`--manifest-only`以外では各`create_image_request()`・`AuthFlow.apply()`を順に実行し、送信しない実効要求を構築する。画像本文の取得・回復・加工・保存・出力割当は行わない。補助HTTPによるサーバー側の副作用は起こり得る | 標準出力は一つの検査JSON（`--json`なしでは整形JSON）。プラグインの`print()`は標準エラー出力へ転送する。既定の`--inspection-data url`は最小限の投影で、`http`・`all`にはクエリ・ヘッダー・Cookie・本文・トークン・`plugin_data`が含まれ得る。どちらの出力もログ・CI成果物・遠隔計測・問い合わせ・第三者へ転送しない | 0、一つ以上の解決失敗は5、操作失敗は2・3・4・1 |
 | `doctor [--host HOST_OR_URL]` | 位置引数なし。hostはホスト名または絶対HTTP(S) URL | 解決済み設定・レイヤー、プラグインソース・カタログ、必要なら選択候補 | なし。レジストリだけを構築し、設定・カタログ・Cookie・画像ファイルを作成・書き換えしない | 人向けのレポート、または一つのJSONオブジェクト | 正常0、不健全なプラグイン診断4、処理済みエラー2・4 |
 | `verify logs ABSOLUTE_PATH` | フォルダーまたはlog.log/debug.logファイル | 保存済みログだけ | なし | 記録済みエラーと判定不能項目、または一つのJSON文書 | 0・1・2・5 |
-| `verify workflow RUN_ID --source-dir ABSOLUTE_PATH` | 正規UUIDの実行IDと出力ルート | 設定、プロファイルの履歴、保存済み画像と章ログ | 履歴の読み取りlockと親ディレクトリだけ | URL別の取得確認と独立したログ判定、または一つのJSON文書 | 0・1・2・5 |
+| `verify workflow RUN_ID --source-dir ABSOLUTE_PATH` | 正規UUIDの実行IDと出力ルート | 設定、プロファイルの履歴、保存済み画像と章ログ。画像検査の条件指定時は実行別の台帳も読む | 履歴の読取りロックと親ディレクトリ。追加検査では下記の検査状態も保存し得る | URL別の取得確認と章ログ判定、指定時は画像の照合結果も含む | 0・1・2・5 |
+| `verify artifacts ABSOLUTE_PATH --run-id RUN_ID` | 絶対出力ルートと正規UUIDの実行ID | 設定、実行別の台帳と選択画像、プロファイルの検査状態 | 検査用ロックと親ディレクトリ、条件に応じて進捗とデコード済みキャッシュ | [保存画像の内容照合](#保存画像の内容照合)の結果と集計 | 0・1・2・5 |
 | `config path` | なし | OS標準パスと同梱の基準設定の場所 | なし | パスのオブジェクト、または人向けのパス表示 | 0・2 |
 | `config explain [--host HOST_OR_URL]` | なし | 選択した設定レイヤーと実行時オプション | なし | 有効値と由来のレポート | 0・2 |
 | `config init [ABSOLUTE_PATH]` | メイン設定の絶対パスを省略または一つ指定 | テンプレートと保存先の安全性情報 | 未作成のメインYAMLを指定位置へ一つ作成。上書きしない | 作成パスのオブジェクト、またはメッセージ | 0・2 |
@@ -629,16 +631,23 @@ Windows reparse point、検査中の変更は `indeterminate`。旧履歴、履�
 ルート外・危険なパスや伏字処理で変わるパスは照合可能な記録として保存しない。
 旧履歴の読取りと既存の保持期限・容量制限は維持し、自動移行しない。
 
-JSONは一文書で `operation="verify"`、`resource="logs|workflow"`、`status`、`logs` を持つ。
-workflow検証は `run_id` と `workflow` も持つ。`logs` はファイル別 `errors` / `indeterminate` と集計、
+JSONの `execution.result` は `operation="verify"`、`resource="logs|workflow|artifacts"`、`status` を持つ。
+`verify logs` と `verify workflow` は `logs`、workflow検証はさらに `run_id` と `workflow` を持つ。
+`verify artifacts` は `run_id` と `artifacts` を返し、画像検査を追加した workflow にも `artifacts` が含まれる。
+`logs` はファイル別 `errors` / `indeterminate` と集計、
 `workflow` はURL別結果・保存/スキップ件数・問題一覧と集計を返す。
-総合statusは `passed|failed|indeterminate`。終了コードは0=全検査合格、1=エラー記録または未取得、
+総合statusは `passed|failed|indeterminate`。終了コードは0=指定範囲で合格（[対象0件の場合](#保存画像の内容照合)を含む）、1=エラー記録・未取得・画像の不一致、
 2=引数/設定不正、5=判定不能、130=中断。既知の問題と判定不能が併存する場合は5を優先し、両方を表示する。
 
-検証は通信・プラグイン実行・再取得・成果物変更・設定生成/書換えを行わない。
-workflow履歴の読取りに必要なロックとその親ディレクトリは作成され得る。
-「ログにエラー記録なし」は成果物の完全性を保証しない。画像のデコード・内容の正常性・
-保存後のバイト変更・配信元との一致は検査しない。ログ出力失敗で記録されなかったエラーも検出できない。
+いずれの検証も通信・プラグイン実行・再取得・成果物変更・設定生成/書換えを行わない。
+`verify logs` は保存済みログだけを読む。追加の画像検査を指定しない `verify workflow` は
+履歴の読取り用ロックと親ディレクトリを作成し得る。これらの検査では保存後のバイト変更や
+画像のデコード可否を調べない。ログ出力失敗で記録されなかったエラーも検出できない。
+
+`verify artifacts` と画像検査を追加した `verify workflow` は、[保存画像の内容照合](#保存画像の内容照合)を行う。
+プロファイルの状態ディレクトリ配下に `verification/` と実行 ID ごとのロックを作成し得る。
+再開や予算指定では進捗を保存・更新し、`--decode unverified` ではデコード実績をキャッシュし得る。
+ハッシュの一致は保存時の記録との一致を示す。配信元の現在の内容との一致までは保証しない。
 
 ## 資格情報と保管庫の管理
 
@@ -690,5 +699,7 @@ image-downloader verify workflow $run --source-dir $root --level hash --decode u
 **選択条件**。--include と --exclude は繰り返し指定できます。出力相対パスまたはファイル名のパターンを指定し、除外を優先します。--min-bytes / --max-bytes、--min-width / --max-width、--min-height / --max-height、--min-frames / --max-frames は保存時に記録した値で判定し、境界を含みます。--reencoded yes|no と --decoded yes|no は本体の最終再エンコードと保存前の検査実績で絞ります。必要なメタデータが記録されていなければ判定不能です。
 
 **終了と再開**。指定範囲の合格は0、不一致は1、中断・判定不能は5です。明示した --file が台帳にない場合は5、記録された画像が欠けていれば1です。時間と画像の読み込み量はファイル間で判定するため、処理中の1枚分まで超過し得ます。実行ID、出力先、検証条件、プロファイルを保ち、--resume を付けて再実行します。予算は変更可能です。途中結果の incomplete と残件数、検出済みの不一致を確認してください。検査中に既に検査済みの画像を編集した場合は --resume を外して先頭から確認します。
+
+**対象が0件のとき**。`verify artifacts` で絞り込み条件に一致する画像がない場合は、終了コード0で `passed` になります。`--json` の `execution.result.artifacts.summary` は `no_matches=1`、`checked=0` です。1件以上の検査を求める場合は合格と件数の両方を確認してください。台帳にないファイルを `--file` で指定した場合もこの2つの値は同じですが、終了コードは5で `unknown=1` になります。台帳を読めないときは集計が空になるため、`artifacts.status` と `artifacts.issues` を確認してください。
 
 検査記録は通常のデータ破損を検出するためのものです。画像と検査記録を一緒にバックアップしてください。

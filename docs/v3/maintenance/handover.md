@@ -95,7 +95,8 @@
 
 - **設定と実データ**　`--config` 省略時は OS 固定のユーザー設定を読む。最初に `image-downloader config path`、`image-downloader config explain --json`、`image-downloader doctor --json` でパス・値の由来・プロファイルを確認する。取得などの変更操作は設定ファイルを自動作成し得る。動作確認には専用の設定と絶対パスのデータ・プラグインルートを使う。[設定移行](../how-to/configuration-v2-migration.md)
 - **信頼と秘密情報**　プラグインは Python コードとして実行される。strict はカタログの固定値との一致を検査する。発行者の承認、失効時の連絡先、鍵配布の責任者を運用側で確認する。引き渡すソースからローカル設定、Cookie、鍵、プロファイル、実行ログを除外する。[安全な運用](../how-to/operate-securely.md)
-- **保存画像の移設と障害調査**　出力ルートの `image-verification/<実行ID>/` も移す。単独取得は JSON の `artifact_run_id`、workflow は履歴の実行 ID を使う。`verify artifacts` は実行別の台帳を使い、`verify workflow` は取得履歴・章ログも調べる。台帳にない指定ファイルは判定不能（5）、記録済み画像の欠落は不一致（1）。混在時は5を優先するため、検出済みの問題も読む。再開には同じ実行 ID・出力先・条件・プロファイルを使う。検査済み画像を編集したら `--resume` を外す。[検証オプション](../reference/cli.md)
+- **保存画像の移設と障害調査**　出力ルートの `image-verification/<実行ID>/` も移す。単独取得は JSON の `artifact_run_id`、workflow は履歴の実行 ID を使う。`verify artifacts` は実行別の台帳を使い、`verify workflow` は取得履歴・章ログも調べる。再開には同じ実行 ID・出力先・条件・プロファイルを使う。検査済み画像を編集したら `--resume` を外す。[画像検証の指定と再開](../reference/cli.md#保存画像の内容照合)
+- **画像検証の自動判定**　`verify artifacts --json` では、絞り込みで対象が0件でも終了コード0になり得る。1件以上の検査が必要なら、`execution.result.artifacts.summary` の `no_matches` が0で `checked` が1以上か確認する。台帳にないファイルを `--file` で指定すると5、台帳にある画像がディスクから消えていれば1。判定不能と不一致が混在すると5を優先する。[判定例と集計が空の場合](testing.md#review-verify-status)
 - **引き継ぎ先で決める事項**　[未決事項台帳](open-documentation-todos.md) の DOC-EXT-001・002 は実動デモと信頼する鍵・プラグインの選定。例示の `example.test` はテスト用。003～005 は互換期間、`capabilities` の語彙、ブラウザー Cookie の対応環境。GENERIC-HTML-001・002 は画像属性の保持とリンク抽出。各担当の決定と検証結果を台帳に反映する。
 
 ## 変更を受け入れる前の確認
@@ -113,6 +114,14 @@ python -m ruff check .
 python -m mypy src/image_downloader
 python -m pytest -q --cov=image_downloader
 ```
+
+**終了処理を変更した場合**　Windows では上の `test_cli_termination_signals.py` が全件スキップされる。Linux・macOS で下記を実行し、画像ワーカーの処理中断と認証セッション保存中のシグナル処理を含めてスキップ理由を確認する。
+
+```sh
+python -m pytest -q -rs tests/v3/application/test_cli_termination_signals.py tests/v3/application/test_auth_session_checkpoints.py
+```
+
+Windows では [操作境界の保存試験](../../../tests/v3/application/test_auth_session_checkpoints.py#L141) と [監視付き実行の中断試験](../../../tests/v3/application/test_supervised_cli.py#L400) を実行する。コンソール閉鎖と親プロセスの強制終了は個別に再現し、子 PID、出力ロック、履歴、次回読めるセッションを記録する。[Windows での確認条件](review-decisions.md#windows-close)
 
 [CI 定義](../../../.github/workflows/quality.yml) は Windows・Linux・macOS × Python 4版と、3 OS の配布物検査を持つ。カバレッジの下限は 75%。障害調査時は対象 SHA、OS、Python、試行番号と JUnit・カバレッジを保存する。過去の成功記録を今回の結果と取り違えないよう、引き継ぎ後の変更には確認したコミットと実行結果を添える。
 

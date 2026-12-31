@@ -53,9 +53,19 @@ Pydanticから継承したAPIと非公開名は、独自の安定メソッド一
 
 [CLI の判定規則](../reference/cli.md#保存済みログとworkflow成果物の検証) は判定不能（5）、確定エラー（1）、合格（0）の順に優先する。[ログ・workflow の集計](../../../src/image_downloader/commands/verify.py#L66) と [画像検証の判定](../../../src/image_downloader/application/artifact_verification.py#L189) の両方を確認する。画像検証で不一致を検出した後に検査予算を使い切り、未検査の画像が残った場合も5を返す。[画像検査の終了と再開](../reference/cli.md#保存画像の内容照合)
 
-自動処理では `--json` の `execution.result` から、ログの `logs.summary.errors` と `logs.summary.indeterminate`、画像の `artifacts.summary.failed` と `artifacts.incomplete`・`artifacts.summary.unknown` を対象に応じて読む。台帳を読み取れない場合は [集計が空になる](../../../src/image_downloader/application/artifact_verification.py#L375) ため、件数がないときは rtifacts.status と rtifacts.issues を確認する。終了コードだけで確定エラーがゼロと判断すると、検出済みの不一致を見落とす。
+自動処理では `--json` の `execution.result` から、ログの `logs.summary.errors` と `logs.summary.indeterminate`、画像の `artifacts.summary.failed` と `artifacts.incomplete`・`artifacts.summary.unknown` を対象に応じて読む。台帳を読み取れない場合は [集計が空になる](../../../src/image_downloader/application/artifact_verification.py#L375) ため、件数がないときは `artifacts.status` と `artifacts.issues` を確認する。終了コードだけで確定エラーがゼロと判断すると、検出済みの不一致を見落とす。
 
-集計や再開処理を変えるときは、エラーだけなら1、判定不能と混在すれば5で双方の情報が残り、再開後も既知の失敗が集計に残ることを確認する。優先順位の変更は CLI の互換性に影響するため、仕様、テスト、移行案内を併せて更新する。[混在時の JSON と終了コード](../../../tests/v3/cli/test_verify_cli.py#L41)・[検査予算と再開](../../../tests/v3/application/test_artifact_verification.py#L74)
+次の表は `verify artifacts` で他の問題がない場合の例。絞り込みで全件を除外した場合と、台帳にないパスを明示した場合は、どちらも `artifacts.summary.no_matches` が1、`checked` が0になる。[対象0件とファイル指定の回帰テスト](../../../tests/v3/application/test_artifact_verification.py#L74)
+
+| 検査条件・状態 | 終了コード | `execution.result.artifacts` の確認箇所 |
+| --- | --- | --- |
+| 絞り込みに一致する画像が0件 | 0 | `status=passed`、`summary.no_matches=1`。少なくとも1件の検査を要求する場合は対象の選択条件を見直す。 |
+| 台帳にないパスを `--file` で指定 | 5 | `summary.unknown=1`、`issues` に `not_in_manifest` がある。 |
+| 台帳に記録された画像がディスクから消失 | 1 | `summary.failed=1`、`issues` に `missing` がある。 |
+
+内容の一致を確認するジョブでは、ハッシュ検査を指定し、`--changed-size` を外す。同じサイズの画像を読み飛ばした場合も `checked` に含まれる。合格時は `summary.passed` と期待件数を突き合わせる。[対象選択と集計](../../../src/image_downloader/application/artifact_verification.py#L310)・[同じサイズの置換とファイル指定](../../../tests/v3/application/test_artifact_verification.py#L61)
+
+集計や再開処理を変えるときは、エラーだけなら1、判定不能と混在すれば5で双方の情報が残り、再開後も既知の失敗が集計に残ることを確認する。優先順位の変更は CLI の互換性に影響するため、仕様、テスト、移行案内を併せて更新する。[混在時の JSON と終了コード](../../../tests/v3/cli/test_verify_cli.py#L41)・[検査予算と再開](../../../tests/v3/application/test_artifact_verification.py#L90)
 
 ## 多環境CIの確認と検証記録
 
