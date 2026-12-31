@@ -20,6 +20,43 @@ v3のテストは、設定値の受理、CLIの振り分け・JSON・秘匿化�
 
 Pydanticから継承したAPIと非公開名は、独自の安定メソッド一覧から除外します。公開挙動を変更する場合は、実装、正本の参照資料、契約マーカー、挙動テストを同時に更新してください。
 
+<a id="review-assumptions"></a>
+
+## レビュー指摘への反証と変更時の確認
+
+[2026-12-20 の再評価](../../investigations/ai-review-followup-2026-12-20/README.md)の第7.2節・第7.3節にある3件を扱う。判断の前提を変更した場合は、[引き継ぎ書](handover.md)の評価と残課題も見直す。
+
+<a id="review-event-errors"></a>
+
+### イベント受信者の例外が取得失敗を隠すか
+
+[DownloadExecutor.execute](../../../src/image_downloader/application/download_executor.py#L170) は失敗を記録してから元の例外を再送出する。[失敗通知](../../../src/image_downloader/application/download_executor.py#L321) がこの流れを維持できるのは、[EventBus._emit_safe](../../../src/image_downloader/observability/events.py#L125) が同期呼出しと戻り値の await を受信者ごとに `try` で囲み、通常の `Exception` を診断に回して次の受信者へ進むため。診断ログの通常例外も [別途捕捉する](../../../src/image_downloader/observability/events.py#L183)。
+
+この判断は受信者の通常例外に限る。`asyncio.CancelledError` や、受信者を呼ぶ前のペイロード整形はこの捕捉範囲に入らない。共通化の際に捕捉を `BaseException` まで広げるとキャンセルを抑止し得る。保存済み画像の結果登録を任意の受信者へ移すと、登録失敗まで診断だけで処理される。保存確定と結果登録を済ませ、ロックを解放してから通知する順序を保つ。[ログ配送の契約](../reference/logging.md#diagnostic-logging-api)・[保存確定の設計](architecture.md#architecture-and-non-stable-boundaries)
+
+変更後は、先の受信者が失敗しても後続へ届き、診断に秘密値が露出しないこと、取得エラーの種類と通知回数が保たれること、キャンセル後も確定済みの保存結果が残ることを確認する。[受信者の隔離](../../../tests/v3/observability/test_notifications_v3.py#L219)・[取得失敗時のイベント](../../../tests/v3/observability/test_event_notification_contract.py#L137)・[保存結果の確定](../../../tests/v3/application/test_output_settlement.py)
+
+<a id="review-workflow-progress"></a>
+
+### 強制終了後に処理済み URL を追えるか
+
+[既定で有効な逐次ログ](../../../src/image_downloader/configuration/models.py#L635) は、[URL の開始](../../../src/image_downloader/application/workflow.py#L356) と [終了・中断](../../../src/image_downloader/application/workflow.py#L414) を記録する。[追記処理](../../../src/image_downloader/storage/workflow_logging.py#L107) は JSONL とテキストに個別に書き込み、各回に `flush()` と `os.fsync()` を行う。[最終履歴の保存](../../../src/image_downloader/application/workflow_recording.py#L83) が間に合わなくても、書込み済みの進捗が調査に使える。
+
+1. [ログの保存規則](../reference/logging.md#workflow-output-locations) に従い、同じ実行 ID のファイルを集める。予定は処理候補、`url_started` は着手を示す。`url_finished` には通常の失敗も含むため、結果と試行回数を確認する。`url_interrupted` は処理途中の中断を示す。開始しか残っていない URL の成否は未確定として扱う。原文 URL を含むため、共有前に認証情報や署名付きクエリを伏せる。
+2. `workflow_log` で形式ごとの書込み状況、`history_saved` で履歴の保存状況を確認する。逐次ログを無効にした場合や dry-run では逐次記録を期待できない。片方の書込みに失敗しても他方と取得は継続する。強制終了・電源断では末尾や `run_finished` が欠け得る。`verify workflow` は履歴を参照するため、逐次ログだけで最終判定を復元できない。[終了記録の保証範囲](../reference/logging.md#workflow-interruption-records)・[履歴読取り](../../../src/image_downloader/commands/verify.py#L42)
+
+書込みを一括化したり同期の間隔を延ばしたりすると、強制終了で失う範囲が広がる。変更時は各形式の片側障害、履歴だけの失敗、協調キャンセルを検査する。強制終了時の保証を広げる場合は、別プロセスを強制停止して残ったファイルを確認する。[逐次ログの片側障害](../../../tests/v3/application/test_workflow_logging.py#L186)・[履歴保存失敗](../../../tests/v3/application/test_workflow_logging.py#L269)・[中断と未着手](../../../tests/v3/application/test_workflow_logging.py#L287)
+
+<a id="review-verify-status"></a>
+
+### 確定エラーと判定不能が併存するときの終了コード
+
+[CLI の判定規則](../reference/cli.md#保存済みログとworkflow成果物の検証) は判定不能（5）、確定エラー（1）、合格（0）の順に優先する。[ログ・workflow の集計](../../../src/image_downloader/commands/verify.py#L66) と [画像検証の判定](../../../src/image_downloader/application/artifact_verification.py#L189) の両方を確認する。画像検証で不一致を検出した後に検査予算を使い切り、未検査の画像が残った場合も5を返す。[画像検査の終了と再開](../reference/cli.md#保存画像の内容照合)
+
+自動処理では `--json` の `execution.result` から、ログの `logs.summary.errors` と `logs.summary.indeterminate`、画像の `artifacts.summary.failed` と `artifacts.incomplete`・`artifacts.summary.unknown` を対象に応じて読む。台帳を読み取れない場合は [集計が空になる](../../../src/image_downloader/application/artifact_verification.py#L375) ため、件数がないときは rtifacts.status と rtifacts.issues を確認する。終了コードだけで確定エラーがゼロと判断すると、検出済みの不一致を見落とす。
+
+集計や再開処理を変えるときは、エラーだけなら1、判定不能と混在すれば5で双方の情報が残り、再開後も既知の失敗が集計に残ることを確認する。優先順位の変更は CLI の互換性に影響するため、仕様、テスト、移行案内を併せて更新する。[混在時の JSON と終了コード](../../../tests/v3/cli/test_verify_cli.py#L41)・[検査予算と再開](../../../tests/v3/application/test_artifact_verification.py#L74)
+
 ## 多環境CIの確認と検証記録
 
 品質検査はUbuntu・Windows・macOSとPython 3.11〜3.14の12組合せです。各ジョブでpip check、Ruff、mypy、全体pytestとcoverage下限75%を確認します。配布smokeは3 OSのPython 3.11でbuildと通常モードのsmokeを実行し、依存解決も検証します。

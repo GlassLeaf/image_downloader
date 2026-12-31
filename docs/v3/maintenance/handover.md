@@ -50,6 +50,14 @@
 | `88c4e6c` 保存画像の記録・絞込み・再開 | [記録側](../../../src/image_downloader/application/artifact_recording.py) と [照合側](../../../src/image_downloader/application/artifact_verification.py) を対で読む。[検証計画](artifact-verification-plan.md) の案と照合するときは [CLI 仕様](../reference/cli.md) と [検証テスト](../../../tests/v3/application/test_artifact_verification.py) を優先する。 |
 | `07e00bf` 画像検査の入口を復旧 | [ImageProcessor](../../../src/image_downloader/media/image_processor.py) の `inspect` は照合時のデコードにも使う。シグナル処理を触る際は [終了試験](../../../tests/v3/application/test_cli_termination_signals.py) と画像検証を両方実行する。親の強制終了に関する P1 は引き続き確認が必要。 |
 
+## レビュー指摘への反証が成立する条件
+
+[12月20日の再評価](../../investigations/ai-review-followup-2026-12-20/README.md)で反証・部分反証した3件は、次の条件に依存する。該当箇所を変更するときは、各項目のリンク先で実装・仕様・回帰テストを照合する。
+
+- **取得失敗を通知するとき**　`EventBus` は受信者ごとに通常例外を捕捉するため、通知先が失敗しても元の取得例外を再送出できる。キャンセルは伝播させ、保存結果の確定は通知より先に行う。[例外を隔離する範囲](testing.md#review-event-errors)
+- **workflow が途中で止まったとき**　既定の逐次ログが書き込めていれば、最終履歴が欠けても実行 ID から URL ごとの処理を追える。予定だけで成功を判断せず、終了イベントの結果を読む。強制終了時は最後の記録が欠け得る。P1 の履歴欠落は引き続き残る。[逐次ログと最終履歴の調べ方](testing.md#review-workflow-progress)
+- **検証結果を自動処理するとき**　`verify` の終了コード 5 は確定済みの不一致も含み得る。JSON の内訳も確認する。集計順序を変更すると既存の呼出し側の分岐が変わる。[判定の優先順位と混在時のテスト](testing.md#review-verify-status)
+
 ## 残存課題と次の確認
 
 優先度は12月の再評価に従う。右欄は引き継ぎ後に対応完了を判断するための確認案。再現未確認の懸念も含む。
